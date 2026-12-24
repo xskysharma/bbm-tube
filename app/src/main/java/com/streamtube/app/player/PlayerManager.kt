@@ -107,14 +107,20 @@ data class PlayerState(
 }
 
 @Immutable
-data class Progress(val positionMs: Long = 0, val durationMs: Long = 0, val bufferedMs: Long = 0, val live: Boolean = false) {
+data class Progress(val positionMs: Long = 0, val durationMs: Long = 0, val bufferedMs: Long = 0, val live: Boolean = false,
+    val seekable: Boolean = true,
+    val liveTargetMs: Long? = null,
+) {
+    // A live window usually extends past the safe playback point by several segments.
+    val railEndMs: Long get() = if (live) (liveTargetMs ?: durationMs).coerceIn(0L, durationMs.coerceAtLeast(0L)) else durationMs
+    private val toleranceMs: Long get() = if (liveTargetMs == null) LIVE_EDGE_MS else 2_000L
     /** How far behind the newest moment a live stream is playing. */
-    val behindMs: Long get() = if (live) (durationMs - positionMs).coerceAtLeast(0) else 0
-    val atLiveEdge: Boolean get() = behindMs <= LIVE_EDGE_MS
+    val behindMs: Long get() = if (live) (railEndMs - positionMs).coerceAtLeast(0) else 0
+    val atLiveEdge: Boolean get() = behindMs <= toleranceMs
     /** Whether there is enough of a live stream to go back in. */
-    val canRewindLive: Boolean get() = live && durationMs > 2 * LIVE_EDGE_MS
+    val canRewindLive: Boolean get() = live && seekable && railEndMs > 2_000L
     /** How long catching up takes: each second of it gains half a second. */
-    val catchUpMs: Long get() = ((behindMs - LIVE_EDGE_MS).coerceAtLeast(0) / (CATCH_UP_SPEED - 1f)).toLong()
+    val catchUpMs: Long get() = ((behindMs - toleranceMs).coerceAtLeast(0) / (CATCH_UP_SPEED - 1f)).toLong()
 
     companion object {
         /** Playback runs about 15 s before the last segment and playlists refresh every few seconds. */
@@ -627,7 +633,10 @@ class PlayerManager(
         cancelAutoplay()
         // The last seconds of a live stream are still arriving: that far means "live".
         val live = _progress.value
-        if (live.live && live.durationMs - ms < LiveManifestParser.MARGIN_MS) { goLive(); return }
+        if (live.live) {
+            if (!live.canRewindLive) return
+            if (ms >= live.railEndMs - 500L) { goLive(); return }
+        }
         if (ms <= 0) skippedThisView.clear() // from the start again: segments skip again too
         player.seekTo(ms.coerceAtLeast(0))
         updateProgress()
@@ -987,9 +996,18 @@ class PlayerManager(
         updateProgress()
     }
 
+    private val playbackWindow = androidx.media3.common.Timeline.Window()
+
     fun updateProgress() {
         val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: ((_state.value.details?.durationSec ?: 0) * 1000)
-        _progress.value = Progress(player.currentPosition.coerceAtLeast(0), dur, player.bufferedPosition, live = player.isCurrentMediaItemLive)
+        val live = player.isCurrentMediaItemLive || _state.value.details?.isLive == true
+        val timeline = player.currentTimeline
+        val index = player.currentMediaItemIndex
+        val window = if (live && index in 0 until timeline.windowCount) timeline.getWindow(index, playbackWindow) else null
+        val length = if (live) window?.durationMs?.takeIf { it > 0 } ?: player.duration.coerceAtLeast(0) else dur
+        val edge = if (live) window?.defaultPositionMs?.takeIf { it in 1..length } ?: length else null
+        _progress.value = Progress(player.currentPosition.coerceAtLeast(0), length, player.bufferedPosition,
+            live = live, seekable = !live || player.isCurrentMediaItemSeekable, liveTargetMs = edge)
         if (_state.value.catchingUp && player.playbackState == Player.STATE_READY && _progress.value.atLiveEdge) stopCatchingUp()
     }
 
