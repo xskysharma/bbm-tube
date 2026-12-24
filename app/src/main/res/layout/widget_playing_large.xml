@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_dark" android:clipToOutline="true">
+    <ImageView android:id="@+id/widget_backdrop" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_fade" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:orientation="vertical" android:paddingStart="16dp" android:paddingTop="12dp" android:paddingEnd="16dp" android:paddingBottom="10dp">
+            <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="2"
+                android:fontFamily="sans-serif-medium" android:textColor="#FFFFFF" android:textSize="15sp" />
+            <TextView android:id="@+id/widget_channel" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1"
+                android:textColor="#CCFFFFFF" android:textSize="13sp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center" android:orientation="horizontal">
+        <ImageView android:id="@+id/widget_previous" android:layout_width="44dp" android:layout_height="44dp" android:padding="8dp"
+            android:contentDescription="@string/widget_previous" android:src="@drawable/ic_widget_previous" />
+        <ImageView android:id="@+id/widget_toggle" android:layout_width="48dp" android:layout_height="48dp" android:padding="10dp" android:background="@drawable/widget_glass"
+            android:contentDescription="@string/widget_toggle" android:src="@drawable/ic_widget_play" />
+        <ImageView android:id="@+id/widget_next" android:layout_width="44dp" android:layout_height="44dp" android:padding="8dp"
+            android:contentDescription="@string/widget_next" android:src="@drawable/ic_widget_next" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

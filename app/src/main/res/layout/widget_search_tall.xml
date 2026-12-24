@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_background"
+    android:orientation="vertical" android:padding="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:background="@drawable/widget_chip" android:gravity="center_vertical" android:orientation="horizontal" android:layout_marginStart="4dp" android:layout_marginEnd="4dp" android:paddingStart="10dp" android:paddingEnd="12dp">
+        <ImageView android:layout_width="32dp" android:layout_height="32dp" android:src="@drawable/ic_logo_badge" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/widget_search" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="12dp" android:layout_weight="1"
+            android:ellipsize="end" android:gravity="center_vertical" android:maxLines="1" android:text="@string/widget_search_hint" android:textColor="@color/widget_dim" android:textSize="16sp" />
+        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_widget_search" android:tint="@color/widget_fg" android:importantForAccessibility="no" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="10dp" android:layout_weight="1" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/widget_downloads" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="4dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/widget_chip" android:gravity="center" android:orientation="vertical" android:contentDescription="@string/shortcut_downloads">
+            <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_widget_downloads" android:tint="@color/widget_accent" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:maxLines="1" android:ellipsize="end" android:text="@string/shortcut_downloads" android:textColor="@color/widget_fg" android:textSize="12sp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/widget_history" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="4dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/widget_chip" android:gravity="center" android:orientation="vertical" android:contentDescription="@string/shortcut_history">
+            <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_widget_history" android:tint="@color/widget_accent" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:maxLines="1" android:ellipsize="end" android:text="@string/shortcut_history" android:textColor="@color/widget_fg" android:textSize="12sp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/widget_incognito" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="4dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/widget_chip" android:gravity="center" android:orientation="vertical" android:contentDescription="@string/shortcut_incognito">
+            <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_widget_incognito" android:tint="@color/widget_accent" android:importantForAccessibility="no" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:maxLines="1" android:ellipsize="end" android:text="@string/shortcut_incognito" android:textColor="@color/widget_fg" android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

@@ -10,7 +10,7 @@ An ad-free YouTube app for personal use, on Android (ARM phones, Android 8 or ne
 * **Every screen size:** phones, flip covers, folds and tablets, with related videos beside the player and settings in two panes where there is room.
 * **Watching:** background play, picture-in-picture with a button that closes the small window and keeps the sound, SponsorBlock, searchable transcripts, on-device caption translation, upload bells, screenshots, frame stepping, volume boost, equaliser, screen lock, incognito.
 * **Music:** lyrics from LRCLIB that follow the song, where it has them.
-* **Look:** ten accent colours, a frosted glass theme, and a search widget for the home screen.
+* **Look:** ten accent colours, a frosted glass theme, and two home-screen widgets in any size: what is playing, with its controls, and search.
 * **Your library:** subscription groups, blocked words and patterns (`/part \d+/`), automatic backups, whole playlists as downloads.
 * **In-app updates** from the GitHub releases of a repository you choose (below).
 * **Blocked networks:** encrypted DNS steps in when a network hides or fakes YouTube's address, an HTTP or SOCKS5 proxy (Orbot too) can carry the app's traffic, and a connection test says what is in the way. Where YouTube's servers themselves are blocked, a VPN or proxy is still needed.

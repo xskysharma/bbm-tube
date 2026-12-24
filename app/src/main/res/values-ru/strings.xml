@@ -4,4 +4,14 @@
     <string name="shortcut_downloads">Загрузки</string>
     <string name="shortcut_history">История</string>
     <string name="shortcut_incognito">Инкогнито</string>
+    <string name="widget_search_hint">Поиск в BBM-Tube</string>
+    <string name="widget_search_description">Поиск, загрузки и история. Растяните в высоту, чтобы увидеть больше кнопок.</string>
+    <string name="widget_playing">Сейчас играет</string>
+    <string name="widget_playing_description">Обложка и управление воспроизведением, любого размера.</string>
+    <string name="widget_idle">Ничего не воспроизводится</string>
+    <string name="widget_idle_hint">Нажмите, чтобы открыть BBM-Tube</string>
+    <string name="widget_private">Приватный просмотр</string>
+    <string name="widget_previous">Предыдущее</string>
+    <string name="widget_toggle">Воспроизвести или приостановить</string>
+    <string name="widget_next">Следующее</string>
 </resources>
