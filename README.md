@@ -22,12 +22,12 @@ From the [latest release](https://github.com/skyy666/bbm-tube/releases/latest):
 
 * **Ubuntu 22.04 or newer, Zorin OS 17 or newer, Linux Mint 21 or newer, Debian 12 or newer:** the `.deb`. Open it with the software installer, or run
 
-      sudo apt install ./bbm-tube_1.0.1_amd64.deb
+      sudo apt install ./bbm-tube_1.0.2_amd64.deb
 
 * **Fedora, Arch, openSUSE and others:** the `.AppImage`. Make it executable and open it:
 
-      chmod +x BBM-Tube-1.0.1-x86_64.AppImage
-      ./BBM-Tube-1.0.1-x86_64.AppImage
+      chmod +x BBM-Tube-1.0.2-x86_64.AppImage
+      ./BBM-Tube-1.0.2-x86_64.AppImage
 
 New versions are offered in the app. A `.deb` update asks for your password; an AppImage replaces itself. yt-dlp and FFmpeg, for downloads above 360p, can be fetched under Settings, Downloads.
 
@@ -62,7 +62,7 @@ Release signing reads `keystore/keystore.properties` (`storeFile`, `storePasswor
 ## Publishing an update
 
 1. Raise `versionCode` and `versionName` in `app/build.gradle.kts` and build with the same signing key. For Linux, raise `version` in `desktop/Cargo.toml` and take the files from the Actions page.
-2. Make a release here with the tag `v1.0.2`, say, and attach `BBM-Tube-1.0.2-arm64-v8a.apk`, `bbm-tube_1.0.2_amd64.deb` and `BBM-Tube-1.0.2-x86_64.AppImage`. A release may leave out a platform that has nothing new.
+2. Make a release here with the tag `v1.0.3`, say, and attach `BBM-Tube-1.0.3-arm64-v8a.apk`, `bbm-tube_1.0.3_amd64.deb` and `BBM-Tube-1.0.3-x86_64.AppImage`. A release may leave out a platform that has nothing new.
 
 A fork sets its own repository with `-PupdateRepo=owner/name`, or in the app under Settings, About, Update source.
 

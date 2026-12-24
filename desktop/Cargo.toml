@@ -1,6 +1,6 @@
 [package]
 name = "bbm-tube"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2024"
 description = "BBM-Tube for the desktop: YouTube without ads or an account, with live rewind"
 license = "MIT"
