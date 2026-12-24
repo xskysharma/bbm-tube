@@ -3,6 +3,7 @@ package com.streamtube.app.ui.screens.channel
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,7 +81,7 @@ internal fun HomeTab(vm: ChannelViewModel, d: ChannelDetails) {
             home.featured?.let { f ->
                 item(key = "featured") {
                     val v = f.copy(channelAvatar = f.channelAvatar ?: d.avatar, channelName = f.channelName.ifBlank { d.name }, channelUrl = f.channelUrl.ifBlank { d.url })
-                    VideoCard(v, progress = progress[v.id] ?: 0f)
+                    androidx.compose.foundation.layout.Box(Modifier.widthIn(max = 560.dp)) { VideoCard(v, progress = progress[v.id] ?: 0f) }
                 }
             }
             item(key = "layout") {

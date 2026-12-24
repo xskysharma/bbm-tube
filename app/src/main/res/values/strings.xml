@@ -5,4 +5,14 @@
     <string name="shortcut_downloads">Downloads</string>
     <string name="shortcut_history">History</string>
     <string name="shortcut_incognito">Incognito</string>
+    <string name="widget_search_hint">Search BBM-Tube</string>
+    <string name="widget_search_description">Search, downloads and history. Make it taller for more buttons.</string>
+    <string name="widget_playing">Now playing</string>
+    <string name="widget_playing_description">The cover and controls of what is playing, in any size.</string>
+    <string name="widget_idle">Nothing is playing</string>
+    <string name="widget_idle_hint">Tap to open BBM-Tube</string>
+    <string name="widget_private">Private playback</string>
+    <string name="widget_previous">Previous</string>
+    <string name="widget_toggle">Play or pause</string>
+    <string name="widget_next">Next</string>
 </resources>
