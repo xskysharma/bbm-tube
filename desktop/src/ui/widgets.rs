@@ -867,7 +867,7 @@ pub fn chip_row(id: &'static str, scroll: &ScrollHandle, chips: Vec<AnyElement>,
             // the faded chips under the arrow aren't clickable (the wheel still scrolls them)
             .block_mouse_except_scroll()
             .when(left, |d| d.left_0().justify_start().pl_2().bg(linear_gradient(90., linear_color_stop(p.bg, 0.5), linear_color_stop(fade, 1.))))
-            .when(!left, |d| d.right_0().justify_end().pr_2().bg(linear_gradient(90., linear_color_stop(fade, 0.), linear_color_stop(p.bg, 0.5))))
+            .when(!left, |d| d.right_0().justify_end().pr_2().bg(linear_gradient(90., linear_color_stop(p.glow.opacity(0.), 0.), linear_color_stop(p.glow, 0.5))))
             .child(
                 icon_button(
                     SharedString::from(format!("{id}-{}", if left { "left" } else { "right" })),

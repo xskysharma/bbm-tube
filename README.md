@@ -26,12 +26,12 @@ From the [latest release](https://github.com/xskysharma/bbm-tube/releases/latest
 
 * **Ubuntu 22.04 or newer, Zorin OS 17 or newer, Linux Mint 21 or newer, Debian 12 or newer:** the `.deb`. Open it with the software installer, or run
 
-      sudo apt install ./bbm-tube_1.0.2_amd64.deb
+      sudo apt install ./bbm-tube_1.0.3_amd64.deb
 
 * **Fedora, Arch, openSUSE and others:** the `.AppImage`. Make it executable and open it:
 
-      chmod +x BBM-Tube-1.0.2-x86_64.AppImage
-      ./BBM-Tube-1.0.2-x86_64.AppImage
+      chmod +x BBM-Tube-1.0.3-x86_64.AppImage
+      ./BBM-Tube-1.0.3-x86_64.AppImage
 
 New versions are offered in the app. A `.deb` update asks for your password; an AppImage replaces itself. yt-dlp and FFmpeg, for downloads above 360p, can be fetched under Settings, Downloads.
 

@@ -291,10 +291,12 @@ mod tests {
         )
         .expect("libmpv");
         mpv.set_render_size(64, 36);
+        let latest = Mutex::new(0);
         // opens like the player does, and gives the position in the window and what was fetched first
         let play = |back: Option<f64>| {
             asked.lock().clear();
             let id = open(back);
+            *latest.lock() = id;
             let src = crate::player::proxy::live_hls(&url, 0, None, id).unwrap();
             let options = crate::player::controller::live_options(back.is_some()).join(",");
             mpv.command(&["loadfile", &src, "replace", "-1", &options]).or_else(|_| mpv.command(&["loadfile", &src, "replace", &options])).unwrap();
@@ -318,6 +320,17 @@ mod tests {
         std::thread::sleep(Duration::from_secs(8));
         assert!(mpv.get_f64("time-pos").unwrap() > 10.0);
         assert!(mpv.get_f64("video-params/w").unwrap_or(0.0) > 0.0);
+        // "Catch up": half a second closer to live for each second watched
+        let behind = || {
+            let (window, offset) = timeline(*latest.lock()).unwrap();
+            window - offset - mpv.get_f64("time-pos").unwrap()
+        };
+        let before = behind();
+        mpv.set_f64("speed", crate::player::controller::CATCH_UP_SPEED);
+        std::thread::sleep(Duration::from_secs(8));
+        let gained = before - behind();
+        assert!((2.5..5.5).contains(&gained), "gained {gained} s on the live edge in 8 s");
+        mpv.set_f64("speed", 1.0);
         let (_, live, _) = play(None);
         assert!(window - live < EDGE_SLACK);
     }

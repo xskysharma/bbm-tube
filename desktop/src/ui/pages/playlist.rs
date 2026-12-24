@@ -398,7 +398,7 @@ impl Render for PlaylistPage {
             .w(px(360.))
             .p_6()
             .rounded_2xl()
-            .bg(linear_gradient(180., linear_color_stop(p.hover, 0.), linear_color_stop(p.bg, 1.)))
+            .bg(linear_gradient(180., linear_color_stop(p.hover, 0.), linear_color_stop(p.pane, 1.)))
             .child(
                 div()
                     .w_full()
