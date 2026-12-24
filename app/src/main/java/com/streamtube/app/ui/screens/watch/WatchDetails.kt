@@ -176,7 +176,7 @@ fun WatchDetails(
     val commentsCtrl by vm.comments.collectAsState()
     val branding = rememberBranding(v)
     val listState = rememberLazyListState()
-    val related = remember(d) { d?.related?.filterIsInstance<VideoItem>().orEmpty() }
+    val related = remember(d) { d?.related?.filterIsInstance<VideoItem>().orEmpty().distinctBy { it.id }.distinctBy { it.id } }
 
     LazyColumn(modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "title") {

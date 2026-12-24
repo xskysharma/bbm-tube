@@ -106,6 +106,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -162,6 +163,7 @@ fun PlayerControls(
     val settings = LocalSettings.current
     val progress by manager.progress.collectAsState()
     val context = LocalContext.current
+    val hostActivity = androidx.activity.compose.LocalActivity.current as? com.streamtube.app.MainActivity
     var visible by remember { mutableStateOf(true) }
     var interaction by remember { mutableIntStateOf(0) }
     var scrubMs by remember { mutableStateOf<Long?>(null) }
@@ -393,7 +395,8 @@ fun PlayerControls(
             modifier = Modifier.fillMaxSize(),
         ) {
             val fsPad = if (fullscreen) Modifier.displayCutoutPadding().navigationBarsPadding() else Modifier
-            val roomy = this@BoxWithConstraints.maxWidth >= 380.dp
+            val controlWidth = this@BoxWithConstraints.maxWidth
+            val roomy = controlWidth >= 380.dp && this@BoxWithConstraints.maxHeight >= 215.dp
             val glide = androidx.compose.animation.core.spring<IntOffset>(dampingRatio = 0.82f, stiffness = 500f)
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.5f), 0.35f to Color.Black.copy(alpha = 0.16f), 0.65f to Color.Black.copy(alpha = 0.16f), 1f to Color.Black.copy(alpha = 0.55f))))
@@ -411,7 +414,7 @@ fun PlayerControls(
                         }
                     } else Spacer(Modifier.weight(1f))
                     Row(Modifier.height(40.dp).videoGlass(RoundedCornerShape(20.dp)).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (!live) GlassButton(
+                        if (!live && controlWidth >= 340.dp) GlassButton(
                             Icons.Rounded.AllInclusive, "Autoplay", 38.dp, glass = false,
                             tint = Color.White.copy(alpha = if (settings.autoplayNext) 1f else 0.4f),
                         ) {
@@ -420,7 +423,7 @@ fun PlayerControls(
                             uiScope.launch { container.settings.set(com.streamtube.app.data.prefs.K.autoplayNext, on) }
                             appActions.toast(if (on) "Autoplay is on" else "Autoplay is off")
                         }
-                        GlassButton(
+                        if (controlWidth >= 270.dp) GlassButton(
                             if (state.selectedCaption != null) Icons.Filled.ClosedCaption else Icons.Outlined.ClosedCaptionOff, "Captions", 38.dp, glass = false,
                             tint = Color.White.copy(alpha = if (state.captions.isEmpty()) 0.4f else 1f),
                         ) {
@@ -431,6 +434,11 @@ fun PlayerControls(
                                 else -> manager.selectCaption(state.captions.firstOrNull { it.language?.startsWith(java.util.Locale.getDefault().language) == true }?.id ?: state.captions.first().id)
                             }
                         }
+                        if (hostActivity != null && controlWidth >= 218.dp) {
+                            GlassButton(Icons.Rounded.Headphones, "Listen in background", 40.dp, glass = false) {
+                                hostActivity.listenInBackground()
+                            }
+                        }
                         onPip?.let { pip -> GlassButton(Icons.Rounded.PictureInPictureAlt, "Picture-in-picture", 38.dp, glass = false) { pip() } }
                         GlassButton(Icons.Rounded.Tune, "Settings", 38.dp, glass = false) { interaction++; onOpenSettings() }
                     }
@@ -439,9 +447,9 @@ fun PlayerControls(
                 // Centre: back, play, forward, with the previous and next video outside them.
                 Row(
                     Modifier.align(Alignment.Center).animateEnterExit(scaleIn(initialScale = 0.86f), scaleOut(targetScale = 0.92f)),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (fullscreen && roomy) 30.dp else if (roomy) 14.dp else 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (fullscreen && controlWidth >= 480.dp && roomy) 30.dp else if (roomy) 14.dp else 10.dp),
                 ) {
-                    GlassButton(Icons.Rounded.SkipPrevious, "Previous", 46.dp, glass = false, enabled = state.hasPrevious || (!progress.live && progress.positionMs > 3000)) { manager.previous(); interaction++ }
+                    if (controlWidth >= 230.dp) GlassButton(Icons.Rounded.SkipPrevious, "Previous", 46.dp, glass = false, enabled = state.hasPrevious || (!progress.live && progress.positionMs > 3000)) { manager.previous(); interaction++ }
                     if (roomy) GlassButton(seekIcon(step, forward = false), "Back $step seconds", 52.dp, enabled = canSeek) { manager.seekBy(-step * 1000L); interaction++ }
                     Box(Modifier.size(74.dp), contentAlignment = Alignment.Center) {
                         if (state.buffering || state.loading) {
@@ -463,7 +471,7 @@ fun PlayerControls(
                         }
                     }
                     if (roomy) GlassButton(seekIcon(step, forward = true), "Forward $step seconds", 52.dp, enabled = canSeek) { manager.seekBy(step * 1000L); interaction++ }
-                    GlassButton(Icons.Rounded.SkipNext, "Next", 46.dp, glass = false, enabled = state.hasNext) { manager.next(); interaction++ }
+                    if (controlWidth >= 230.dp) GlassButton(Icons.Rounded.SkipNext, "Next", 46.dp, glass = false, enabled = state.hasNext) { manager.next(); interaction++ }
                 }
 
                 // The dock: one floating piece of glass with the time line and everything that belongs to it.
@@ -473,7 +481,7 @@ fun PlayerControls(
                         .animateEnterExit(androidx.compose.animation.slideInVertically(glide) { it / 2 }, androidx.compose.animation.slideOutVertically(glide) { it / 2 }),
                 ) {
                     val chapter = state.details?.chapters.orEmpty().lastOrNull { it.startSec * 1000 <= (scrubMs ?: progress.positionMs) }
-                    if (chapter != null && !settings.hideChapters && scrubMs == null) Row(
+                    if (roomy && this@BoxWithConstraints.maxHeight >= 300.dp && chapter != null && !settings.hideChapters && scrubMs == null) Row(
                         Modifier.padding(start = 4.dp, bottom = 8.dp).widthIn(max = 320.dp).videoGlass(RoundedCornerShape(15.dp)).clickable { onOpenChapters() }.padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -503,7 +511,7 @@ fun PlayerControls(
                         }
                         if (fullscreen) Row(Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.weight(1f)) { fullscreenActions?.invoke() }
-                            if (!state.isPlaying && !state.buffering && !live) {
+                            if (roomy && !state.isPlaying && !state.buffering && !live) {
                                 GlassButton(Icons.Rounded.ChevronLeft, "Previous frame", 40.dp, glass = false) { interaction++; manager.stepFrame(false) }
                                 GlassButton(Icons.Rounded.ChevronRight, "Next frame", 40.dp, glass = false) { interaction++; manager.stepFrame(true) }
                             }
@@ -538,7 +546,7 @@ fun PlayerControls(
             val frac = (ms.toFloat() / progress.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val previewW = 170.dp
-                val x = (maxWidth * frac - previewW / 2).coerceIn(8.dp, maxWidth - previewW - 8.dp)
+                val x = (maxWidth * frac - previewW / 2).coerceIn(8.dp, (maxWidth - previewW - 8.dp).coerceAtLeast(8.dp))
                 ScrubPreview(
                     ms, progress.durationMs, state.details?.storyboards.orEmpty(), state.details?.chapters.orEmpty(), live = progress.live,
                     showThumbnail = settings.seekbarThumbnails,
