@@ -94,12 +94,7 @@ fun VideoThumbnail(
 ) {
     val extra = StreamTubeTheme.extra
     Box(modifier.aspectRatio(16f / 9f).clip(shape).background(extra.skeleton)) {
-        AsyncImage(
-            model = thumbnailOverride ?: video.thumbnail,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
+        Poster(thumbnailOverride ?: video.thumbnail, Modifier.fillMaxSize())
         if (showBadges) {
             val badge = when {
                 video.isLive -> stringResource(R.string.meta_live_badge)
@@ -373,7 +368,7 @@ fun PlaylistThumb(url: String?, count: Long, modifier: Modifier = Modifier, shap
         Box(Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)))
         Spacer(Modifier.height(2.dp))
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).background(extra.skeleton)) {
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Poster(url, Modifier.fillMaxSize())
             Row(
                 Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(extra.badge).padding(horizontal = 4.dp, vertical = 1.dp),
                 verticalAlignment = Alignment.CenterVertically,

@@ -25,7 +25,14 @@ class PlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(MainActivity.EXTRA_OPEN_PLAYER, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, forwarding).setSessionActivity(open).build()
+        session = MediaSession.Builder(this, forwarding).setSessionActivity(open).setCallback(object : MediaSession.Callback {
+            // The system (lock screen, Bluetooth, notifications) and this app may see and steer
+            // playback. Other installed apps may not.
+            @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+            override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
+                if (controller.isTrusted || controller.packageName == packageName || controller.packageName == MediaSession.ControllerInfo.LEGACY_CONTROLLER_PACKAGE_NAME) super.onConnect(session, controller)
+                else MediaSession.ConnectionResult.reject()
+        }).build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session

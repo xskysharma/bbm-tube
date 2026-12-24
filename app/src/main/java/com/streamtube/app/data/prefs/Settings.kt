@@ -151,6 +151,7 @@ data class AppSettings(
     val saveSearchHistory: Boolean = true,
     // Network
     val ipv4Only: Boolean = false,
+    val secureDns: String = "auto",
     val proxyType: String = "none",
     val proxyHost: String = "",
     val proxyPort: Int = 0,
@@ -289,6 +290,7 @@ object K {
     val saveWatchHistory = booleanPreferencesKey("save_watch_history")
     val saveSearchHistory = booleanPreferencesKey("save_search_history")
     val ipv4Only = booleanPreferencesKey("ipv4_only")
+    val secureDns = stringPreferencesKey("secure_dns")
     val proxyType = stringPreferencesKey("proxy_type")
     val proxyHost = stringPreferencesKey("proxy_host")
     val proxyPort = intPreferencesKey("proxy_port")
@@ -424,6 +426,7 @@ fun Preferences.toSettings(): AppSettings {
         saveWatchHistory = this[K.saveWatchHistory] ?: d.saveWatchHistory,
         saveSearchHistory = this[K.saveSearchHistory] ?: d.saveSearchHistory,
         ipv4Only = this[K.ipv4Only] ?: d.ipv4Only,
+        secureDns = this[K.secureDns] ?: d.secureDns,
         proxyType = this[K.proxyType] ?: d.proxyType,
         proxyHost = this[K.proxyHost] ?: d.proxyHost,
         proxyPort = this[K.proxyPort] ?: d.proxyPort,

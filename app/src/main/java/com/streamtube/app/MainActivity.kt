@@ -103,7 +103,10 @@ class MainActivity : ComponentActivity(), ActivityHooks {
         val link = when (intent.action) {
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let { t -> Regex("https?://\\S+").find(t)?.value ?: t }
             Intent.ACTION_VIEW -> intent.dataString?.let { d ->
-                if (d.startsWith("streamtube://open/")) d else if (d.startsWith("streamtube://")) android.net.Uri.parse(d).getQueryParameter("url") else d
+                // Any web page can open these links, so they lead to YouTube and the app's own pages only.
+                // Links to other sites are looked up at once, and come from "Share" or are typed in.
+                if (d.startsWith("streamtube://open/")) d
+                else (if (d.startsWith("streamtube://")) runCatching { android.net.Uri.parse(d).getQueryParameter("url") }.getOrNull() else d)?.takeIf(::isYouTubeLink)
             }
             else -> null
         }
@@ -191,11 +194,18 @@ class MainActivity : ComponentActivity(), ActivityHooks {
 
     // ------------------------------------------------------ picture-in-picture
 
+    private val hasPip by lazy { packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE) }
+
+    override val enterPip: (() -> Unit)? get() = if (!hasPip) null else ({
+        ensureMediaSession()
+        val opened = runCatching { enterPictureInPictureMode(pipParams()) }.getOrDefault(false)
+        if (!opened) android.widget.Toast.makeText(this, "Allow picture-in-picture for BBM-Tube in Android's settings", android.widget.Toast.LENGTH_LONG).show()
+    })
+
     private fun pipAllowed(): Boolean {
         val s = container.settings.current
         val st = container.player.state.value
-        return s.autoPip && st.current != null && !st.audioOnly && container.player.player.isPlaying &&
-            packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        return s.autoPip && st.current != null && !st.audioOnly && container.player.player.isPlaying  && hasPip
     }
 
     override fun setPipSourceRect(rect: android.graphics.Rect?) {
@@ -211,8 +221,10 @@ class MainActivity : ComponentActivity(), ActivityHooks {
         val b = PictureInPictureParams.Builder()
             .setAspectRatio(Rational((ratio * 1000).toInt(), 1000))
             .setActions(
-                listOf(
-                    remoteAction(android.R.drawable.ic_media_rew, "Back 10 seconds", 1),
+                listOfNotNull(
+                    remoteAction(com.streamtube.app.R.drawable.ic_pip_background, "Play in background", 4),
+                    // Most devices show three buttons.
+                    remoteAction(android.R.drawable.ic_media_rew, "Back 10 seconds", 1).takeIf { maxNumPictureInPictureActions > 3 },
                     if (playing) remoteAction(android.R.drawable.ic_media_pause, "Pause", 2) else remoteAction(android.R.drawable.ic_media_play, "Play", 2),
                     remoteAction(android.R.drawable.ic_media_ff, "Forward 10 seconds", 3),
                 )
@@ -255,6 +267,10 @@ class MainActivity : ComponentActivity(), ActivityHooks {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         pip = isInPictureInPictureMode
         container.player.inPictureInPicture = isInPictureInPictureMode
+        // The window's own cross means stop. Its background button and going back into the app do not.
+        if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) && !container.player.keepInBackground) {
+            container.player.player.pause()
+        }
         updateKeepScreenOn()
     }
 
@@ -265,6 +281,14 @@ class MainActivity : ComponentActivity(), ActivityHooks {
                 1 -> m.seekBy(-10_000)
                 2 -> m.togglePlay()
                 3 -> m.seekBy(10_000)
+                4 -> {
+                    // Closes the little window; the sound goes on, with its controls in the notifications.
+                    ensureMediaSession()
+                    m.keepInBackground = true
+                    if (!m.player.isPlaying) m.player.play()
+                    if (!moveTaskToBack(true)) m.keepInBackground = false
+                    return
+                }
             }
             updatePipParams()
         }
@@ -304,6 +328,14 @@ class MainActivity : ComponentActivity(), ActivityHooks {
     }
 
     companion object {
+        private val YOUTUBE = Regex("(?:.+\\.)?(?:youtube\\.com|youtu\\.be|youtube-nocookie\\.com)", RegexOption.IGNORE_CASE)
+
+        /** By the address's host: "https://evil.example/?youtube.com" isn't one. */
+        fun isYouTubeLink(link: String): Boolean {
+            val uri = android.net.Uri.parse(link)
+            return uri.scheme?.lowercase() in setOf("https", "http") && uri.host?.let(YOUTUBE::matches) == true
+        }
+
         const val EXTRA_OPEN_PLAYER = "open_player"
         const val EXTRA_OPEN_DOWNLOADS = "open_downloads"
         private const val ACTION_PIP = "com.streamtube.app.PIP_CONTROL"

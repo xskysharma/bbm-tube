@@ -150,7 +150,7 @@ fun PlaylistScreen(url: String) {
             state.error != null && state.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 ErrorState(state.error!!, onRetry = { vm.pager.load(refresh = true) })
             }
-            else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp + LocalBarInset.current)) {
+            else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = com.streamtube.app.ui.sideRoom(), end = com.streamtube.app.ui.sideRoom(), bottom = 24.dp + LocalBarInset.current)) {
                 item(key = "header") {
                     if (d != null) PlaylistHeader(d, state.items, shuffling,
                         onPlay = { state.items.firstOrNull()?.let { actions.playVideo(it, state.items, d.name) } },

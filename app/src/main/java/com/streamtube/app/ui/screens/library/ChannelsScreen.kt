@@ -106,7 +106,7 @@ fun ChannelsScreen() {
                 "Import them from YouTube (Google Takeout), NewPipe, FreeTube or an OPML file.",
                 actionLabel = "Import", onAction = { actions.openSettings("backup") },
             )
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp + LocalBarInset.current)) {
+            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = com.streamtube.app.ui.sideRoom(), end = com.streamtube.app.ui.sideRoom(), top = 8.dp, bottom = 8.dp + LocalBarInset.current)) {
                 items(shown, key = { it.channelUrl }) { s ->
                     Row(
                         Modifier.fillMaxWidth().animateItem().clickable { actions.openChannel(s.channelUrl, s.name) }.padding(horizontal = 16.dp, vertical = 10.dp),

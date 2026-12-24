@@ -40,9 +40,13 @@ class AppContainer(val context: Context) {
     val ytdlp = com.streamtube.app.data.ytdlp.YtDlp(context, settings, account)
     val translator = com.streamtube.app.data.captions.CaptionTranslator(scope)
     val updater = com.streamtube.app.data.update.AppUpdater(context, scope, settings)
+    val proxyLogin = com.streamtube.app.data.net.ProxyLogin(secureStore(context, "proxy"))
     val bells = com.streamtube.app.data.bells.Bells(context, db, youtube)
 
     init {
+        // Before anything is requested, so that nothing goes around a proxy at start.
+        NetworkOptions.use(settings.current)
+        proxyLogin
         com.streamtube.app.player.MediaCache.init(context, settings.current.mediaCacheMb)
         scope.launch { settings.settings.map { Triple(it.skipSilence, it.volumeBoost, it.equaliser) }.distinctUntilChanged().collect { player.applySound() } }
         scope.launch { bells.schedule(db.bells().list().isNotEmpty()) }
@@ -51,13 +55,12 @@ class AppContainer(val context: Context) {
         scope.launch { kotlinx.coroutines.delay(8_000); updater.checkIfDue() }
         // Keeps yt-dlp current, well after start-up so it never slows the first screen.
         scope.launch { kotlinx.coroutines.delay(20_000); if (settings.current.ytdlpFallback) runCatching { ytdlp.updateIfStale() } }
-        scope.launch {
-            settings.settings.collect { s ->
-                NetworkOptions.ipv4Only = s.ipv4Only
-                NetworkOptions.proxyType = s.proxyType
-                NetworkOptions.proxyHost = s.proxyHost
-                NetworkOptions.proxyPort = s.proxyPort
-            }
+        scope.launch { settings.settings.collect(NetworkOptions::use) }
+        // What a network does to names holds for that network only.
+        runCatching {
+            context.getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) = com.streamtube.app.data.net.Http.dns.reset()
+            })
         }
         scope.launch {
             settings.settings.map { it.contentLanguage to it.region }.distinctUntilChanged().collect { (lang, region) ->
@@ -86,6 +89,6 @@ class AppContainer(val context: Context) {
 }
 
 /** The Keystore-backed store, or memory where there is no Keystore (unit tests). */
-private fun secureStore(context: Context): com.streamtube.app.data.account.SecureStore =
-    runCatching { java.security.KeyStore.getInstance("AndroidKeyStore").also { it.load(null) }; com.streamtube.app.data.account.KeystoreSecureStore(context) }
+private fun secureStore(context: Context, name: String = "account"): com.streamtube.app.data.account.SecureStore =
+    runCatching { java.security.KeyStore.getInstance("AndroidKeyStore").also { it.load(null) }; com.streamtube.app.data.account.KeystoreSecureStore(context, name) }
         .getOrElse { com.streamtube.app.data.account.MemorySecureStore() }

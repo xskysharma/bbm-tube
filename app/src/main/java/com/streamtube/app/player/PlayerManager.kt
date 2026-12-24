@@ -63,6 +63,8 @@ data class PlayerState(
     val buffering: Boolean = false,
     val ended: Boolean = false,
     val speed: Float = 1f,
+    /** A live stream is playing faster until it is live again. */
+    val catchingUp: Boolean = false,
     val loop: Boolean = false,
     val audioOnly: Boolean = false,
     val queue: List<VideoItem> = emptyList(),
@@ -111,10 +113,13 @@ data class Progress(val positionMs: Long = 0, val durationMs: Long = 0, val buff
     val atLiveEdge: Boolean get() = behindMs <= LIVE_EDGE_MS
     /** Whether there is enough of a live stream to go back in. */
     val canRewindLive: Boolean get() = live && durationMs > 2 * LIVE_EDGE_MS
+    /** How long catching up takes: each second of it gains half a second. */
+    val catchUpMs: Long get() = ((behindMs - LIVE_EDGE_MS).coerceAtLeast(0) / (CATCH_UP_SPEED - 1f)).toLong()
 
     companion object {
         /** Playback runs about 15 s before the last segment and playlists refresh every few seconds. */
         const val LIVE_EDGE_MS = 30_000L
+        const val CATCH_UP_SPEED = 1.5f
     }
 }
 
@@ -171,6 +176,8 @@ class PlayerManager(
 
     /** Set by the activity: while in picture-in-picture the app counts as visible. */
     @Volatile var inPictureInPicture = false
+    /** Asked for with the little window's background button: overrides the background setting until the app is opened again. */
+    @Volatile var keepInBackground = false
 
     private var loadJob: Job? = null
     /** Counts loads, so a slow answer for a video that was left can't replace the one playing now. */
@@ -259,6 +266,7 @@ class PlayerManager(
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
+                keepInBackground = false
                 if (!_state.value.audioOnly) {
                     trackSelector.parameters = trackSelector.buildUponParameters()
                         .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
@@ -268,10 +276,10 @@ class PlayerManager(
 
             override fun onStop(owner: LifecycleOwner) {
                 savePosition()
-                val s = settings.current
-                if (!inPictureInPicture && !s.backgroundPlay && player.isPlaying) {
+                val background = settings.current.backgroundPlay || keepInBackground
+                if (!inPictureInPicture && !background && player.isPlaying) {
                     player.pause()
-                } else if (!inPictureInPicture && s.backgroundPlay) {
+                } else if (!inPictureInPicture && background) {
                     // Drop video decoding while playing in the background so audio stays smooth and saves battery.
                     trackSelector.parameters = trackSelector.buildUponParameters()
                         .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
@@ -394,6 +402,7 @@ class PlayerManager(
 
     private fun load(video: VideoItem, startMs: Long?) {
         cancelAutoplay()
+        stopCatchingUp()
         savePosition()
         // A retry of the same video goes on with the same report.
         if (video.id != _state.value.current?.id) finishReport()
@@ -603,6 +612,7 @@ class PlayerManager(
 
     /** Jumps to the newest moment of a live stream. */
     fun goLive() {
+        stopCatchingUp()
         player.seekToDefaultPosition()
         player.play()
         updateProgress()
@@ -672,6 +682,21 @@ class PlayerManager(
         if (_state.value.autoplayIn != 0) _state.update { it.copy(autoplayIn = 0) }
     }
 
+    /** Plays what was missed of a live stream faster, and at the normal speed again once it is live. */
+    fun catchUp(on: Boolean) {
+        if (!on) { stopCatchingUp(); return }
+        if (!_progress.value.live || _progress.value.atLiveEdge) return
+        _state.update { it.copy(catchingUp = true) }
+        player.setPlaybackSpeed(Progress.CATCH_UP_SPEED)
+        player.play()
+    }
+
+    private fun stopCatchingUp() {
+        if (!_state.value.catchingUp) return
+        _state.update { it.copy(catchingUp = false) }
+        player.setPlaybackSpeed(1f)
+    }
+
     /** Plays Up next now instead of waiting for the countdown. */
     fun playUpNext() {
         cancelAutoplay()
@@ -679,6 +704,7 @@ class PlayerManager(
     }
 
     fun setSpeed(speed: Float) {
+        _state.update { it.copy(catchingUp = false) }
         player.setPlaybackSpeed(speed)
         val ch = _state.value.details?.channelUrl
         if (settings.current.rememberSpeedPerChannel && !ch.isNullOrBlank()) scope.launch { settings.setChannelSpeed(ch, speed) }
@@ -959,6 +985,7 @@ class PlayerManager(
     fun updateProgress() {
         val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: ((_state.value.details?.durationSec ?: 0) * 1000)
         _progress.value = Progress(player.currentPosition.coerceAtLeast(0), dur, player.bufferedPosition, live = player.isCurrentMediaItemLive)
+        if (_state.value.catchingUp && player.playbackState == Player.STATE_READY && _progress.value.atLiveEdge) stopCatchingUp()
     }
 
     private fun seconds(ms: Long) = ms.coerceAtLeast(0) / 1000.0

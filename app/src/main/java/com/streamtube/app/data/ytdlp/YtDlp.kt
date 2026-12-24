@@ -1,6 +1,7 @@
 package com.streamtube.app.data.ytdlp
 
 import android.content.Context
+import com.streamtube.app.data.net.NetworkOptions
 import com.streamtube.app.data.account.AccountRepository
 import com.streamtube.app.data.prefs.AppSettings
 import com.streamtube.app.data.prefs.K
@@ -49,6 +50,8 @@ class YtDlp(
         lock.withLock {
             if (ready) return
             withContext(Dispatchers.IO) {
+                // Left behind if Android stopped the app in the middle of a run.
+                context.noBackupFilesDir.listFiles { f -> f.name.startsWith("cookies-") }?.forEach { it.delete() }
                 YoutubeDL.init(context)
                 FFmpeg.init(context)
             }
@@ -129,9 +132,10 @@ class YtDlp(
 
     private fun YoutubeDLRequest.networkOptions(s: AppSettings) {
         if (s.ipv4Only) addOption("--force-ipv4")
+        val login = NetworkOptions.proxyUser.takeIf { it.isNotEmpty() }?.let { "${android.net.Uri.encode(it)}:${android.net.Uri.encode(NetworkOptions.proxyPassword)}@" }.orEmpty()
         if (s.proxyHost.isNotBlank() && s.proxyPort in 1..65535) when (s.proxyType) {
-            "http" -> addOption("--proxy", "http://${s.proxyHost}:${s.proxyPort}")
-            "socks" -> addOption("--proxy", "socks5h://${s.proxyHost}:${s.proxyPort}")
+            "http" -> addOption("--proxy", "http://$login${s.proxyHost}:${s.proxyPort}")
+            "socks" -> addOption("--proxy", "socks5h://$login${s.proxyHost}:${s.proxyPort}")
         }
     }
 

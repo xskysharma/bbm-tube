@@ -161,7 +161,7 @@ fun HistoryScreen() {
             }
             else -> {
                 val groups = remember(filtered) { filtered.groupBy { dayLabel(it.watchedAt) } }
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + LocalBarInset.current)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = com.streamtube.app.ui.sideRoom(), end = com.streamtube.app.ui.sideRoom(), bottom = 24.dp + LocalBarInset.current)) {
                     groups.forEach { (label, entries) ->
                         item(key = "h-$label") {
                             Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 6.dp))

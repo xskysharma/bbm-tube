@@ -4,14 +4,16 @@
 
 An ad-free YouTube app for personal use, on Android (ARM phones, Android 8 or newer) and on Linux (64-bit Intel or AMD).
 
-* **Live rewind:** up to four hours back where the channel allows it; tap LIVE to return.
+* **Live rewind:** up to four hours back where the channel allows it; tap LIVE to return, or Catch up to play what you missed faster until it is live again.
 * **Two engines:** a built-in extractor and yt-dlp with its own Python, FFmpeg and QuickJS. yt-dlp steps in when the first fails and updates itself from its GitHub releases.
-* **Downloads:** MP4, best quality, M4A, MP3 and Opus, with subtitles, chapters and SponsorBlock cuts; also from other sites yt-dlp supports. Files go to a folder you pick, on the phone, an SD card or a USB drive. Videos and Shorts have a download button, playlists let you choose videos, and new uploads can be saved by themselves.
-* **Watching:** background play, picture-in-picture, SponsorBlock, searchable transcripts, on-device caption translation, upload bells, screenshots, frame stepping, volume boost, equaliser, screen lock, incognito.
+* **Downloads:** MP4, best quality, M4A, MP3 and Opus, with subtitles, chapters and SponsorBlock cuts; also from other sites yt-dlp supports. Files go to a folder you pick, on the phone, an SD card or a USB drive. The download manager pauses and goes on where it stopped, shows speed and time left, and sorts, searches and shares what you have. Videos and Shorts have a download button, playlists let you choose videos, and new uploads can be saved by themselves.
+* **Every screen size:** phones, flip covers, folds and tablets, with related videos beside the player and settings in two panes where there is room.
+* **Watching:** background play, picture-in-picture with a button that closes the small window and keeps the sound, SponsorBlock, searchable transcripts, on-device caption translation, upload bells, screenshots, frame stepping, volume boost, equaliser, screen lock, incognito.
 * **Music:** lyrics from LRCLIB that follow the song, where it has them.
 * **Look:** ten accent colours, a frosted glass theme, and a search widget for the home screen.
 * **Your library:** subscription groups, blocked words and patterns (`/part \d+/`), automatic backups, whole playlists as downloads.
 * **In-app updates** from the GitHub releases of a repository you choose (below).
+* **Blocked networks:** encrypted DNS steps in when a network hides or fakes YouTube's address, an HTTP or SOCKS5 proxy (Orbot too) can carry the app's traffic, and a connection test says what is in the way. Where YouTube's servers themselves are blocked, a VPN or proxy is still needed.
 * **No account needed.** Signing in is only for things that belong to an account, such as posting comments.
 
 ## The Linux app
@@ -58,7 +60,7 @@ Every push that touches `desktop/` builds the `.deb` and the AppImage, tries the
 
 JDK 21 and Android SDK 36, with `sdk.dir` in `local.properties`:
 
-    ./gradlew :app:assembleRelease        # arm64-v8a; -Pabi=x86_64 for an emulator
+    ./gradlew :app:assembleRelease        # ARM, 64 and 32 bit; -Pabi=x86_64 for an emulator
     ./gradlew :app:testDebugUnitTest      # -PliveScreens=true also loads YouTube
 
 Release signing reads `keystore/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Android only installs an update signed with the same key.
@@ -66,7 +68,7 @@ Release signing reads `keystore/keystore.properties` (`storeFile`, `storePasswor
 ## Publishing an update
 
 1. Raise `versionCode` and `versionName` in `app/build.gradle.kts` and build with the same signing key. For Linux, raise `version` in `desktop/Cargo.toml` and take the files from the Actions page.
-2. Make a release here with the tag `v1.0.3`, say, and attach `BBM-Tube-1.0.3-arm64-v8a.apk`, `bbm-tube_1.0.3_amd64.deb` and `BBM-Tube-1.0.3-x86_64.AppImage`. A release may leave out a platform that has nothing new.
+2. Make a release here with the tag `v1.0.3`, say, and attach `BBM-Tube-1.0.3.apk`, `bbm-tube_1.0.3_amd64.deb` and `BBM-Tube-1.0.3-x86_64.AppImage`. A release may leave out a platform that has nothing new.
 
 A fork sets its own repository with `-PupdateRepo=owner/name`, or in the app under Settings, About, Update source.
 

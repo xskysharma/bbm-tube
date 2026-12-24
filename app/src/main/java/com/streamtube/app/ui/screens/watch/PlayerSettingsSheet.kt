@@ -144,7 +144,7 @@ fun PlayerSettingsSheet(
                         Header("Quality", isLandscape) { page = Page.Main }
                         Choice("Auto", "Adjusts to your connection", state.selectedQuality == 0, isLandscape) { manager.applyQuality(0); onDismiss() }
                         state.qualities.forEach { q ->
-                            Choice(q.label, if (q.height >= 2160) "4K" else if (q.height >= 1440) "HD" else if (q.height >= 720) "HD" else null, state.selectedQuality == q.height, isLandscape) {
+                            Choice(q.label, if (q.height >= 4320) "8K" else if (q.height >= 2160) "4K" else if (q.height >= 1440) "HD" else if (q.height >= 720) "HD" else null, state.selectedQuality == q.height, isLandscape) {
                                 manager.applyQuality(q.height); onDismiss()
                             }
                         }

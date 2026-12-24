@@ -141,6 +141,8 @@ data class DownloadEntity(
         const val MERGING = "merging"
         const val DONE = "done"
         const val FAILED = "failed"
+        const val PAUSED = "paused"
+        val ACTIVE = setOf(WAITING, QUEUED, RUNNING, MERGING, PAUSED)
     }
 }
 
@@ -368,7 +370,7 @@ interface DownloadDao {
 
     @Upsert suspend fun update(d: DownloadEntity)
 
-    @Query("UPDATE downloads SET progress = :p, status = :status, totalBytes = :total WHERE id = :id")
+    @Query("UPDATE downloads SET progress = :p, status = :status, totalBytes = :total WHERE id = :id AND status != 'paused'")
     suspend fun progress(id: Long, p: Float, status: String, total: Long)
 
     @Query("DELETE FROM downloads WHERE id = :id")

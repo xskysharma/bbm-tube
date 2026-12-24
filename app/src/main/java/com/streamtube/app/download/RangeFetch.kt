@@ -19,7 +19,8 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Downloads a file of known length over several connections, in ranges: YouTube slows down
- * or cuts off long single requests. A range that fails is asked for again from where it stopped.
+ * or cuts off long single requests. A range that fails is asked for again from where it stopped,
+ * and a paused file goes on with the ranges it still lacks: those it has are listed in a file beside it.
  */
 object RangeFetch {
     const val CONNECTIONS = 4
@@ -31,18 +32,26 @@ object RangeFetch {
         connections: Int = CONNECTIONS, chunk: Long = CHUNK, onProgress: suspend (Long) -> Unit,
     ) = withContext(Dispatchers.IO) {
         require(length > 0)
-        RandomAccessFile(out, "rw").use { it.setLength(length) }
+        val list = File(out.path + ".parts")
         val chunks = ((length + chunk - 1) / chunk).toInt()
+        val header = "$length $chunk"
+        val lines = if (list.exists() && out.length() == length) list.readLines() else emptyList()
+        val have = if (lines.firstOrNull() == header) lines.drop(1).mapNotNull { it.toIntOrNull() }.filter { it in 0 until chunks }.toSet() else emptySet()
+        if (have.isEmpty()) list.writeText(header + "\n")
+        RandomAccessFile(out, "rw").use { it.setLength(length) }
         val next = AtomicInteger()
-        val done = AtomicLong()
+        val done = AtomicLong(have.sumOf { minOf(chunk, length - it * chunk) })
+        if (have.isNotEmpty()) onProgress(done.get())
         coroutineScope {
             List(minOf(connections, chunks)) {
                 async {
                     while (true) {
                         val i = next.getAndIncrement()
                         if (i >= chunks) break
+                        if (i in have) continue
                         val start = i * chunk
                         range(client, url, start, minOf(start + chunk, length), out) { onProgress(done.addAndGet(it)) }
+                        synchronized(list) { list.appendText("$i\n") }
                     }
                 }
             }.awaitAll()

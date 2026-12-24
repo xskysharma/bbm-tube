@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -86,6 +87,8 @@ sealed class PrefItem(val title: String, val search: String) {
         val placeholder: String = "",
         val numeric: Boolean = false,
         val enabled: Boolean = true,
+        /** Typed as dots and never kept in the screen's saved state. */
+        val secret: Boolean = false,
         val onSave: (String) -> Unit,
     ) : PrefItem(title, "$title $summary")
 
@@ -106,7 +109,24 @@ sealed class PrefItem(val title: String, val search: String) {
 fun PrefList(items: List<PrefItem>, modifier: Modifier = Modifier, header: (@Composable () -> Unit)? = null) {
     LazyColumn(modifier, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp)) {
         if (header != null) item("header") { header() }
-        itemsIndexed(items, key = { i, it -> "$i:${it.title}" }) { _, item -> PrefRow(item) }
+        itemsIndexed(items, key = { i, it -> "$i:${it.title}" }) { i, item ->
+            if (item is PrefItem.Group) PrefRow(item)
+            else CardRow(first = i == 0 || items[i - 1] is PrefItem.Group, last = i == items.lastIndex || items[i + 1] is PrefItem.Group) { PrefRow(item) }
+        }
+    }
+}
+
+/** One row of a card: the first and last ones carry its round corners, and a fine line parts the others. */
+@Composable
+internal fun CardRow(first: Boolean, last: Boolean, picked: Boolean = false, inset: androidx.compose.ui.unit.Dp = 62.dp, content: @Composable () -> Unit) {
+    val top = if (first) 24.dp else 0.dp
+    val bottom = if (last) 24.dp else 0.dp
+    val color by androidx.compose.animation.animateColorAsState(
+        if (picked) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainer, label = "cardRow",
+    )
+    Column(Modifier.padding(horizontal = 14.dp).fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(top, top, bottom, bottom)).background(color)) {
+        content()
+        if (!last) Box(Modifier.padding(start = inset).fillMaxWidth().height(0.7.dp).background(StreamTubeTheme.extra.divider))
     }
 }
 
@@ -115,7 +135,7 @@ fun PrefRow(item: PrefItem) {
     when (item) {
         is PrefItem.Group -> Text(
             item.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 6.dp),
+            fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 30.dp, end = 30.dp, top = 24.dp, bottom = 9.dp),
         )
         is PrefItem.Toggle -> ToggleRow(item)
         is PrefItem.Choice -> ChoiceRow(item)
@@ -241,18 +261,20 @@ private fun InputRow(p: PrefItem.Input) {
     var open by rememberSaveable { mutableStateOf(false) }
     BaseRow(p.title, p.summary, p.enabled, onClick = { open = true }, leading = { PrefIcon(settingIcon(p.title)) })
     if (open) {
-        var text by rememberSaveable { mutableStateOf(p.value) }
+        val field = if (p.secret) remember { mutableStateOf(p.value) } else rememberSaveable { mutableStateOf(p.value) }
+        var text by field
         GlassDialog(
             onDismissRequest = { open = false },
             title = { Text(p.title) },
             text = {
                 OutlinedTextField(
                     text, { text = it }, singleLine = true, placeholder = { Text(p.placeholder) },
-                    keyboardOptions = KeyboardOptions(keyboardType = if (p.numeric) KeyboardType.Number else KeyboardType.Uri),
+                    keyboardOptions = KeyboardOptions(keyboardType = if (p.secret) KeyboardType.Password else if (p.numeric) KeyboardType.Number else KeyboardType.Uri),
+                    visualTransformation = if (p.secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
-            confirmButton = { TextButton(onClick = { p.onSave(text.trim()); open = false }) { Text("Save") } },
+            confirmButton = { TextButton(onClick = { p.onSave(if (p.secret) text else text.trim()); open = false }) { Text("Save") } },
             dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
         )
     }

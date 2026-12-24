@@ -111,6 +111,11 @@ import com.streamtube.app.ui.components.Hairline
 import com.streamtube.app.ui.components.OnNearEnd
 import com.streamtube.app.ui.components.SubscribeButton
 import com.streamtube.app.ui.components.pressable
+import com.streamtube.app.ui.components.glass
+import dev.chrisbanes.haze.hazeSource
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.mutableStateOf
 import com.streamtube.app.ui.components.VerifiedBadge
@@ -152,6 +157,8 @@ fun WatchDetails(
     onDownload: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Related videos in each row under the details; 0 when they have their own column. */
+    relatedColumns: Int = 1,
 ) {
     val settings = LocalSettings.current
     val actions = LocalActions.current
@@ -196,12 +203,20 @@ fun WatchDetails(
             ) {
                 Avatar(d?.channelAvatar ?: v.channelAvatar, 40.dp)
                 Spacer(Modifier.width(12.dp))
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Text(v.channelName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
-                    if (d?.channelVerified == true) VerifiedBadge()
-                    if (!settings.hideSubscriberCounts && (d?.channelSubscribers ?: -1) >= 0) {
-                        Spacer(Modifier.width(8.dp))
+                val subscribers: @Composable () -> Unit = {
+                    if (!settings.hideSubscriberCounts && (d?.channelSubscribers ?: -1) >= 0)
                         Text(Format.compact(LocalResources.current, d!!.channelSubscribers), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
+                    // In a narrow column the name keeps the whole width, and the count goes under it.
+                    val narrow = maxWidth < 170.dp
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(v.channelName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
+                            if (d?.channelVerified == true) VerifiedBadge()
+                            if (!narrow) { Spacer(Modifier.width(8.dp)); subscribers() }
+                        }
+                        if (narrow) subscribers()
                     }
                 }
                 Spacer(Modifier.width(8.dp))
@@ -277,9 +292,81 @@ fun WatchDetails(
                 }
             }
         }
-        if (!settings.hideRelated) {
+        if (!settings.hideRelated && relatedColumns > 0) {
             if (d == null && state.error == null) items(3) { VideoCardSkeleton() }
-            items(related, key = { "r" + it.id }) { r -> VideoCard(r, Modifier.animateItem()) }
+            if (relatedColumns == 1) items(related, key = { "r" + it.id }) { r -> VideoCard(r, Modifier.animateItem()) }
+            else items(related.chunked(relatedColumns), key = { "r" + it.first().id }) { row ->
+                Row(Modifier.fillMaxWidth().animateItem()) {
+                    row.forEach { VideoCard(it, Modifier.weight(1f)) }
+                    repeat(relatedColumns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+/** Wide screens: related videos beside the player, with the queue in a glass bar that opens over them. */
+@Composable
+fun RelatedColumn(manager: PlayerManager, state: PlayerState) {
+    val settings = LocalSettings.current
+    val d = state.details
+    val related = remember(d) { d?.related?.filterIsInstance<VideoItem>().orEmpty() }
+    val hasQueue = state.queue.size > 1
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val haze = dev.chrisbanes.haze.rememberHazeState()
+    val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize().hazeSource(haze), contentPadding = PaddingValues(bottom = nav + if (hasQueue) 92.dp else 24.dp)) {
+            if (!settings.hideRelated) {
+                if (d == null && state.error == null) items(4) { VideoCardSkeleton() }
+                items(related, key = { it.id }) { r -> VideoCard(r, Modifier.animateItem()) }
+            }
+        }
+        if (hasQueue) {
+            val next = state.queue.getOrNull(state.queueIndex + 1)
+            val turn by animateFloatAsState(if (open) 180f else 0f, label = "queueChevron")
+            Column(
+                Modifier.align(Alignment.BottomCenter).padding(start = 10.dp, end = 10.dp, bottom = nav + 10.dp).fillMaxWidth()
+                    .glass(haze, RoundedCornerShape(22.dp), tint = 0.62f)
+                    .animateContentSize(spring(dampingRatio = 0.86f, stiffness = 420f)),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().clickable { open = !open }.padding(start = 16.dp, end = 12.dp, top = 11.dp, bottom = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (next != null) "Next: ${next.title}" else "Last one in the queue", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            Format.meta(state.queueTitle ?: "Queue", "${state.queueIndex + 1}/${state.queue.size}"),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(Icons.Rounded.KeyboardArrowUp, if (open) "Close the queue" else "Open the queue", Modifier.size(28.dp).graphicsLayer { rotationZ = turn })
+                }
+                if (open) LazyColumn(
+                    Modifier.fillMaxWidth().fillMaxHeight(0.72f),
+                    state = rememberLazyListState(initialFirstVisibleItemIndex = (state.queueIndex - 1).coerceAtLeast(0)),
+                    contentPadding = PaddingValues(bottom = 8.dp),
+                ) {
+                    itemsIndexed(state.queue, key = { i, v -> "$i-${v.id}" }) { i, v -> QueueRow(v, i, state.queueIndex) { manager.playQueueIndex(i) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueRow(v: VideoItem, index: Int, playing: Int, onClick: () -> Unit) {
+    val now = index == playing
+    Row(
+        Modifier.fillMaxWidth().background(if (now) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        com.streamtube.app.ui.components.Poster(v.thumbnail, Modifier.width(96.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(StreamTubeTheme.extra.skeleton))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(v.title, style = MaterialTheme.typography.bodyMedium, fontWeight = if (now) FontWeight.SemiBold else FontWeight.Normal, color = if (now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(v.channelName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

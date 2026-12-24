@@ -31,12 +31,13 @@ class StreamTubeApp : Application(), SingletonImageLoader.Factory, Configuration
 
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
         .components {
+            add(com.streamtube.app.ui.components.SharpPosters())
             add(OkHttpNetworkFetcherFactory(callFactory = { Http.client }))
             // Animated WebP / GIF in comments.
             if (android.os.Build.VERSION.SDK_INT >= 28) add(coil3.gif.AnimatedImageDecoder.Factory()) else add(coil3.gif.GifDecoder.Factory())
         }
-        .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.2).build() }
-        .diskCache { DiskCache.Builder().directory(cacheDir.resolve("images")).maxSizeBytes(200L * 1024 * 1024).build() }
+        .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.25).build() }
+        .diskCache { DiskCache.Builder().directory(cacheDir.resolve("images")).maxSizeBytes(512L * 1024 * 1024).build() }
         .crossfade(180)
         .build()
 }

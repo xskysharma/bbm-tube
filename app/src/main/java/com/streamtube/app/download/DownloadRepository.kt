@@ -18,6 +18,7 @@ import com.streamtube.app.data.prefs.SettingsRepository
 import com.streamtube.app.data.ytdlp.DownloadPlan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -29,6 +30,14 @@ class DownloadRepository(
     private val settings: SettingsRepository,
 ) {
     val downloads: Flow<List<DownloadEntity>> = db.downloads().all()
+
+    /** The speed of the downloads running now, by id. Only kept in memory: it means nothing later. */
+    val pace = kotlinx.coroutines.flow.MutableStateFlow<Map<Long, Pace>>(emptyMap())
+
+    internal fun setPace(id: Long, p: Pace?) = pace.update { if (p == null) it - id else it + (id to p) }
+
+    /** Where a download is put together. A paused one keeps its files here. */
+    internal fun workFolder(id: Long) = File(context.cacheDir, "dl-$id")
 
     /** Queues a download. For a link to another site, [video]'s id is the link itself. */
     suspend fun enqueue(video: VideoItem, plan: DownloadPlan): Long {
@@ -75,6 +84,28 @@ class DownloadRepository(
         WorkManager.getInstance(context).enqueueUniqueWork("download-$id", ExistingWorkPolicy.REPLACE, request)
     }
 
+    /** Stops a download but keeps what it has. */
+    suspend fun pause(d: DownloadEntity) {
+        val now = db.downloads().get(d.id) ?: return
+        // A file that is being put together is as good as done.
+        if (now.status !in setOf(DownloadEntity.WAITING, DownloadEntity.QUEUED, DownloadEntity.RUNNING)) return
+        db.downloads().update(now.copy(status = DownloadEntity.PAUSED))
+        WorkManager.getInstance(context).cancelUniqueWork("download-${d.id}")
+        setPace(d.id, null)
+        pump()
+    }
+
+    suspend fun resume(d: DownloadEntity) = resumeAll(listOf(d))
+
+    /** Puts paused downloads back in the line, in the order they were added. */
+    suspend fun resumeAll(list: List<DownloadEntity>) {
+        list.sortedBy { it.id }.forEach { d ->
+            val now = db.downloads().get(d.id) ?: return@forEach
+            if (now.status == DownloadEntity.PAUSED) db.downloads().update(now.copy(status = DownloadEntity.WAITING))
+        }
+        pump()
+    }
+
     suspend fun retry(d: DownloadEntity) {
         db.downloads().update(d.copy(status = DownloadEntity.QUEUED, progress = 0f, error = null))
         start(d.id)
@@ -85,6 +116,8 @@ class DownloadRepository(
         d.contentUri?.let { runCatching { Folders.delete(context, Uri.parse(it)) } }
         d.filePath?.let { runCatching { File(it).delete() } }
         db.downloads().delete(d.id)
+        setPace(d.id, null)
+        workFolder(d.id).deleteRecursively()
         pump()
     }
 
