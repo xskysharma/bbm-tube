@@ -79,8 +79,19 @@ class LiveRewindTest {
         assertFalse(Progress(3 * hour, 4 * hour, live = true).atLiveEdge)
         assertEquals(hour, Progress(3 * hour, 4 * hour, live = true).behindMs)
         assertTrue(Progress(0, hour, live = true).canRewindLive)
-        assertFalse("a half-minute window is no use", Progress(0, 30_000, live = true).canRewindLive)
+        assertTrue("short playlists still allow seeking", Progress(0, 30_000, live = true).canRewindLive)
         assertFalse(Progress(0, hour).canRewindLive)
+    }
+
+    @Test fun shortWindowTracksThePlayableEdge() {
+        val p = Progress(5_000, 30_000, live = true, liveTargetMs = 20_000)
+        assertTrue(p.canRewindLive)
+        assertEquals(15_000L, p.behindMs)
+        assertFalse(p.atLiveEdge)
+        assertTrue(p.copy(positionMs = 19_000).atLiveEdge)
+        assertFalse(p.copy(seekable = false).canRewindLive)
+        assertFalse(p.copy(durationMs = 0).canRewindLive)
+        assertEquals(12_000L, p.copy(durationMs = 12_000).railEndMs)
     }
 
     @Test fun thePlayerGoesHoursBackAndReturnsToLive() {
