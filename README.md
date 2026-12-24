@@ -105,6 +105,6 @@ A Linux version is in progress on the [`linux`](https://github.com/xskysharma/bb
 
 ## Licence and thanks
 
-GPL-3.0, see [`LICENSE`](LICENSE). BBM-Tube stands on [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor), [youtubedl-android](https://github.com/yausername/youtubedl-android), [yt-dlp](https://github.com/yt-dlp/yt-dlp), AndroidX Media3 and FFmpeg. It grew from Stream Tube, whose code is MIT ([`LICENSE-StreamTube-MIT.txt`](LICENSE-StreamTube-MIT.txt)).
+GPL-3.0, see [`LICENSE`](LICENSE). BBM-Tube stands on [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor), [youtubedl-android](https://github.com/JunkFood02/youtubedl-android), [yt-dlp](https://github.com/yt-dlp/yt-dlp), AndroidX Media3 and FFmpeg. It grew from Stream Tube, whose code is MIT ([`LICENSE-StreamTube-MIT.txt`](LICENSE-StreamTube-MIT.txt)).
 
 BBM-Tube is not made, endorsed or supported by YouTube or Google. Download only what you have the right to keep.
