@@ -37,8 +37,8 @@ android {
         applicationId = "app.bbm.tube"
         minSdk = 26
         targetSdk = 36
-        versionCode = 101
-        versionName = "1.0.1"
+        versionCode = 102
+        versionName = "1.0.2"
         // Where in-app updates come from, as owner/name; it can also be set in the app (Settings › About).
         buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("skyy666/bbm-tube")}\"")
         vectorDrawables { useSupportLibrary = true }
@@ -60,6 +60,10 @@ android {
                 keyAlias = keystoreProps.getProperty("keyAlias")
                 keyPassword = keystoreProps.getProperty("keyPassword")
             }
+            // Every scheme, for phone makers' installers that check the older ones; v3 also lets the key be changed later.
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
