@@ -18,6 +18,13 @@ assert metrics("noise") is None
 def pack(entries):
     buffer=io.BytesIO()
     with tarfile.open(fileobj=buffer,mode="w",format=tarfile.GNU_FORMAT) as t:
+        directories = {d for path, _, _ in entries for d in Path(path).parents if d != Path(".")}
+        for directory in sorted(directories, key=lambda d: (len(d.parts), d.as_posix())):
+            info = tarfile.TarInfo("./" + directory.as_posix())
+            info.type = tarfile.DIRTYPE
+            info.mode = 0o755
+            info.uname = info.gname = "root"
+            t.addfile(info)
         for path,data,mode in entries:
             info=tarfile.TarInfo("./"+path)
             info.mode=mode
@@ -65,5 +72,9 @@ with out.open("rb") as ar:
         if expected.startswith("data"):
             with tarfile.open(fileobj=io.BytesIO(raw)) as t:
                 for path,data,mode in files:
+                    for parent in Path(path).parents:
+                        if parent != Path("."):
+                            directory = t.getmember("./" + parent.as_posix())
+                            assert directory.isdir() and directory.offset < t.getmember("./"+path).offset
                     assert t.extractfile("./"+path).read()==data and t.getmember("./"+path).mode==mode
 print("Passed link, progress, syntax and archive checks",out,out.stat().st_size)
