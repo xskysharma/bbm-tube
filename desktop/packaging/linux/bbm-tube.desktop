@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=BBM-Tube
+GenericName=YouTube client
+Comment=Watch YouTube without ads or an account
+Exec=bbm-tube %u
+Icon=bbm-tube
+Terminal=false
+Categories=AudioVideo;Video;Player;Network;
+Keywords=youtube;video;player;live;music;
+MimeType=x-scheme-handler/bbm-tube;
+StartupWMClass=bbm-tube
