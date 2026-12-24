@@ -9,10 +9,4 @@
             <certificates src="system" />
         </trust-anchors>
     </base-config>
-    <!-- Debug builds also trust user CAs, for inspecting traffic during development. -->
-    <debug-overrides>
-        <trust-anchors>
-            <certificates src="user" />
-        </trust-anchors>
-    </debug-overrides>
 </network-security-config>
