@@ -194,6 +194,7 @@ class PlayerManager(
     /** YouTube refused to serve a DASH live stream: don't lose time on it again until the app restarts. */
     private var dashRefused = false
     private var lastRecovery = 0L
+    private var lastEdgeReset: Long? = null
     private var liveDashPlayed = false
     private var prefetched: String? = null
     private var loudness: android.media.audiofx.LoudnessEnhancer? = null
@@ -412,6 +413,7 @@ class PlayerManager(
         recordedHistory = false
         pendingQualityApply = true
         recoveries = 0
+        lastEdgeReset = null
         engineTried = false
         liveHls = dashRefused
         liveDashPlayed = false
@@ -541,7 +543,10 @@ class PlayerManager(
     private fun handleError(error: PlaybackException) {
         val d = _state.value.details
         // Paused for longer than YouTube keeps the stream: carry on from now.
-        if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+        val edgeTime = android.os.SystemClock.elapsedRealtime()
+        if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW &&
+            lastEdgeReset?.let { edgeTime - it < 15_000L } != true) {
+            lastEdgeReset = edgeTime
             player.seekToDefaultPosition()
             player.prepare()
             return
