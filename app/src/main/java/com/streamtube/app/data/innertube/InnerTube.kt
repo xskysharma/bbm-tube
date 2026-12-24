@@ -32,9 +32,15 @@ object InnerTube {
     const val TV_UA = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)"
     private const val ORIGIN = "https://www.youtube.com"
 
-    enum class Client(val clientName: String, val id: String, val version: String, val userAgent: String) {
+    enum class Client(val clientName: String, val id: String, val version: String, val userAgent: String, val device: Map<String, String> = emptyMap()) {
         WEB("WEB", "1", WEB_VERSION, Http.BROWSER_UA),
         TV("TVHTML5", "7", TV_VERSION, TV_UA),
+        /** Only asked where a live stream's far-reaching DASH playlist is; the web client doesn't say. */
+        VR(
+            "ANDROID_VR", "28", "1.65.10",
+            "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            mapOf("deviceMake" to "Oculus", "deviceModel" to "Quest 3", "osName" to "Android", "osVersion" to "12L", "androidSdkVersion" to "32"),
+        ),
     }
 
     @Volatile var language: String = "en"
@@ -50,6 +56,8 @@ object InnerTube {
         endpoint: String,
         client: Client = Client.WEB,
         auth: InnerTubeAuth? = null,
+        /** The guest id YouTube gives every visitor; some answers need one. */
+        visitor: String? = null,
         body: JsonObjectBuilder.() -> Unit,
     ): JsonObject = withContext(Dispatchers.IO) {
         val payload = buildJsonObject {
@@ -59,6 +67,8 @@ object InnerTube {
                     put("clientVersion", client.version)
                     put("hl", language)
                     put("gl", region)
+                    visitor?.let { put("visitorData", it) }
+                    client.device.forEach { (k, v) -> put(k, v) }
                 }
             }
             body()
@@ -71,6 +81,7 @@ object InnerTube {
             .header("X-YouTube-Client-Version", client.version)
             .header("Origin", ORIGIN)
             .apply {
+                visitor?.let { header("X-Goog-Visitor-Id", it) }
                 when (auth) {
                     is InnerTubeAuth.Bearer -> header("Authorization", "Bearer ${auth.token}")
                     is InnerTubeAuth.Cookies -> {

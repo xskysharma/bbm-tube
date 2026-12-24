@@ -118,7 +118,14 @@ class YouTubeRepository {
         if (!forceRefresh) cachedDetails(id)?.let { return it }
         return io {
             val info = StreamInfo.getInfo(yt, "https://www.youtube.com/watch?v=$id")
-            mapDetails(id, info).also { d ->
+            val mapped = mapDetails(id, info)
+            val dash = if (mapped.isLive && mapped.dashUrl == null) {
+                // Worth a moment, not a wait: without it the stream still plays, with an hour to go back in.
+                kotlinx.coroutines.withTimeoutOrNull(2_500) {
+                    runCatching { com.streamtube.app.data.innertube.YouTubeWeb.liveDash(id) }.getOrNull()
+                }
+            } else null
+            (if (dash != null) mapped.copy(dashUrl = dash) else mapped).also { d ->
                 synchronized(detailsCache) { detailsCache[id] = System.currentTimeMillis() to d }
                 d.channelAvatar?.let { channelAvatarCache[d.channelUrl] = it }
             }

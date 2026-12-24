@@ -44,7 +44,7 @@ object MediaSources {
             val live = MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build()
             val dash = d.dashUrl?.takeIf { !preferHls || d.hlsUrl == null }
             if (dash != null) {
-                return DashMediaSource.Factory(dataSourceFactory).setManifestParser(LiveManifestParser())
+                return DashMediaSource.Factory(dataSourceFactory).setManifestParser(LiveManifestParser()).setLoadErrorHandlingPolicy(RefusalPolicy)
                     .createMediaSource(base.setUri(LiveManifestParser.url(dash)).setMimeType(MimeTypes.APPLICATION_MPD).setLiveConfiguration(live).build())
             }
             val hls = d.hlsUrl ?: throw IllegalStateException("This live stream has no playable source")

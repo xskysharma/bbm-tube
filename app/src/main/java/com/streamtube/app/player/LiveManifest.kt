@@ -6,6 +6,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.dash.manifest.DashManifest
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import java.io.InputStream
 
 /**
@@ -51,4 +54,20 @@ class LiveManifestParser(private val now: () -> Long = System::currentTimeMillis
             return m.availabilityStartTimeMs + period.startMs + (index.getTimeUs(last) + index.getDurationUs(last, C.TIME_UNSET)) / 1000
         }
     }
+}
+
+/**
+ * A refused (403) live segment is refused in every quality and on every retry, so say so at once
+ * and let the player move to another source. Anything else is retried as usual.
+ */
+@UnstableApi
+object RefusalPolicy : DefaultLoadErrorHandlingPolicy() {
+    private fun refused(info: LoadErrorHandlingPolicy.LoadErrorInfo) =
+        (info.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode == 403
+
+    override fun getFallbackSelectionFor(options: LoadErrorHandlingPolicy.FallbackOptions, info: LoadErrorHandlingPolicy.LoadErrorInfo) =
+        if (refused(info)) null else super.getFallbackSelectionFor(options, info)
+
+    override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+        if (refused(info)) C.TIME_UNSET else super.getRetryDelayMsFor(info)
 }

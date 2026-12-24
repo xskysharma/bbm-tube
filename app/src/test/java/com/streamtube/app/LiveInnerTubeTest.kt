@@ -105,8 +105,7 @@ class LiveInnerTubeTest {
         val live = app.youtube.search("news live 24/7", com.streamtube.app.data.SearchFilter.All).items
             .filterIsInstance<com.streamtube.app.data.model.VideoItem>().filter { it.isLive }
         val reach = live.take(4).map { v ->
-            val d = runCatching { app.youtube.video(v.id) }.getOrElse { return@map v.id to it.toString() }
-            val dash = d.dashUrl ?: return@map v.id to "no DASH; HLS: ${d.hlsUrl?.let { Regex("playlist_duration/\\d+").find(it)?.value }}"
+            val dash = com.streamtube.app.data.innertube.YouTubeWeb.liveDash(v.id) ?: return@map v.id to "no DASH"
             val url = com.streamtube.app.player.LiveManifestParser.url(dash)
             val xml = com.streamtube.app.data.net.Http.mediaClient.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { it.body.bytes() }
             val m = com.streamtube.app.player.LiveManifestParser().parse(android.net.Uri.parse(url), xml.inputStream())

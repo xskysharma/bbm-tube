@@ -84,4 +84,21 @@ class LiveRewindTest {
         assertTrue(Player.STATE_ENDED != player.playbackState)
         player.release()
     }
+
+    /** The manager moves to HLS on a refusal, so one must not be retried in every quality first. */
+    @Test fun aRefusedStreamSaysSoAtOnce() {
+        val spec = androidx.media3.datasource.DataSpec(Uri.parse("https://m.example/sq/1"))
+        fun failed(code: Int) = androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo(
+            androidx.media3.exoplayer.source.LoadEventInfo(1, spec, 0),
+            androidx.media3.exoplayer.source.MediaLoadData(C.DATA_TYPE_MEDIA),
+            androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException(code, "", null, emptyMap(), spec, ByteArray(0)),
+            1,
+        )
+        val options = androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.FallbackOptions(1, 0, 6, 0)
+        val policy = com.streamtube.app.player.RefusalPolicy
+        assertEquals(C.TIME_UNSET, policy.getRetryDelayMsFor(failed(403)))
+        assertEquals(null, policy.getFallbackSelectionFor(options, failed(403)))
+        assertTrue("a missing segment is another matter", policy.getFallbackSelectionFor(options, failed(404)) != null)
+        assertTrue(policy.getRetryDelayMsFor(failed(500)) >= 0)
+    }
 }

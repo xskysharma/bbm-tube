@@ -184,6 +184,10 @@ class PlayerManager(
     private var engineTried = false
     /** This live stream's DASH source failed: play HLS, which reaches back less far. */
     private var liveHls = false
+    /** YouTube refused to serve a DASH live stream: don't lose time on it again until the app restarts. */
+    private var dashRefused = false
+    private var lastRecovery = 0L
+    private var liveDashPlayed = false
     private var prefetched: String? = null
     private var loudness: android.media.audiofx.LoudnessEnhancer? = null
     private var pendingQualityApply = false
@@ -210,6 +214,7 @@ class PlayerManager(
                 }
                 if (playbackState == Player.STATE_READY) {
                     retriedAfterError = false
+                    if (_state.value.details?.isLive == true && !liveHls) liveDashPlayed = true
                     if (!recordedHistory) {
                         recordedHistory = true
                         _state.value.details?.let { d ->
@@ -391,7 +396,8 @@ class PlayerManager(
         pendingQualityApply = true
         recoveries = 0
         engineTried = false
-        liveHls = false
+        liveHls = dashRefused
+        liveDashPlayed = false
         retriedAfterError = false
         val s = settings.current
         _state.update {
@@ -524,8 +530,20 @@ class PlayerManager(
             return
         }
         val atEdge = _progress.value.atLiveEdge
+        // The limit is for a video that keeps failing, not for a stream left on all day.
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastRecovery > 10 * 60_000) recoveries = 0
+        lastRecovery = now
+        val onDash = d != null && d.isLive && !liveHls && d.dashUrl != null && d.hlsUrl != null
+        // Refused outright, before a single frame: play HLS at once. The addresses in hand are still good.
+        if (d != null && onDash && !liveDashPlayed && error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
+            dashRefused = true
+            liveHls = true
+            prepare(d, 0)
+            return
+        }
         // Second live failure: the other kind of playlist, before asking yt-dlp.
-        val switchToHls = d != null && d.isLive && retriedAfterError && !liveHls && d.dashUrl != null && d.hlsUrl != null
+        val switchToHls = onDash && (retriedAfterError || recoveries >= 2)
         if (switchToHls) liveHls = true
         // Stream URLs expire, and YouTube sometimes rejects one: refetch once and continue.
         val again = !retriedAfterError

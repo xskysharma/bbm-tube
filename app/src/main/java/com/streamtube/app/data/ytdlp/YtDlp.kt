@@ -58,7 +58,7 @@ class YtDlp(
     }
 
     private fun installedVersion(): String? =
-        runCatching { YoutubeDL.versionName(context) ?: YoutubeDL.version(context) }.getOrNull()
+        runCatching { YoutubeDL.versionName(context) ?: YoutubeDL.version(context) }.getOrNull() ?: BUNDLED
 
     /** Fetches the newest yt-dlp. Returns true when a newer one was installed. */
     suspend fun update(): Boolean {
@@ -143,6 +143,8 @@ class YtDlp(
     }
 
     companion object {
+        /** The release in res/raw/ytdlp (from yt-dlp's GitHub, checksum checked), used until the first update. */
+        const val BUNDLED = "2026.12.12"
         private const val DAY = 86_400_000L
         internal val json = Json { ignoreUnknownKeys = true; isLenient = true }
 

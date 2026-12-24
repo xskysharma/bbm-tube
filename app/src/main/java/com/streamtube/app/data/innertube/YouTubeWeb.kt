@@ -157,6 +157,21 @@ object YouTubeWeb {
         return Items.collect(column).items
     }
 
+    /** The DASH playlist of a live stream, which keeps up to four hours; null when YouTube gives none. */
+    suspend fun liveDash(videoId: String): String? {
+        repeat(2) {
+            val visitor = guest ?: J.s(InnerTube.call("visitor_id", InnerTube.Client.VR) {}, "/responseContext/visitorData").also { guest = it }
+            val r = InnerTube.call("player", InnerTube.Client.VR, visitor = visitor) {
+                put("videoId", videoId); put("contentCheckOk", true); put("racyCheckOk", true)
+            }
+            if (J.s(r, "/playabilityStatus/status") == "OK") return J.s(r, "/streamingData/dashManifestUrl")?.takeIf { it.startsWith("https://") }
+            guest = null
+        }
+        return null
+    }
+
+    @Volatile private var guest: String? = null
+
     /** A channel's avatar, from its page header. */
     suspend fun channelAvatar(channelUrl: String): String? {
         val id = channelUrl.substringAfter("/channel/", "").substringBefore('/').substringBefore('?').takeIf { it.startsWith("UC") }

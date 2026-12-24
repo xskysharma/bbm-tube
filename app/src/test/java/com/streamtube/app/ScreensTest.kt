@@ -27,6 +27,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.foundation.background
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.InputMode
@@ -663,6 +666,57 @@ class ScreensTest {
     }
 
     /** The whole app: Home feed, tabs and navigation, and the watch page with a real video. */
+    /** The real controls on a real live playlist: go back an hour, then tap LIVE. */
+    @Test fun liveRewindControls() {
+        val m = c.player
+        val xml = javaClass.getResource("/live.mpd")!!.readBytes()
+        val item = androidx.media3.common.MediaItem.Builder().setUri("https://m.example/live.mpd").build()
+        val video = VideoItem("live", "Harbour camera, live", thumbnail = "", channelName = "Harbour", isLive = true)
+        compose.runOnUiThread {
+            m.player.setMediaSource(
+                androidx.media3.exoplayer.dash.DashMediaSource.Factory({ androidx.media3.datasource.ByteArrayDataSource(xml) })
+                    .setManifestParser(com.streamtube.app.player.LiveManifestParser()).createMediaSource(item),
+            )
+            m.player.prepare()
+        }
+        val end = System.currentTimeMillis() + 20_000
+        while (!(m.player.isCurrentMediaItemLive && m.player.duration > 0) && System.currentTimeMillis() < end) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        compose.runOnUiThread { m.updateProgress() }
+        host {
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(Color(0xFF26343B))) {
+                com.streamtube.app.ui.screens.watch.PlayerControls(
+                    m, com.streamtube.app.player.PlayerState(current = video), fullscreen = true,
+                    onToggleFullscreen = {}, onCollapse = {}, onOpenSettings = {}, onOpenChapters = {},
+                )
+            }
+        }
+        settle(800)
+        if (!exists("LIVE")) { compose.onRoot().performTouchInput { click(center) }; settle(800) }
+        assert(m.progress.value.atLiveEdge) { "${m.progress.value}" }
+        shot("live_edge")
+        compose.runOnUiThread { m.seekBy(-3_600_000) }
+        settle(500)
+        assert(m.progress.value.behindMs in 3_600_000L..3_640_000L) { "${m.progress.value}" }
+        if (!exists("LIVE")) { compose.onRoot().performTouchInput { click(center) }; settle(800) }
+        shot("live_behind")
+        compose.onNode(hasText("LIVE")).performClick()
+        settle(500)
+        assert(m.progress.value.atLiveEdge) { "${m.progress.value}" }
+        compose.runOnUiThread { m.player.stop(); m.player.clearMediaItems() }
+    }
+
+    @Test fun downloadSheet() {
+        host { com.streamtube.app.ui.components.DownloadDialog(VideoItem("x", "A video worth keeping", thumbnail = "", channelName = "Someone")) {} }
+        settle(1200)
+        shot("download_sheet")
+    }
+
+    @Test fun settingsEngine() { host { SettingsScreen("engine") }; settle(500); shot("settings_engine") }
+    @Test fun settingsBells() { host { SettingsScreen("bells") }; settle(500); shot("settings_bells") }
+
     @Test fun appTour() {
         assumeLiveScreens()
         compose.setContent { StreamTubeRoot(c, hooks, emptyFlow(), emptyFlow(), emptyFlow()) }
