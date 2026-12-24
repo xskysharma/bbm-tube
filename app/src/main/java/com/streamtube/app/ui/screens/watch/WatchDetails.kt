@@ -182,7 +182,7 @@ fun WatchDetails(
         item(key = "title") {
             Column(Modifier.fillMaxWidth().clickable { if (d != null) onPanel(WatchPanel.Description) }.padding(horizontal = 12.dp, vertical = 12.dp)) {
                 Text(
-                    branding.title ?: v.title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, lineHeight = 24.sp),
+                    branding.title ?: v.title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, lineHeight = 25.sp, letterSpacing = (-0.35).sp),
                     fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(6.dp))
@@ -282,8 +282,8 @@ fun WatchDetails(
                 }
                 LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(chapters) { ch ->
-                        Column(Modifier.width(150.dp).clip(RoundedCornerShape(8.dp)).clickable { manager.seekTo(ch.startSec * 1000) }) {
-                            AsyncImage(ch.thumbnail ?: d?.thumbnail, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(StreamTubeTheme.extra.skeleton))
+                        Column(Modifier.width(150.dp).clip(RoundedCornerShape(14.dp)).clickable { manager.seekTo(ch.startSec * 1000) }) {
+                            AsyncImage(ch.thumbnail ?: d?.thumbnail, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(StreamTubeTheme.extra.skeleton))
                             Spacer(Modifier.height(4.dp))
                             Text(ch.title, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(Format.position(ch.startSec * 1000), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
@@ -362,7 +362,7 @@ private fun QueueRow(v: VideoItem, index: Int, playing: Int, onClick: () -> Unit
         Modifier.fillMaxWidth().background(if (now) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        com.streamtube.app.ui.components.Poster(v.thumbnail, Modifier.width(96.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(StreamTubeTheme.extra.skeleton))
+        com.streamtube.app.ui.components.Poster(v.thumbnail, Modifier.width(96.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(StreamTubeTheme.extra.skeleton))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(v.title, style = MaterialTheme.typography.bodyMedium, fontWeight = if (now) FontWeight.SemiBold else FontWeight.Normal, color = if (now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -373,7 +373,7 @@ private fun QueueRow(v: VideoItem, index: Int, playing: Int, onClick: () -> Unit
 
 
 /** Height shared by every pill in the action row, so they sit on one line. */
-private val PillHeight = 36.dp
+private val PillHeight = 40.dp
 
 @Composable
 private fun ActionPill(icon: ImageVector, label: String, selected: Boolean = false, mirrorIcon: Boolean = false, onClick: () -> Unit) {
@@ -381,7 +381,9 @@ private fun ActionPill(icon: ImageVector, label: String, selected: Boolean = fal
     val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.primaryContainer else extra.chip, label = "pillBg")
     Row(
         Modifier.height(PillHeight).pressable(onClick = onClick, sink = 0.94f, corner = PillHeight / 2)
-            .clip(RoundedCornerShape(PillHeight / 2)).background(bg).padding(horizontal = 14.dp),
+            .clip(RoundedCornerShape(PillHeight / 2)).background(bg)
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f), RoundedCornerShape(PillHeight / 2))
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, Modifier.size(20.dp).graphicsLayer { if (mirrorIcon) scaleX = -1f })
@@ -636,7 +638,7 @@ fun ChaptersPanel(manager: PlayerManager, d: VideoDetails, onClose: () -> Unit) 
                         .clickable { manager.seekTo(ch.startSec * 1000) }.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AsyncImage(ch.thumbnail ?: d.thumbnail, null, contentScale = ContentScale.Crop, modifier = Modifier.width(112.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(StreamTubeTheme.extra.skeleton))
+                    AsyncImage(ch.thumbnail ?: d.thumbnail, null, contentScale = ContentScale.Crop, modifier = Modifier.width(112.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(StreamTubeTheme.extra.skeleton))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(ch.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)

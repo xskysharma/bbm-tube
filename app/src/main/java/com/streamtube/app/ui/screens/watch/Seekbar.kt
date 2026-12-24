@@ -23,6 +23,11 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,32 +77,43 @@ fun Seekbar(
     resting: Boolean = false,
     /** The "most replayed" curve, 0..1; drawn over the bar while scrubbing. */
     heat: List<Float> = emptyList(),
+    liveRail: Boolean = false,
 ) {
     val heatAlpha by animateFloatAsState(if (scrubMs != null && heat.isNotEmpty()) 1f else 0f, label = "heat")
     val heatPath = remember(heat) { androidx.compose.ui.graphics.Path() }
     val shapePath = remember { androidx.compose.ui.graphics.Path() }
     val rest = if (resting) 1f else 0f
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = if (liveRail) Color(0xFFFF284F) else MaterialTheme.colorScheme.primary
     val dur = durationMs.coerceAtLeast(1)
-    val scrub by rememberUpdatedState(scrubMs)
+    val seek by rememberUpdatedState(onSeek)
+    val drag = remember { longArrayOf(0L) }
     val latestDur by rememberUpdatedState(dur)
-    val trackHeight by animateDpAsState(if (scrubMs != null) 13.dp else if (resting) 3.dp else 6.dp, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 600f), label = "track")
+    val trackHeight by animateDpAsState(if (scrubMs != null) 8.dp else if (resting) 3.dp else 4.dp, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 600f), label = "track")
 
     Canvas(
         modifier
             .fillMaxWidth()
-            .height(SeekbarHeight)
+            .height(if (liveRail && !resting) 44.dp else SeekbarHeight)
+            .then(if (resting || durationMs <= 0) Modifier else Modifier.semantics {
+                contentDescription = if (liveRail) "Rewind live stream" else "Seek video"
+                progressBarRangeInfo = ProgressBarRangeInfo((positionMs.toFloat() / dur).coerceIn(0f, 1f), 0f..1f)
+                setProgress { fraction ->
+                    seek((fraction.coerceIn(0f, 1f) * dur).toLong())
+                    true
+                }
+            })
             .pointerInput(resting) {
-                if (!resting) detectTapGestures { o -> onSeek((o.x / size.width * latestDur).toLong().coerceIn(0, latestDur)) }
+                if (!resting) detectTapGestures { o -> seek((o.x / size.width * latestDur).toLong().coerceIn(0, latestDur)) }
             }
             .pointerInput(resting) {
                 if (!resting) detectHorizontalDragGestures(
-                    onDragStart = { o -> onScrub((o.x / size.width * latestDur).toLong().coerceIn(0, latestDur)) },
-                    onDragEnd = { scrub?.let(onSeek); onScrub(null) },
+                    onDragStart = { o -> drag[0] = (o.x / size.width * latestDur).toLong().coerceIn(0, latestDur); onScrub(drag[0]) },
+                    onDragEnd = { seek(drag[0].coerceIn(0L, latestDur)); onScrub(null) },
                     onDragCancel = { onScrub(null) },
                     onHorizontalDrag = { change, _ ->
                         change.consume()
-                        onScrub((change.position.x / size.width * latestDur).toLong().coerceIn(0, latestDur))
+                        drag[0] = (change.position.x / size.width * latestDur).toLong().coerceIn(0, latestDur)
+                        onScrub(drag[0])
                     },
                 )
             }
@@ -146,7 +162,7 @@ fun Seekbar(
         bar(0f, 1f, Color.White.copy(alpha = 0.26f))
         bar(0f, (bufferedMs.toFloat() / dur).coerceIn(0f, 1f), Color.White.copy(alpha = 0.42f))
         // White on the glass; the accent colour on the thin line that is left when the controls go.
-        bar(0f, shown.coerceIn(0f, 1f), if (resting) accent else Color.White)
+        bar(0f, shown.coerceIn(0f, 1f), if (resting || liveRail) accent else Color.White)
         for (seg in segments) {
             val c = Color(seg.category.color)
             if (seg.isHighlight) {
@@ -158,6 +174,13 @@ fun Seekbar(
                 drawRect(c.copy(alpha = 0.9f), Offset(x0, y), Size((x1 - x0).coerceAtLeast(2f), h))
             }
         }
+        }
+        if (!resting && w > 0f) {
+            val point = Offset(shown.coerceIn(0f, 1f) * w, size.height / 2)
+            val radius = if (scrubMs == null) 6.dp.toPx() else 8.dp.toPx()
+            drawCircle(accent.copy(alpha = 0.24f), radius * 1.8f, point)
+            drawCircle(Color.White, radius, point)
+            drawCircle(accent, radius * 0.73f, point)
         }
     }
 }

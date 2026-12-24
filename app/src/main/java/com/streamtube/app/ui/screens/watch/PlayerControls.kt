@@ -381,7 +381,10 @@ fun PlayerControls(
         }
 
         // Main controls.
-        val live = state.current?.isLive == true
+        val live = state.current?.isLive == true || progress.live
+        val railEnd = progress.railEndMs
+        val railPosition = if (live && progress.atLiveEdge) railEnd else progress.positionMs
+        LaunchedEffect(live, progress.canRewindLive) { if (live && !progress.canRewindLive) scrubMs = null }
         val canSeek = !live || progress.canRewindLive
         var showTotal by remember { mutableStateOf(false) }
         // On a big player the controls grow a little, so that they are as easy to see and hit as on a phone.
@@ -449,14 +452,14 @@ fun PlayerControls(
                     Modifier.align(Alignment.Center).animateEnterExit(scaleIn(initialScale = 0.86f), scaleOut(targetScale = 0.92f)),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (fullscreen && controlWidth >= 480.dp && roomy) 30.dp else if (roomy) 14.dp else 10.dp),
                 ) {
-                    if (controlWidth >= 230.dp) GlassButton(Icons.Rounded.SkipPrevious, "Previous", 46.dp, glass = false, enabled = state.hasPrevious || (!progress.live && progress.positionMs > 3000)) { manager.previous(); interaction++ }
-                    if (roomy) GlassButton(seekIcon(step, forward = false), "Back $step seconds", 52.dp, enabled = canSeek) { manager.seekBy(-step * 1000L); interaction++ }
-                    Box(Modifier.size(74.dp), contentAlignment = Alignment.Center) {
+                    if ((!live || (roomy && controlWidth >= 460.dp)) && controlWidth >= 230.dp) GlassButton(Icons.Rounded.SkipPrevious, "Previous", 46.dp, glass = false, enabled = state.hasPrevious || (!progress.live && progress.positionMs > 3000)) { manager.previous(); interaction++ }
+                    if (roomy || (live && canSeek && controlWidth >= 215.dp)) GlassButton(seekIcon(step, forward = false), "Back $step seconds", 52.dp, enabled = canSeek) { manager.seekBy(-step * 1000L); interaction++ }
+                    Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
                         if (state.buffering || state.loading) {
                             CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, modifier = Modifier.size(50.dp))
                         } else {
                             val playSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                            Box(Modifier.size(74.dp).pressScale(playSource, 0.86f).videoGlass(CircleShape).clickable(interactionSource = playSource, indication = androidx.compose.material3.ripple(color = Color.White)) { manager.togglePlay(); interaction++ }, contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(64.dp).pressScale(playSource, 0.86f).videoGlass(CircleShape).clickable(interactionSource = playSource, indication = androidx.compose.material3.ripple(color = Color.White)) { manager.togglePlay(); interaction++ }, contentAlignment = Alignment.Center) {
                                 AnimatedContent(
                                     targetState = when { state.ended -> 2; state.isPlaying -> 1; else -> 0 },
                                     transitionSpec = { (scaleIn(initialScale = 0.5f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.5f) + fadeOut()) },
@@ -464,14 +467,14 @@ fun PlayerControls(
                                 ) { s ->
                                     Icon(
                                         when (s) { 2 -> Icons.Rounded.Replay; 1 -> Icons.Rounded.Pause; else -> Icons.Rounded.PlayArrow },
-                                        if (s == 1) "Pause" else "Play", tint = Color.White, modifier = Modifier.size(46.dp),
+                                        if (s == 1) "Pause" else "Play", tint = Color.White, modifier = Modifier.size(38.dp),
                                     )
                                 }
                             }
                         }
                     }
-                    if (roomy) GlassButton(seekIcon(step, forward = true), "Forward $step seconds", 52.dp, enabled = canSeek) { manager.seekBy(step * 1000L); interaction++ }
-                    if (controlWidth >= 230.dp) GlassButton(Icons.Rounded.SkipNext, "Next", 46.dp, glass = false, enabled = state.hasNext) { manager.next(); interaction++ }
+                    if (roomy || (live && canSeek && controlWidth >= 215.dp)) GlassButton(seekIcon(step, forward = true), "Forward $step seconds", 52.dp, enabled = canSeek) { manager.seekBy(step * 1000L); interaction++ }
+                    if ((!live || (roomy && controlWidth >= 460.dp)) && controlWidth >= 230.dp) GlassButton(Icons.Rounded.SkipNext, "Next", 46.dp, glass = false, enabled = state.hasNext) { manager.next(); interaction++ }
                 }
 
                 // The dock: one floating piece of glass with the time line and everything that belongs to it.
@@ -488,20 +491,20 @@ fun PlayerControls(
                         Text(chapter.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
                         Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
                     }
-                    if (live && !progress.atLiveEdge && progress.canRewindLive) CatchUpChip(state.catchingUp, progress.catchUpMs, Modifier.padding(bottom = 8.dp)) { interaction++; manager.catchUp(!state.catchingUp) }
+                    if (roomy && this@BoxWithConstraints.maxHeight >= 300.dp && live && !progress.atLiveEdge && progress.canRewindLive) CatchUpChip(state.catchingUp, progress.catchUpMs, Modifier.padding(bottom = 8.dp)) { interaction++; manager.catchUp(!state.catchingUp) }
                     Column(Modifier.fillMaxWidth().videoGlass(RoundedCornerShape(if (fullscreen) 26.dp else 22.dp))) {
                         Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 14.dp, end = if (fullscreen) 14.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             val clock = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
-                            if (live) LiveBadge(scrubMs?.let { progress.durationMs - it } ?: progress.behindMs, atEdge = scrubMs == null && progress.atLiveEdge) { interaction++; manager.goLive() }
+                            if (live) LiveBadge(scrubMs?.let { (railEnd - it).coerceAtLeast(0) } ?: progress.behindMs, atEdge = !canSeek || (scrubMs == null && progress.atLiveEdge)) { interaction++; manager.goLive() }
                             else Text(Format.position(scrubMs ?: progress.positionMs), color = Color.White, style = clock, maxLines = 1)
                             if (canSeek) Seekbar(
-                                positionMs = progress.positionMs, bufferedMs = progress.bufferedMs, durationMs = progress.durationMs,
+                                positionMs = railPosition, bufferedMs = progress.bufferedMs, durationMs = railEnd, liveRail = live,
                                 segments = if (settings.sbEnabled) state.segments else emptyList(),
                                 chapters = if (settings.seekbarChapters) state.details?.chapters.orEmpty() else emptyList(),
                                 heat = state.heatmap, scrubMs = scrubMs,
                                 onScrub = { scrubMs = it; interaction++ }, onSeek = { manager.seekTo(it) },
                                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                            ) else Spacer(Modifier.weight(1f))
+                            ) else Text(if (state.loading || state.buffering) "Connecting…" else "No rewind", color = Color.White.copy(alpha = 0.82f), style = clock, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
                             if (!live) Text(
                                 if (showTotal) Format.position(progress.durationMs) else "-" + Format.position((progress.durationMs - (scrubMs ?: progress.positionMs)).coerceAtLeast(0)),
                                 color = Color.White.copy(alpha = 0.85f), style = clock, maxLines = 1,
@@ -534,7 +537,7 @@ fun PlayerControls(
             Modifier.align(Alignment.BottomStart), enter = fadeIn(), exit = fadeOut(tween(90)),
         ) {
             Seekbar(
-                positionMs = progress.positionMs, bufferedMs = progress.bufferedMs, durationMs = progress.durationMs,
+                positionMs = railPosition, bufferedMs = progress.bufferedMs, durationMs = railEnd, liveRail = live,
                 segments = if (settings.sbEnabled) state.segments else emptyList(),
                 chapters = if (settings.seekbarChapters) state.details?.chapters.orEmpty() else emptyList(),
                 resting = true, onScrub = {}, onSeek = {},
@@ -543,12 +546,12 @@ fun PlayerControls(
 
         // Scrub preview.
         scrubMs?.let { ms ->
-            val frac = (ms.toFloat() / progress.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+            val frac = (ms.toFloat() / railEnd.coerceAtLeast(1)).coerceIn(0f, 1f)
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val previewW = 170.dp
                 val x = (maxWidth * frac - previewW / 2).coerceIn(8.dp, (maxWidth - previewW - 8.dp).coerceAtLeast(8.dp))
                 ScrubPreview(
-                    ms, progress.durationMs, state.details?.storyboards.orEmpty(), state.details?.chapters.orEmpty(), live = progress.live,
+                    ms, railEnd, state.details?.storyboards.orEmpty(), state.details?.chapters.orEmpty(), live = progress.live,
                     showThumbnail = settings.seekbarThumbnails,
                     modifier = Modifier.align(Alignment.BottomStart).offset(x = x, y = (if (fullscreen) (-122).dp else (-64).dp) - (if (state.heatmap.isEmpty()) 0.dp else 16.dp)).width(previewW),
                 )
@@ -667,14 +670,14 @@ private fun CatchUpChip(on: Boolean, leftMs: Long, modifier: Modifier = Modifier
 @Composable
 internal fun LiveBadge(behindMs: Long, atEdge: Boolean, onGoLive: () -> Unit) {
     Row(
-        Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.16f))
+        Modifier.clip(CircleShape).background(if (atEdge) Color(0xFFB90D32) else Color(0xFF30354B))
             .clickable(enabled = !atEdge, onClickLabel = "Go to live", onClick = onGoLive)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(if (atEdge) Color(0xFFFF3B30) else Color(0xFFAAAAAA)))
+        Box(Modifier.size(8.dp).clip(CircleShape).background(if (atEdge) Color.White else Color(0xFFFF4569)))
         Spacer(Modifier.width(6.dp))
-        Text("LIVE", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        if (!atEdge) Text("  -" + Format.position(behindMs), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text("LIVE", color = Color.White, fontSize = 11.sp, letterSpacing = 0.7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        if (!atEdge) Text("  −" + Format.position(behindMs), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
