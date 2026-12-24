@@ -2,7 +2,7 @@ name: BBM-Tube preview
 on:
   workflow_dispatch:
   push:
-    branches: [bbm-1.0.5-preview]
+    branches: [bbm-live-preview-2]
 permissions:
   contents: read
 jobs:
@@ -28,15 +28,15 @@ jobs:
         run: |
           apk=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
-          cp "$apk" BBM-Tube-1.0.5-debug.apk
-          sha256sum BBM-Tube-1.0.5-debug.apk > SHA256SUMS
+          cp "$apk" BBM-Tube-1.0.5-preview.2.apk
+          sha256sum BBM-Tube-1.0.5-preview.2.apk > SHA256SUMS
       - name: Android regression tests
-        run: ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest --tests '*Release105Test' --tests '*AdaptiveTest' --tests '*WidgetsTest'
+        run: ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest --tests '*Release105Test' --tests '*AdaptiveTest' --tests '*WidgetsTest' --tests '*LiveRewindTest'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: BBM-Tube-1.0.5-Android-test
           path: |
-            BBM-Tube-1.0.5-debug.apk
+            BBM-Tube-1.0.5-preview.2.apk
             SHA256SUMS
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
