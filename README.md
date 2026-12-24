@@ -79,7 +79,7 @@ The certificate of official releases has this SHA-256 fingerprint:
 
     ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba
 
-No software is free of flaws. Please report a security problem privately through the repository's Security tab where it is offered, or open an issue without the details and ask for a contact.
+No software is free of flaws. [SECURITY.md](SECURITY.md) says how to report a problem and how to check a download.
 
 ## Build it yourself
 
@@ -98,6 +98,8 @@ Release signing reads `keystore/keystore.properties` (`storeFile`, `storePasswor
 
 A fork sets its own repository with `-PupdateRepo=owner/name`, or in the app under Settings, About, Update source.
 </details>
+
+Bug reports, ideas and code are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 A Linux version is in progress on the [`linux`](https://github.com/xskysharma/bbm-tube/tree/linux) branch.
 
