@@ -52,6 +52,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.streamtube.app.ui.LocalBarInset
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -146,7 +147,7 @@ fun LocalPlaylistScreen(id: Long) {
                 }
             }
         }
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp + LocalBarInset.current)) {
             item(key = "header", contentType = "header") {
                 Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
                     PlaylistThumb(order.firstOrNull()?.thumbnail, order.size.toLong(), Modifier.fillMaxWidth(), RoundedCornerShape(12.dp))

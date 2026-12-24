@@ -87,8 +87,6 @@ import com.streamtube.app.ui.screens.playlist.PlaylistScreen
 import com.streamtube.app.ui.screens.search.FiltersSheet
 import com.streamtube.app.ui.screens.search.SearchResultGrid
 import com.streamtube.app.ui.screens.search.SearchScreen
-import com.streamtube.app.data.update.UpdateState
-import com.streamtube.app.ui.screens.settings.UpdateStatusRow
 import com.streamtube.app.ui.screens.settings.SettingsScreen
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import kotlinx.coroutines.flow.emptyFlow
@@ -184,25 +182,6 @@ class ScreensTest {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
             }
         }
-    }
-
-    @Test fun checkingForUpdatesDoesNotMoveTheNextSetting() {
-        val status = mutableStateOf<UpdateState>(UpdateState.UpToDate)
-        compose.setContent {
-            MaterialTheme {
-                Column(Modifier.width(320.dp)) {
-                    UpdateStatusRow(status.value, onCheck = { status.value = UpdateState.Checking }, onUpdate = {})
-                    androidx.compose.material3.Text("Next setting")
-                }
-            }
-        }
-        fun nextTop() = compose.onNode(hasText("Next setting")).fetchSemanticsNode().boundsInRoot.top
-        val before = nextTop()
-        compose.onNode(hasText("Check")).performClick()
-        compose.onNode(hasText("Checking…")).assertExists()
-        org.junit.Assert.assertEquals(before, nextTop(), 0.5f)
-        compose.runOnIdle { status.value = UpdateState.UpToDate }
-        org.junit.Assert.assertEquals(before, nextTop(), 0.5f)
     }
 
     private fun shot(name: String) {

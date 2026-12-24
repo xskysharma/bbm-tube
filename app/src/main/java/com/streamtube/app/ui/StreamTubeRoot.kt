@@ -60,6 +60,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.graphicsLayer
 import com.streamtube.app.ui.components.pressScale
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.clip
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -140,16 +145,6 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         var activeTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
         val manager = container.player
         val playerState by manager.state.collectAsState()
-        val updateState by container.updater.state.collectAsState()
-        val showUpdateDialog by container.updater.showDialog.collectAsState()
-
-        LaunchedEffect(Unit) {
-            container.updater.cleanupDownloadedApks()
-            if (settings.checkUpdates) {
-                container.updater.checkForUpdate(manual = false)
-            }
-        }
-
         val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
         val actions = remember(nav) {
@@ -213,7 +208,16 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             }
         }
 
-        LaunchedEffect(Unit) { links.collect { if (!actions.handleLink(it)) actions.openSearch(it) } }
+        LaunchedEffect(Unit) {
+            links.collect {
+                when {
+                    actions.handleLink(it) -> Unit
+                    // A link to another site: yt-dlp knows well over a thousand of them.
+                    it.startsWith("http://") || it.startsWith("https://") -> downloadFor = VideoItem(id = it, title = it, thumbnail = "")
+                    else -> actions.openSearch(it)
+                }
+            }
+        }
         LaunchedEffect(Unit) { openPlayer.collect { if (manager.state.value.current != null) sheet.expand() } }
         LaunchedEffect(Unit) { openDownloads.collect { actions.openDownloads() } }
         LaunchedEffect(Unit) { container.accountSync.results.collect { actions.toast(it.summary()) } }
@@ -254,7 +258,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         CompositionLocalProvider(LocalContainer provides container, LocalSettings provides settings, LocalActions provides actions, LocalTabReselect provides reselect) {
             if (hooks.isInPictureInPicture && hasPlayer) {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
-                    VideoSurface(manager.player, Modifier.fillMaxSize(), captionScale = settings.captionScale * 0.8f, captionBackground = settings.captionBackground)
+                    VideoSurface(manager.player, Modifier.fillMaxSize(), showCaptions = !translatingNow(container, playerState.current?.id), captionScale = settings.captionScale * 0.8f, captionBackground = settings.captionBackground)
+                    playerState.current?.let { com.streamtube.app.ui.screens.watch.TranslatedCaptions(manager, it.id, settings.captionScale * 0.7f, settings.captionBackground, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)) }
                 }
                 return@CompositionLocalProvider
             }
@@ -262,7 +267,11 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val dest = backStack?.destination
             val showBottomBar = dest != null && !(dest.hasRoute<SearchRoute>() || dest.hasRoute<SettingsRoute>() || dest.hasRoute<ShortsViewerRoute>() || (settings.shortsFullscreen && dest.hasRoute<ShortsRoute>()) || dest.hasRoute<WebSignInRoute>() || dest.hasRoute<AccountRoute>())
             val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            val barHeight = if (showBottomBar) 56.dp + navInset else navInset
+            // Frosted glass: the bar floats over the page, which scrolls on underneath it.
+            val glass = settings.glassBar && showBottomBar
+            val glassGap = if (glass) 6.dp else 0.dp
+            val barHeight = if (showBottomBar) 56.dp + glassGap + navInset else navInset
+            val haze = dev.chrisbanes.haze.rememberHazeState()
             val p = if (hasPlayer) sheet.progress.value else 0f
             // Shorts is dark with its bottom bar in either theme, and the open player has black behind the status bar.
             val inShorts = dest != null && (dest.hasRoute<ShortsRoute>() || dest.hasRoute<ShortsViewerRoute>())
@@ -297,44 +306,65 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val currentTab = activeTab ?: start::class.qualifiedName
 
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                // With the glass bar each page ends at the screen's edge: lists leave room at their end
+                // (LocalBarInset), and pages that aren't lists stop above the bar.
+                @Composable fun Above(height: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) =
+                    Box(Modifier.fillMaxSize().padding(bottom = if (settings.glassBar) height else 0.dp)) { content() }
+                CompositionLocalProvider(LocalBarInset provides if (settings.glassBar) 56.dp + 6.dp + navInset else 0.dp) {
                 NavHost(
                     navController = nav,
                     startDestination = start,
-                    modifier = Modifier.fillMaxSize().padding(bottom = barHeight + miniSpace),
+                    modifier = Modifier.fillMaxSize().then(if (settings.glassBar) Modifier.hazeSource(haze) else Modifier).background(MaterialTheme.colorScheme.background)
+                        .padding(bottom = (if (settings.glassBar) 0.dp else barHeight) + miniSpace),
                     enterTransition = { pushEnter() },
                     exitTransition = { pushExit() },
                     popEnterTransition = { popEnter() },
                     popExitTransition = { popExit() },
                 ) {
                     composable<HomeRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { HomeScreen() }
-                    composable<ShortsRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { ShortsScreen(session = null) }
+                    composable<ShortsRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { Above(if (settings.shortsFullscreen) navInset else 62.dp + navInset) { ShortsScreen(session = null) } }
                     composable<SubscriptionsRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { SubscriptionsScreen() }
                     composable<LibraryRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { LibraryScreen() }
-                    composable<SearchRoute> { SearchScreen(it.toRoute<SearchRoute>().query) }
+                    composable<SearchRoute> { Above(navInset) { SearchScreen(it.toRoute<SearchRoute>().query) } }
                     composable<ChannelRoute> { val r = it.toRoute<ChannelRoute>(); ChannelScreen(r.url, r.name) }
                     composable<PlaylistRoute> { PlaylistScreen(it.toRoute<PlaylistRoute>().url) }
                     composable<LocalPlaylistRoute> { LocalPlaylistScreen(it.toRoute<LocalPlaylistRoute>().id) }
                     composable<HistoryRoute> { HistoryScreen() }
                     composable<DownloadsRoute> { DownloadsScreen() }
                     composable<ChannelsRoute> { ChannelsScreen() }
-                    composable<SettingsRoute> { SettingsScreen(it.toRoute<SettingsRoute>().category) }
-                    composable<ShortsViewerRoute> { ShortsScreen(session = shortsSession) }
-                    composable<AccountRoute> { com.streamtube.app.ui.screens.account.AccountScreen(onWebSignIn = { nav.navigate(WebSignInRoute) }) }
+                    composable<SettingsRoute> { Above(navInset) { SettingsScreen(it.toRoute<SettingsRoute>().category) } }
+                    composable<ShortsViewerRoute> { Above(navInset) { ShortsScreen(session = shortsSession) } }
+                    composable<AccountRoute> { Above(navInset) { com.streamtube.app.ui.screens.account.AccountScreen(onWebSignIn = { nav.navigate(WebSignInRoute) }) } }
                     composable<WebSignInRoute>(enterTransition = { slideInVertically(tween(DURATION)) { it / 6 } + fadeIn(tween(DURATION)) }, popExitTransition = { slideOutVertically(tween(DURATION)) { it / 6 } + fadeOut(tween(DURATION / 2)) }) {
-                        com.streamtube.app.ui.screens.account.WebSignInScreen { message ->
-                            nav.popBackStack()
-                            message?.let { actions.toast(it) }
+                        Above(navInset) {
+                            com.streamtube.app.ui.screens.account.WebSignInScreen { message ->
+                                nav.popBackStack()
+                                message?.let { actions.toast(it) }
+                            }
                         }
                     }
+                }
                 }
 
                 // Bottom navigation slides away as the player opens.
                 if (showBottomBar && !sheet.fullscreen) OverVideoTheme(settings, active = inShorts) {
+                    val pill = RoundedCornerShape(28.dp)
+                    val page = MaterialTheme.colorScheme.background
                     Column(
-                        Modifier.align(Alignment.BottomStart).fillMaxWidth().offset(y = barHeight * p)
-                            .background(MaterialTheme.colorScheme.background)
+                        if (glass) Modifier.align(Alignment.BottomCenter).offset(y = barHeight * p).padding(bottom = navInset + glassGap)
+                            .padding(horizontal = 14.dp).widthIn(max = 520.dp).fillMaxWidth()
+                            .clip(pill)
+                            .hazeEffect(haze) {
+                                blurRadius = 28.dp
+                                noiseFactor = 0.04f
+                                backgroundColor = page
+                                tints = listOf(dev.chrisbanes.haze.HazeTint(page.copy(alpha = 0.55f)))
+                            }
+                            // The lit upper rim that makes it read as glass.
+                            .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))), pill)
+                        else Modifier.align(Alignment.BottomStart).fillMaxWidth().offset(y = barHeight * p).background(page)
                     ) {
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(StreamTubeTheme.extra.divider))
+                        if (!glass) Box(Modifier.fillMaxWidth().height(1.dp).background(StreamTubeTheme.extra.divider))
                         Row(Modifier.fillMaxWidth().height(56.dp)) {
                             tabs.forEach { t ->
                                 val name = t.route::class.qualifiedName
@@ -365,7 +395,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                                 }
                             }
                         }
-                        Spacer(Modifier.height(navInset))
+                        if (!glass) Spacer(Modifier.height(navInset))
                     }
                 }
 
@@ -398,98 +428,14 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             }
             saveFor?.let { v -> SaveToPlaylistSheet(v) { saveFor = null } }
             downloadFor?.let { v -> DownloadDialog(v) { downloadFor = null } }
-
-            if (showUpdateDialog) {
-                AppUpdateDialog(
-                    state = updateState,
-                    deleteAfterInstall = settings.deleteApkAfterInstall,
-                    onToggleDeleteAfterInstall = { v ->
-                        scope.launch { container.settings.set(com.streamtube.app.data.prefs.K.deleteApkAfterInstall, v) }
-                    },
-                    onUpdate = { rel -> container.updater.downloadAndInstall(rel) },
-                    onInstall = { file -> container.updater.launchInstaller(file) },
-                    onDismiss = { container.updater.dismissDialog() },
-                )
-            }
         }
     }
 }
 
 @Composable
-private fun AppUpdateDialog(
-    state: com.streamtube.app.data.update.UpdateState,
-    deleteAfterInstall: Boolean,
-    onToggleDeleteAfterInstall: (Boolean) -> Unit,
-    onUpdate: (com.streamtube.app.data.update.AppRelease) -> Unit,
-    onInstall: (java.io.File) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val (title, release) = when (state) {
-        is com.streamtube.app.data.update.UpdateState.Available -> "New update available" to state.release
-        is com.streamtube.app.data.update.UpdateState.Downloading -> "Downloading update" to state.release
-        is com.streamtube.app.data.update.UpdateState.ReadyToInstall -> "Ready to install" to state.release
-        is com.streamtube.app.data.update.UpdateState.Error -> "Update failed" to state.release
-        else -> return
-    }
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = { if (state !is com.streamtube.app.data.update.UpdateState.Downloading) onDismiss() },
-        title = { Text(title) },
-        text = {
-            Column {
-                if (release != null) {
-                    Text("Stream Tube ${release.version} is available.", style = MaterialTheme.typography.bodyMedium)
-                    if (release.notes.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            com.streamtube.app.data.update.AppUpdater.plainNotes(release.notes),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 8,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (state is com.streamtube.app.data.update.UpdateState.Downloading) {
-                    Spacer(Modifier.height(12.dp))
-                    androidx.compose.material3.LinearProgressIndicator(
-                        progress = { state.progress },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text("${(state.progress * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
-                }
-                if (state is com.streamtube.app.data.update.UpdateState.Error) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(state.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    Modifier.fillMaxWidth().clickable { onToggleDeleteAfterInstall(!deleteAfterInstall) }.padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    androidx.compose.material3.Checkbox(checked = deleteAfterInstall, onCheckedChange = onToggleDeleteAfterInstall)
-                    Spacer(Modifier.size(6.dp))
-                    Text("Delete APK after installation", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        },
-        confirmButton = {
-            when (state) {
-                is com.streamtube.app.data.update.UpdateState.Available ->
-                    TextButton(onClick = { onUpdate(state.release) }) { Text("Update") }
-                is com.streamtube.app.data.update.UpdateState.ReadyToInstall ->
-                    TextButton(onClick = { onInstall(state.file) }) { Text("Install") }
-                is com.streamtube.app.data.update.UpdateState.Error ->
-                    state.release?.let { rel -> TextButton(onClick = { onUpdate(rel) }) { Text("Retry") } }
-                else -> {}
-            }
-        },
-        dismissButton = {
-            if (state !is com.streamtube.app.data.update.UpdateState.Downloading) {
-                TextButton(onClick = onDismiss) { Text("Update later") }
-            }
-        },
-    )
+private fun translatingNow(container: AppContainer, videoId: String?): Boolean {
+    val t by container.translator.state.collectAsState()
+    return t.target != null && t.videoId == videoId
 }
 
 @Composable

@@ -25,7 +25,7 @@ class LibraryRepository(private val db: AppDatabase, private val settings: Setti
     }
 
     suspend fun recordWatch(v: VideoItem) {
-        if (!settings.current.saveWatchHistory) return
+        if (!settings.current.recordsWatches) return
         val old = db.history().get(v.id)
         db.history().upsert(
             HistoryEntry(
@@ -37,7 +37,7 @@ class LibraryRepository(private val db: AppDatabase, private val settings: Setti
     }
 
     suspend fun savePosition(videoId: String, positionMs: Long) {
-        if (!settings.current.saveWatchHistory) return
+        if (!settings.current.recordsWatches) return
         db.history().setPosition(videoId, positionMs)
     }
 
@@ -52,7 +52,7 @@ class LibraryRepository(private val db: AppDatabase, private val settings: Setti
      * newer video both lists share, so the order matches YouTube's.
      */
     suspend fun importHistory(videos: List<VideoItem>): Int {
-        if (!settings.current.saveWatchHistory || videos.isEmpty()) return 0
+        if (!settings.current.recordsWatches || videos.isEmpty()) return 0
         var anchor = System.currentTimeMillis()
         var added = 0
         for (v in videos) {
@@ -122,12 +122,12 @@ class LibraryRepository(private val db: AppDatabase, private val settings: Setti
     // Search history
     val searches = db.misc().searches()
     suspend fun addSearch(q: String) {
-        if (settings.current.saveSearchHistory && q.isNotBlank()) db.misc().addSearch(SearchQuery(q.trim()))
+        if (settings.current.recordsSearches && q.isNotBlank()) db.misc().addSearch(SearchQuery(q.trim()))
     }
 
     /** Adds the account's recent searches (most recent first) below the searches made here. */
     suspend fun importSearches(queries: List<String>): Int {
-        if (!settings.current.saveSearchHistory || queries.isEmpty()) return 0
+        if (!settings.current.recordsSearches || queries.isEmpty()) return 0
         val existing = db.misc().recentSearches(500).map { it.query.trim().lowercase() }.toHashSet()
         val base = System.currentTimeMillis() - 7L * 86_400_000
         var added = 0

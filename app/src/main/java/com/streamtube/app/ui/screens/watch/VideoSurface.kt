@@ -30,6 +30,7 @@ fun VideoSurface(
         },
         update = { view ->
             if (view.player !== player) view.player = player
+            com.streamtube.app.player.VideoFrames.attach(view.videoSurfaceView as? android.view.TextureView)
             view.resizeMode = if (zoom) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
             view.subtitleView?.apply {
                 // WebVTT lines count from the very bottom; keep them off the edge.
@@ -50,7 +51,7 @@ fun VideoSurface(
                 )
             }
         },
-        onRelease = { it.player = null },
+        onRelease = { com.streamtube.app.player.VideoFrames.detach(it.videoSurfaceView as? android.view.TextureView); it.player = null },
         modifier = modifier,
     )
 }

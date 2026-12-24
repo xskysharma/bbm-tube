@@ -21,6 +21,11 @@ object MediaSources {
     val dataSourceFactory: DataSource.Factory by lazy {
         OkHttpDataSource.Factory(Http.mediaClient).setUserAgent(Http.BROWSER_UA)
     }
+    private val cachedFactory: DataSource.Factory by lazy { MediaCache.wrap(dataSourceFactory) }
+
+    /** Whether [build] can make something of these details. */
+    fun playable(d: VideoDetails): Boolean = d.hlsUrl != null || d.dashUrl != null || d.muxedStreams.isNotEmpty() ||
+        (d.audioStreams.any { it.hasIndex } && d.videoStreams.any { it.hasIndex })
 
     fun metadata(d: VideoDetails): MediaMetadata = MediaMetadata.Builder()
         .setTitle(d.title)
@@ -42,6 +47,7 @@ object MediaSources {
             else DashMediaSource.Factory(dataSourceFactory).createMediaSource(item)
         }
 
+        MediaCache.register(d)
         val video = if (audioOnly) emptyList() else d.videoStreams.filter { it.hasIndex }
         val audio = d.audioStreams.filter { it.hasIndex }
         if (audio.isNotEmpty() && (audioOnly || video.isNotEmpty())) {
@@ -49,12 +55,12 @@ object MediaSources {
             val uri = Uri.parse("https://www.youtube.com/watch?v=${d.id}")
             val manifest = DashManifestParser().parse(uri, ByteArrayInputStream(mpd.toByteArray()))
             val item = base.setUri(uri).setMimeType(MimeTypes.APPLICATION_MPD).build()
-            return DashMediaSource.Factory(dataSourceFactory).createMediaSource(manifest, item)
+            return DashMediaSource.Factory(cachedFactory).createMediaSource(manifest, item)
         }
 
         // Older or unusual videos: a muxed progressive stream, then YouTube's own manifests.
         d.muxedStreams.maxByOrNull { it.height }?.let { s ->
-            return ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(base.setUri(s.url).build())
+            return ProgressiveMediaSource.Factory(cachedFactory).createMediaSource(base.setUri(s.url).build())
         }
         d.hlsUrl?.let { return HlsMediaSource.Factory(dataSourceFactory).createMediaSource(base.setUri(it).build()) }
         d.dashUrl?.let { return DashMediaSource.Factory(dataSourceFactory).createMediaSource(base.setUri(it).build()) }

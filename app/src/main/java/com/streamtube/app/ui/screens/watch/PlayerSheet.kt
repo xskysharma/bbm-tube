@@ -76,6 +76,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -177,7 +179,10 @@ fun PlayerSheet(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     var showSettings by remember { mutableStateOf(false) }
-    var zoom by remember { mutableStateOf(false) }
+    var zoom by remember { mutableStateOf(settings.zoomToFill) }
+    val translation by c.translator.state.collectAsState()
+    val translating = translation.target != null && translation.videoId == current.id
+    LaunchedEffect(current.id) { if (translation.videoId != null && translation.videoId != current.id) c.translator.stop() }
     var stats by remember { mutableStateOf(false) }
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val onLink = rememberLinkHandler(manager) { sheet.panel = null }
@@ -430,6 +435,7 @@ fun PlayerSheet(
                     }
                 } else {
                     Box(Modifier.offset(y = videoY + videoH).fillMaxWidth().height(fullH - videoY - videoH).graphicsLayer { alpha = detailAlpha }) {
+                        if (settings.ambient && p > 0.9f && !state.audioOnly && MaterialTheme.colorScheme.background.luminance() < 0.3f) AmbientGlow(state.isPlaying, current.id)
                         WatchDetails(manager, state, vm, onPanel = { sheet.panel = it }, onDownload = onDownload, onSave = onSave)
                         AnimatedVisibility(
                             sheet.panel != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
@@ -476,12 +482,16 @@ fun PlayerSheet(
                                     val b = coords.boundsInWindow()
                                     onPipRectChanged(android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt()))
                                 },
-                                zoom = zoom,
+                                zoom = zoom && fs,
                                 captionScale = settings.captionScale, captionBackground = settings.captionBackground,
-                                showCaptions = p > 0.5f,
+                                showCaptions = p > 0.5f && !translating,
                             )
                         }
                     }
+                    if (translating && p > 0.6f) TranslatedCaptions(
+                        manager, current.id, settings.captionScale * (if (fs) 1.25f else 1f), settings.captionBackground,
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = if (fs) 28.dp else 14.dp),
+                    )
                     if (p < 0.05f && !floating) {
                         Box(Modifier.fillMaxSize().clickable { scope.launch { sheet.expand() } })
                     }
@@ -496,6 +506,7 @@ fun PlayerSheet(
                             onOpenSettings = { showSettings = true },
                             onOpenChapters = { sheet.panel = WatchPanel.Chapters },
                             onTitleClick = { if (state.details != null) sheet.panel = if (sheet.panel == WatchPanel.Description) null else WatchPanel.Description },
+                            onPinch = { zoom = it },
                             onSwipeDrag = { v ->
                                 val canExit = moreVideos || settings.swipeToDismissFullscreen
                                 val canMore = !moreVideos && state.details?.related?.any { it is com.streamtube.app.data.model.VideoItem } == true
@@ -634,7 +645,27 @@ private fun PanelContent(
         WatchPanel.Chapters -> if (d != null) ChaptersPanel(manager, d, close)
         WatchPanel.Queue -> QueuePanel(manager, state, close)
         WatchPanel.LiveChat -> LiveChatPanel(vm, close)
+        WatchPanel.Transcript -> if (d != null) TranscriptPanel(manager, d, close)
     }
+}
+
+/** The colour of the picture, spilling softly onto the page under it. */
+@Composable
+private fun AmbientGlow(playing: Boolean, videoId: String) {
+    var color by remember(videoId) { mutableStateOf(Color.Transparent) }
+    LaunchedEffect(playing, videoId) {
+        while (true) {
+            com.streamtube.app.player.VideoFrames.grab(16, 9)?.let { b ->
+                val px = IntArray(16 * 9)
+                b.getPixels(px, 0, 16, 0, 0, 16, 9)
+                color = com.streamtube.app.ui.components.mainColor(px)?.copy(alpha = 0.32f) ?: Color.Transparent
+            }
+            if (!playing) break
+            delay(1500)
+        }
+    }
+    val shown by androidx.compose.animation.animateColorAsState(color, androidx.compose.animation.core.tween(1400), label = "ambient")
+    Box(Modifier.fillMaxWidth().height(220.dp).drawBehind { drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(shown, Color.Transparent))) })
 }
 
 /** Live playback statistics, like the desktop app's Stats for nerds. */

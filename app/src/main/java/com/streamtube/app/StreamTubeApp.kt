@@ -19,6 +19,7 @@ class StreamTubeApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         Http.init(cacheDir)
         NewPipe.init(NewPipeDownloader())
         container = AppContainer(this)

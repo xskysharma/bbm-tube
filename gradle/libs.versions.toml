@@ -1,20 +1,23 @@
 [versions]
 agp = "8.13.2"
-kotlin = "2.2.21"
-ksp = "2.2.21-2.0.5"
+kotlin = "2.4.21"
+ksp = "2.3.16"
 composeBom = "2025.10.01"
 activity = "1.11.0"
 core = "1.17.0"
 lifecycle = "2.9.4"
 navigation = "2.9.5"
 media3 = "1.8.0"
-room = "2.8.3"
+room = "2.8.5"
 datastore = "1.1.7"
 coil = "3.3.0"
 okhttp = "5.2.1"
 serialization = "1.9.0"
 coroutines = "1.10.2"
-newpipe = "v0.27.1"
+newpipe = "v0.27.2"
+ytdlp = "0.18.1"
+mlkitTranslate = "17.0.3"
+haze = "1.6.8"
 workmanager = "2.10.5"
 junit = "4.13.2"
 robolectric = "4.16"
@@ -49,6 +52,7 @@ room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 datastore = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
 work = { module = "androidx.work:work-runtime-ktx", version.ref = "workmanager" }
+work-testing = { module = "androidx.work:work-testing", version.ref = "workmanager" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 coil-gif = { module = "io.coil-kt.coil3:coil-gif", version.ref = "coil" }
@@ -57,6 +61,12 @@ serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-jso
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 newpipe-extractor = { module = "com.github.TeamNewPipe:NewPipeExtractor", version.ref = "newpipe" }
+ytdlp-library = { module = "io.github.junkfood02.youtubedl-android:library", version.ref = "ytdlp" }
+ytdlp-ffmpeg = { module = "io.github.junkfood02.youtubedl-android:ffmpeg", version.ref = "ytdlp" }
+mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkitTranslate" }
+haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+media3-database = { module = "androidx.media3:media3-database", version.ref = "media3" }
+media3-datasource = { module = "androidx.media3:media3-datasource", version.ref = "media3" }
 desugar = { module = "com.android.tools:desugar_jdk_libs_nio", version.ref = "desugar" }
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }

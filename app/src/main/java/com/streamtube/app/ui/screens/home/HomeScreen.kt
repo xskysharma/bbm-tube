@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.streamtube.app.ui.LocalBarInset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -297,7 +298,7 @@ fun FeedGrid(
             else -> LazyVerticalGrid(
                 columns = columns,
                 state = gridState,
-                contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 16.dp),
+                contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 16.dp + LocalBarInset.current),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 val head = if (shelfShorts && shorts.isNotEmpty()) regular.take(2) else regular
@@ -326,7 +327,7 @@ private fun LazyGridScope.videoItems(items: List<ContentItem>, progress: Map<Str
 
 @Composable
 fun ShortsShelf(shorts: List<VideoItem>) {
-    Column(Modifier.padding(bottom = 16.dp)) {
+    Column(Modifier.padding(bottom = 16.dp + LocalBarInset.current)) {
         ThickDivider()
         ShortsShelfHeader()
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

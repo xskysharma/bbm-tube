@@ -41,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.streamtube.app.ui.LocalBarInset
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -185,7 +186,7 @@ fun SubscriptionsScreen() {
                         else -> {
                             val shorts = if (chip == 0 && !settings.hideShorts) visible.filter { it.isShort }.take(12) else emptyList()
                             val regular = if (chip == 3) visible else visible.filter { !it.isShort }
-                            LazyVerticalGrid(columns, state = gridState, contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 16.dp), modifier = Modifier.fillMaxSize()) {
+                            LazyVerticalGrid(columns, state = gridState, contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 16.dp + LocalBarInset.current), modifier = Modifier.fillMaxSize()) {
                                 val head = if (shorts.isNotEmpty()) regular.take(3) else regular
                                 items(head, key = { it.id }) { VideoCard(it, Modifier.animateItem(), progress = progress[it.id] ?: 0f) }
                                 if (shorts.isNotEmpty()) {

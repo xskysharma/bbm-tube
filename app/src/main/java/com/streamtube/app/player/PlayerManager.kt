@@ -31,6 +31,8 @@ import com.streamtube.app.data.prefs.SegmentAction
 import com.streamtube.app.data.prefs.SettingsRepository
 import com.streamtube.app.data.services.Segment
 import com.streamtube.app.data.services.SponsorBlock
+import com.streamtube.app.data.ytdlp.YtDlp
+import com.streamtube.app.data.ytdlp.YtDlpDetails
 import com.streamtube.app.ui.youTubeReason
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -82,6 +84,10 @@ data class PlayerState(
     val offline: Boolean = false,
     /** Seconds until autoplay moves on to Up next (0: no countdown). */
     val autoplayIn: Int = 0,
+    /** What is being tried while a stubborn video loads. */
+    val note: String? = null,
+    /** The "most replayed" curve, 0..1 along the video; empty when YouTube has none. */
+    val heatmap: List<Float> = emptyList(),
 ) {
     val hasNext: Boolean get() = queueIndex < queue.lastIndex || (details?.related?.any { it is VideoItem } == true)
     val hasPrevious: Boolean get() = queueIndex > 0
@@ -112,6 +118,7 @@ sealed interface PlayerEvent {
  * The watch page, mini player, notification and picture-in-picture all show this player.
  */
 private const val AUTOPLAY_SECONDS = 5
+private const val MAX_RECOVERIES = 5
 
 class PlayerManager(
     private val context: Context,
@@ -121,6 +128,7 @@ class PlayerManager(
     private val settings: SettingsRepository,
     private val sponsorBlock: SponsorBlock,
     private val reporter: WatchReporter? = null,
+    private val engine: YtDlp? = null,
 ) {
     val trackSelector = DefaultTrackSelector(context)
 
@@ -128,7 +136,10 @@ class PlayerManager(
         .setTrackSelector(trackSelector)
         .setLoadControl(
             DefaultLoadControl.Builder()
-                .setBufferDurationsMs(15_000, 50_000, 1_000, 2_000)
+                // Starts after under a second of video, then reads well ahead; the last 20 s stay in memory for rewinds.
+                .setBufferDurationsMs(30_000, 90_000, 750, 1_500)
+                .setBackBuffer(20_000, true)
+                .setTargetBufferBytes(112 * 1024 * 1024)
                 .build()
         )
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
@@ -157,6 +168,11 @@ class PlayerManager(
     private var skippedThisView = mutableSetOf<String>()
     private var recordedHistory = false
     private var retriedAfterError = false
+    /** Reloads after an error for this video, so one that keeps failing stops instead of looping. */
+    private var recoveries = 0
+    private var engineTried = false
+    private var prefetched: String? = null
+    private var loudness: android.media.audiofx.LoudnessEnhancer? = null
     private var pendingQualityApply = false
     private var lastSavedAt = 0L
 
@@ -212,6 +228,12 @@ class PlayerManager(
             }
 
             override fun onPlayerError(error: PlaybackException) = handleError(error)
+
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                runCatching { loudness?.release() }
+                loudness = null
+                applySound()
+            }
         })
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
@@ -237,6 +259,21 @@ class PlayerManager(
             }
         })
         applyTrackPreferences()
+        applySound()
+    }
+
+    /** Skip silence and the extra loudness, from Settings. */
+    fun applySound() {
+        val s = settings.current
+        player.skipSilenceEnabled = s.skipSilence
+        val session = player.audioSessionId
+        if (s.volumeBoost <= 0) { runCatching { loudness?.enabled = false }; return }
+        if (session == C.AUDIO_SESSION_ID_UNSET) return
+        runCatching {
+            val e = loudness ?: android.media.audiofx.LoudnessEnhancer(session).also { loudness = it }
+            e.setTargetGain(s.volumeBoost * 100)
+            e.enabled = true
+        }
     }
 
     // ------------------------------------------------------------------ loading
@@ -339,11 +376,14 @@ class PlayerManager(
         skippedThisView = mutableSetOf()
         recordedHistory = false
         pendingQualityApply = true
+        recoveries = 0
+        engineTried = false
+        retriedAfterError = false
         val s = settings.current
         _state.update {
             it.copy(
                 current = video, details = null, loading = true, error = null, ended = false, offline = false,
-                segments = emptyList(), skipPrompt = null, qualities = emptyList(), captions = emptyList(),
+                note = null, heatmap = emptyList(), segments = emptyList(), skipPrompt = null, qualities = emptyList(), captions = emptyList(),
                 audioTracks = emptyList(), aspectRatio = 16f / 9f, playingQuality = 0,
                 audioOnly = s.audioOnly, loop = it.loop || (s.loop && it.current == null),
                 selectedQuality = defaultQuality(),
@@ -354,7 +394,11 @@ class PlayerManager(
         _progress.value = Progress(durationMs = video.durationSec * 1000)
         loadJob = scope.launch {
             try {
-                val details = yt.video(video.id)
+                val details = fetch(video.id)
+                if (s.heatmap && !details.isLive) scope.launch {
+                    val curve = runCatching { com.streamtube.app.data.innertube.Heatmap.fetch(details.id) }.getOrDefault(emptyList())
+                    if (_state.value.details?.id == details.id) _state.update { it.copy(heatmap = curve) }
+                }
                 val sbJob = if (s.sbEnabled && !details.isLive) scope.launch { loadSegments(details.id) } else null
                 _state.update { it.copy(details = details, current = mergeItem(video, details)) }
                 val start = startMs?.takeIf { it > 0 }
@@ -362,12 +406,55 @@ class PlayerManager(
                         it > 5_000 && (details.durationSec == 0L || it < details.durationSec * 1000 - 15_000)
                     } ?: 0L else 0L
                 prepare(details, start)
-                applySpeed(details.channelUrl)
+                applySpeed(details)
                 sbJob?.join()
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                _state.update { it.copy(loading = false, error = friendlyError(e)) }
+                _state.update { it.copy(loading = false, note = null, error = friendlyError(e)) }
             }
+        }
+    }
+
+    /** The video's details from the built-in extractor or, when that has nothing playable, from yt-dlp. */
+    private suspend fun fetch(id: String, forceRefresh: Boolean = false): VideoDetails {
+        val failure = try {
+            val d = yt.video(id, forceRefresh)
+            if (MediaSources.playable(d)) return d
+            IllegalStateException("No playable streams were found for this video")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e
+        }
+        if (!worthAskingEngine(failure)) throw failure
+        return fromEngine(id) ?: throw failure
+    }
+
+    private fun worthAskingEngine(e: Throwable): Boolean {
+        val name = e::class.java.simpleName
+        return engine != null && settings.current.ytdlpFallback && !name.contains("Private") && !name.contains("Geographic") &&
+            e !is java.net.UnknownHostException && e !is java.net.ConnectException
+    }
+
+    private suspend fun fromEngine(id: String): VideoDetails? {
+        val e = engine ?: return null
+        engineTried = true
+        _state.update { if (it.current?.id == id) it.copy(note = "Trying yt-dlp…") else it }
+        return try {
+            val d = YtDlpDetails.load(e, id)
+            if (!MediaSources.playable(d)) return null
+            // yt-dlp only describes the video itself: Up next and the avatar come from YouTube's pages.
+            d.copy(
+                related = runCatching { com.streamtube.app.data.innertube.YouTubeWeb.related(id) }.getOrDefault(emptyList()),
+                channelAvatar = runCatching { yt.channelAvatar(d.channelUrl) }.getOrNull(),
+            )
+        } catch (x: kotlinx.coroutines.CancellationException) {
+            throw x
+        } catch (x: Exception) {
+            android.util.Log.w("PlayerManager", "yt-dlp fallback failed", x)
+            null
+        } finally {
+            _state.update { if (it.current?.id == id) it.copy(note = null) else it }
         }
     }
 
@@ -382,7 +469,7 @@ class PlayerManager(
         applyRepeat()
         player.prepare()
         player.playWhenReady = true
-        _state.update { it.copy(loading = false) }
+        _state.update { it.copy(loading = false, error = null) }
     }
 
     private suspend fun loadSegments(id: String) {
@@ -395,9 +482,10 @@ class PlayerManager(
         if (_state.value.details?.id == id) _state.update { it.copy(segments = visible) }
     }
 
-    private suspend fun applySpeed(channelUrl: String) {
+    private suspend fun applySpeed(d: VideoDetails) {
         val s = settings.current
-        val speed = (if (s.rememberSpeedPerChannel) settings.channelSpeed(channelUrl) else null) ?: s.defaultSpeed
+        val speed = if (s.musicNormalSpeed && d.category.equals("Music", ignoreCase = true)) 1f
+        else (if (s.rememberSpeedPerChannel) settings.channelSpeed(d.channelUrl) else null) ?: s.defaultSpeed
         player.setPlaybackSpeed(speed)
     }
 
@@ -415,13 +503,17 @@ class PlayerManager(
     private fun handleError(error: PlaybackException) {
         val d = _state.value.details
         // Stream URLs expire, and YouTube sometimes rejects one: refetch once and continue.
-        if (d != null && !retriedAfterError && !_state.value.offline) {
+        val again = !retriedAfterError
+        val useEngine = retriedAfterError && !engineTried && engine != null && settings.current.ytdlpFallback
+        if (d != null && (again || useEngine) && recoveries < MAX_RECOVERIES && !_state.value.offline) {
             retriedAfterError = true
+            recoveries++
             val pos = player.currentPosition
             val id = loadId
             scope.launch {
                 try {
-                    val fresh = yt.video(d.id, forceRefresh = true)
+                    val fresh = (if (useEngine) fromEngine(d.id)?.copy(storyboards = d.storyboards, related = d.related, chapters = d.chapters) else fetch(d.id, forceRefresh = true))
+                        ?: throw java.io.IOException(error.localizedMessage)
                     if (loadId != id) return@launch
                     _state.update { it.copy(details = fresh) }
                     prepare(fresh, pos)
@@ -438,7 +530,7 @@ class PlayerManager(
         val name = e::class.java.simpleName
         val msg = e.message.orEmpty()
         return when {
-            name.contains("AgeRestricted") -> "This video is age-restricted. The Android app can't play age-restricted videos yet, even when you're signed in."
+            name.contains("AgeRestricted") -> "This video is age-restricted. Sign in with Google (Settings › account, browser sign-in) and try again: yt-dlp then plays it as you."
             name.contains("Private") -> "This video is private."
             name.contains("Geographic") -> "This video isn't available in your country."
             name.contains("ReCaptcha") || msg.contains("bot", true) -> "YouTube asked to confirm you're not a bot. Try again in a little while, or switch networks."
@@ -765,6 +857,7 @@ class PlayerManager(
                 val st = _state.value
                 if (player.isPlaying) {
                     checkSegments(player.currentPosition)
+                    prefetchNext()
                     reporter?.progress(seconds(player.currentPosition), playing = true)
                     if (System.currentTimeMillis() - lastSavedAt > 5_000) savePosition()
                 }
@@ -777,6 +870,27 @@ class PlayerManager(
                 delay(200)
             }
         }
+    }
+
+    /** Near the end, reads the next video's details so it starts without a pause. */
+    private fun prefetchNext() {
+        val s = _state.value
+        val left = player.duration.takeIf { it != C.TIME_UNSET }?.minus(player.currentPosition) ?: return
+        val next = s.upNext ?: return
+        if (left > 30_000 || s.offline || s.loop || prefetched == next.id || !settings.current.autoplayNext) return
+        prefetched = next.id
+        scope.launch { runCatching { yt.video(next.id) } }
+    }
+
+    /** Moves one frame while paused. */
+    fun stepFrame(forward: Boolean) {
+        player.pause()
+        val fps = player.videoFormat?.frameRate?.takeIf { it > 1f } ?: 30f
+        val step = (1000f / fps).toLong().coerceAtLeast(1)
+        player.setSeekParameters(androidx.media3.exoplayer.SeekParameters.EXACT)
+        player.seekTo((player.currentPosition + if (forward) step + 1 else -step).coerceAtLeast(0))
+        player.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT)
+        updateProgress()
     }
 
     fun updateProgress() {

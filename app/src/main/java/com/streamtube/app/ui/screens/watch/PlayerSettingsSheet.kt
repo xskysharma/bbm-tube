@@ -31,6 +31,12 @@ import androidx.compose.material.icons.outlined.Loop
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.runtime.collectAsState
+import com.streamtube.app.data.prefs.K
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Icon
@@ -57,7 +63,7 @@ import com.streamtube.app.player.PlayerState
 import com.streamtube.app.util.Format
 import com.streamtube.app.util.speed
 
-private enum class Page { Main, Quality, Speed, Captions, Audio, Sleep }
+private enum class Page { Main, Quality, Speed, Captions, Translate, Audio, Boost, Sleep }
 
 /** The player's gear menu: quality, speed, captions, audio track, loop, sleep timer... */
 @Composable
@@ -71,6 +77,20 @@ fun PlayerSettingsSheet(
     onDismiss: () -> Unit,
 ) {
     var page by remember { mutableStateOf(Page.Main) }
+    val container = com.streamtube.app.ui.LocalContainer.current
+    val settings = com.streamtube.app.ui.LocalSettings.current
+    val actions = com.streamtube.app.ui.LocalActions.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val translation by container.translator.state.collectAsState()
+    val videoId = state.current?.id
+    val target = translation.target?.takeIf { translation.videoId == videoId }
+    fun <T> set(key: androidx.datastore.preferences.core.Preferences.Key<T>, v: T) { container.scope.launch { container.settings.set(key, v) } }
+    fun translate(lang: String) {
+        val tracks = state.details?.captions.orEmpty()
+        val track = com.streamtube.app.data.captions.Transcript.pick(tracks.filter { !it.language.startsWith(lang) }.ifEmpty { tracks }, "en") ?: return
+        set(K.translateTo, lang)
+        container.translator.start(videoId ?: return, track, lang) { manager.player.currentPosition }
+    }
     val cfg = LocalConfiguration.current
     val isLandscape = cfg.screenWidthDp > cfg.screenHeightDp
     ModalBottomSheet(
@@ -100,9 +120,15 @@ fun PlayerSettingsSheet(
                         MenuRow(Icons.Outlined.ClosedCaption, "Captions", state.captions.firstOrNull { it.id == state.selectedCaption }?.label ?: if (state.captions.isEmpty()) "Unavailable" else "Off", isLandscape) {
                             if (state.captions.isNotEmpty()) page = Page.Captions
                         }
+                        if (state.details?.captions?.isNotEmpty() == true) MenuRow(Icons.Outlined.Translate, "Translate captions", target?.let { com.streamtube.app.data.captions.CaptionTranslator.languageName(it) } ?: "Off", isLandscape) { page = Page.Translate }
                         if (state.audioTracks.size > 1) MenuRow(Icons.AutoMirrored.Outlined.VolumeUp, "Audio track", state.audioTracks.firstOrNull { it.id == state.selectedAudio }?.label ?: "Default", isLandscape) { page = Page.Audio }
                         ToggleRow(Icons.Outlined.Loop, "Loop video", state.loop, isLandscape) { manager.setLoop(it) }
                         if (state.current?.isLive != true) ToggleRow(Icons.Outlined.Headphones, "Audio only", state.audioOnly, isLandscape) { manager.setAudioOnly(it); onDismiss() }
+                        ToggleRow(Icons.Outlined.GraphicEq, "Skip silence", settings.skipSilence, isLandscape) { set(K.skipSilence, it) }
+                        MenuRow(Icons.AutoMirrored.Outlined.VolumeUp, "Volume boost", if (settings.volumeBoost > 0) "+${settings.volumeBoost} dB" else "Off", isLandscape) { page = Page.Boost }
+                        if (!state.audioOnly) MenuRow(Icons.Outlined.PhotoCamera, "Save a screenshot", "", isLandscape) {
+                            saveScreenshot(container.scope, context, manager, state.current?.title.orEmpty(), actions); onDismiss()
+                        }
                         ToggleRow(Icons.Outlined.AspectRatio, "Zoom to fill", zoom, isLandscape) { onZoom(it) }
                         MenuRow(Icons.Outlined.Bedtime, "Sleep timer", when {
                             state.sleepAtEnd -> "End of video"
@@ -135,6 +161,25 @@ fun PlayerSettingsSheet(
                         Header("Captions", isLandscape) { page = Page.Main }
                         Choice("Off", null, state.selectedCaption == null, isLandscape) { manager.selectCaption(null); onDismiss() }
                         state.captions.forEach { c -> Choice(c.label, null, state.selectedCaption == c.id, isLandscape) { manager.selectCaption(c.id); onDismiss() } }
+                    }
+                    Page.Translate -> {
+                        Header("Translate captions", isLandscape) { page = Page.Main }
+                        Text(
+                            "Translated on this phone. A language is downloaded once (about 30 MB).",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                        )
+                        Choice("Off", null, target == null, isLandscape) { container.translator.stop(); onDismiss() }
+                        val languages = remember {
+                            val first = listOf(settings.translateTo, java.util.Locale.getDefault().language)
+                            com.streamtube.app.data.captions.CaptionTranslator.languages().sortedBy { l -> first.indexOf(l.first).let { if (it < 0) 9 else it } }
+                        }
+                        languages.forEach { (code, name) -> Choice(name, null, target == code, isLandscape) { translate(code); onDismiss() } }
+                    }
+                    Page.Boost -> {
+                        Header("Volume boost", isLandscape) { page = Page.Main }
+                        listOf(0, 3, 6, 9, 12, 15).forEach { db ->
+                            Choice(if (db == 0) "Off" else "+$db dB", if (db >= 12) "May distort" else null, settings.volumeBoost == db, isLandscape) { set(K.volumeBoost, db); onDismiss() }
+                        }
                     }
                     Page.Audio -> {
                         Header("Audio track", isLandscape) { page = Page.Main }

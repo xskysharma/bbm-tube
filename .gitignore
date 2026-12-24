@@ -21,3 +21,10 @@ Android/StreamTube-Android/.gradle/
 Android/StreamTube-Android/**/build/
 Android/StreamTube-Android/local.properties
 Android/StreamTube-Android/keystore/
+
+# Build output, local set-up and signing keys
+.gradle/
+**/build/
+local.properties
+keystore/
+.kotlin/

@@ -33,13 +33,20 @@ class AppContainer(val context: Context) {
     val dislikes = ReturnYouTubeDislike()
     val deArrow = DeArrow()
     val watchReporter = com.streamtube.app.data.account.WatchReporter(account, settings, scope)
-    val player by lazy { PlayerManager(context, scope, youtube, library, settings, sponsorBlock, watchReporter) }
+    val player by lazy { PlayerManager(context, scope, youtube, library, settings, sponsorBlock, watchReporter, ytdlp) }
     val downloads = DownloadRepository(context, db, settings)
     val engagement = com.streamtube.app.data.Engagement(this)
     val accountSync = com.streamtube.app.data.account.AccountSync(account, library)
-    val updater = com.streamtube.app.data.update.AppUpdater(context, scope, settings)
+    val ytdlp = com.streamtube.app.data.ytdlp.YtDlp(context, settings, account)
+    val translator = com.streamtube.app.data.captions.CaptionTranslator(scope)
+    val bells = com.streamtube.app.data.bells.Bells(context, db, youtube)
 
     init {
+        com.streamtube.app.player.MediaCache.init(context, settings.current.mediaCacheMb)
+        scope.launch { settings.settings.map { it.skipSilence to it.volumeBoost }.distinctUntilChanged().collect { player.applySound() } }
+        scope.launch { bells.schedule(db.bells().list().isNotEmpty()) }
+        // Keeps yt-dlp current, well after start-up so it never slows the first screen.
+        scope.launch { kotlinx.coroutines.delay(20_000); if (settings.current.ytdlpFallback) runCatching { ytdlp.updateIfStale() } }
         scope.launch {
             settings.settings.collect { s ->
                 NetworkOptions.ipv4Only = s.ipv4Only

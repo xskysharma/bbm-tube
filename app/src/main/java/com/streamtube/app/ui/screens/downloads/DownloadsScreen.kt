@@ -50,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.streamtube.app.ui.LocalBarInset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -118,7 +119,7 @@ fun DownloadsScreen() {
             shown.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 StateMessage(Icons.Outlined.Download, "No downloads", "Download videos or audio from the menu of any video, or from the watch page.")
             }
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + LocalBarInset.current)) {
                 items(shown, key = { it.id }) { d ->
                     DownloadRow(
                         d, Modifier.animateItem(),

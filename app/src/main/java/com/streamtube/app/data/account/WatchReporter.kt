@@ -60,7 +60,7 @@ class WatchReporter(
         }
     }
 
-    private val enabled: Boolean get() = settings.current.saveWatchHistory && account.tv.value != null
+    private val enabled: Boolean get() = settings.current.recordsWatches && account.tv.value != null
 
     /** A video started playing at [position] seconds. */
     fun begin(id: String, position: Double, length: Double) {

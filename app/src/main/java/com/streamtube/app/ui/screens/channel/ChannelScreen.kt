@@ -63,6 +63,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.streamtube.app.ui.LocalBarInset
+import androidx.compose.ui.graphics.Color
+import com.streamtube.app.ui.components.pageTint
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -215,7 +218,7 @@ fun ChannelScreen(url: String, name: String?) {
     }
     val collapsed = headerHeight > 0 && offset <= -headerHeight * 0.7f
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().pageTint(details?.avatar)) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { actions.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Box(Modifier.weight(1f).padding(start = 4.dp)) {
@@ -258,13 +261,13 @@ fun ChannelScreen(url: String, name: String?) {
                         .offset { IntOffset(0, offset.roundToInt()) }
                 ) {
                     Box(Modifier.onSizeChanged { headerHeight = it.height }) {
-                        ChannelHeader(d, subscribed, isBlocked, onSubscribe = { vm.toggleSubscribe() }, onAbout = {
+                        ChannelHeader(url, d, subscribed, isBlocked, onSubscribe = { vm.toggleSubscribe() }, onAbout = {
                             scope.launch { pagerState.animateScrollToPage(tabs.lastIndex) }
                         })
                     }
                     PrimaryScrollableTabRow(
                         selectedTabIndex = pagerState.currentPage, edgePadding = 8.dp,
-                        containerColor = MaterialTheme.colorScheme.background,
+                        containerColor = Color.Transparent,
                         modifier = Modifier.onSizeChanged { tabsHeight = it.height },
                     ) {
                         tabs.forEachIndexed { i, t ->
@@ -286,7 +289,7 @@ fun ChannelScreen(url: String, name: String?) {
 }
 
 @Composable
-private fun ChannelHeader(d: ChannelDetails, subscribed: Boolean, blocked: Boolean, onSubscribe: () -> Unit, onAbout: () -> Unit) {
+private fun ChannelHeader(url: String, d: ChannelDetails, subscribed: Boolean, blocked: Boolean, onSubscribe: () -> Unit, onAbout: () -> Unit) {
     val settings = LocalSettings.current
     Column(Modifier.fillMaxWidth()) {
         if (d.banner != null) {
@@ -321,8 +324,10 @@ private fun ChannelHeader(d: ChannelDetails, subscribed: Boolean, blocked: Boole
             }
         }
         Box(Modifier.fillMaxWidth().padding(16.dp)) {
-            Box(Modifier.fillMaxWidth()) {
-                SubscribeButtonWide(subscribed, onSubscribe)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { SubscribeButtonWide(subscribed, onSubscribe) }
+                Spacer(Modifier.width(8.dp))
+                com.streamtube.app.ui.components.BellButton(url, d.name)
             }
         }
         if (blocked) Text(
@@ -376,7 +381,7 @@ private fun TabContent(vm: ChannelViewModel, tab: ChannelTab, d: ChannelDetails)
             val shorts = remember(items) { items.filterIsInstance<VideoItem>() }
             LazyVerticalGrid(
                 columns, state = gridState, modifier = Modifier.fillMaxSize(),
-                contentPadding = if (isShorts) PaddingValues(8.dp) else PaddingValues(top = 8.dp, bottom = 16.dp),
+                contentPadding = if (isShorts) PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 8.dp + LocalBarInset.current) else PaddingValues(top = 8.dp, bottom = 16.dp + LocalBarInset.current),
                 horizontalArrangement = if (isShorts) Arrangement.spacedBy(4.dp) else Arrangement.Start,
                 verticalArrangement = if (isShorts) Arrangement.spacedBy(4.dp) else Arrangement.Top,
             ) {
@@ -399,7 +404,7 @@ private fun TabContent(vm: ChannelViewModel, tab: ChannelTab, d: ChannelDetails)
 private fun AboutTab(d: ChannelDetails) {
     val actions = LocalActions.current
     val text = rememberRichText(d.description, isHtml = false) { link -> if (!actions.handleLink(link)) actions.openUrl(link) }
-    LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState(), contentPadding = PaddingValues(16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState(), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalBarInset.current)) {
         item {
             Text("Description", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))

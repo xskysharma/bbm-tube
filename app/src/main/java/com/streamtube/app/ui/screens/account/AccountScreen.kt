@@ -128,7 +128,7 @@ fun AccountScreen(onWebSignIn: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmSignOut = false },
             title = { Text("Sign out?") },
-            text = { Text("Stream Tube forgets your account on this device and asks Google to revoke its access. Your local subscriptions, playlists and history stay.") },
+            text = { Text("Lumen Tube forgets your account on this device and asks Google to revoke its access. Your local subscriptions, playlists and history stay.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmSignOut = false
@@ -177,7 +177,7 @@ private fun PrivacyNote() {
         Icon(Icons.Outlined.Lock, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(12.dp))
         Text(
-            "You type your password only on Google's own page; Stream Tube never sees it. What it keeps is encrypted with this device's hardware key store, " +
+            "You type your password only on Google's own page; Lumen Tube never sees it. What it keeps is encrypted with this device's hardware key store, " +
                 "is never backed up or shared, and is only sent to YouTube and Google over HTTPS. Signing out revokes it.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -36,6 +36,8 @@ import com.streamtube.app.ui.ActivityHooks
 import com.streamtube.app.ui.RotationExit
 import com.streamtube.app.ui.StreamTubeRoot
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity(), ActivityHooks {
@@ -84,6 +86,9 @@ class MainActivity : ComponentActivity(), ActivityHooks {
                 updateKeepScreenOn()
             }
         }
+        lifecycleScope.launch {
+            container.settings.settings.map { it.highRefresh }.distinctUntilChanged().collect(::setRefreshRate)
+        }
         val filter = IntentFilter(ACTION_PIP)
         ContextCompat.registerReceiver(this, pipReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
@@ -105,6 +110,14 @@ class MainActivity : ComponentActivity(), ActivityHooks {
         if (!link.isNullOrBlank()) lifecycleScope.launch { links.emit(link) }
         if (intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) lifecycleScope.launch { openPlayer.emit(Unit) }
         if (intent.getBooleanExtra(EXTRA_OPEN_DOWNLOADS, false)) lifecycleScope.launch { openDownloads.emit(Unit) }
+    }
+
+    /** Asks for the screen's fastest mode at its current resolution; phones often hold unknown apps at 60 Hz. */
+    private fun setRefreshRate(high: Boolean) {
+        val screen = ContextCompat.getDisplayOrDefault(this)
+        val now = screen.mode
+        val best = screen.supportedModes.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }.maxByOrNull { it.refreshRate }
+        window.attributes = window.attributes.apply { preferredDisplayModeId = if (high) best?.modeId ?: 0 else 0 }
     }
 
     // ------------------------------------------------------------ media session

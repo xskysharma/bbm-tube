@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.WatchLater
@@ -46,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.streamtube.app.ui.LocalBarInset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -108,7 +110,7 @@ fun LibraryScreen() {
 
     HideOnScrollScaffold(header = { MainTopBar() }) { padding ->
       com.streamtube.app.ui.components.RefreshBox(refreshing || syncing, refresh, padding.calculateTopPadding(), Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 24.dp + LocalBarInset.current)) {
             item(key = "account") { AccountHeader(account) { actions.openAccount() } }
             item(key = "history") {
                 SectionHeader("History", action = "View all", onAction = { actions.openHistory() })
@@ -163,6 +165,9 @@ fun LibraryScreen() {
                     LibraryLink(Icons.Outlined.ThumbUp, "Liked videos", playlists.firstOrNull { it.id == AppDatabase.LIKED }?.count?.let { Format.videos(LocalResources.current, it.toLong()) }) { actions.openLocalPlaylist(AppDatabase.LIKED) }
                     LibraryLink(Icons.Outlined.Download, "Downloads", downloads.size.takeIf { it > 0 }?.let { "$it ${if (it == 1) "file" else "files"}" }) { actions.openDownloads() }
                     LibraryLink(Icons.Outlined.Subscriptions, "Subscriptions", subs.size.takeIf { it > 0 }?.let { "$it channels" }) { actions.openSubscriptionsManager() }
+                    LibraryLink(Icons.Outlined.VisibilityOff, if (settings.incognito) "Turn off Incognito" else "Turn on Incognito", if (settings.incognito) "On" else null) {
+                        c.scope.launch { c.settings.set(com.streamtube.app.data.prefs.K.incognito, !settings.incognito) }
+                    }
                     LibraryLink(Icons.Outlined.Settings, "Settings", null) { actions.openSettings() }
                 }
             }

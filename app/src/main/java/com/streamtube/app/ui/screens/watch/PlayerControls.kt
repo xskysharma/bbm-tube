@@ -55,6 +55,9 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.ClosedCaptionOff
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -144,6 +147,8 @@ fun PlayerControls(
     onSwipeRelease: () -> Unit = {},
     /** Fullscreen: tapping the title opens the description beside the video, as on YouTube. */
     onTitleClick: () -> Unit = {},
+    /** Fullscreen: pinching out fills the screen, pinching in shows the whole picture. */
+    onPinch: (Boolean) -> Unit = {},
 ) {
     val appActions = com.streamtube.app.ui.LocalActions.current
     val container = com.streamtube.app.ui.LocalContainer.current
@@ -180,6 +185,7 @@ fun PlayerControls(
     val latestSettings by rememberUpdatedState(settings)
     val latestStep by rememberUpdatedState(step)
     val tapScope = rememberCoroutineScope()
+    val latestPinch by rememberUpdatedState(onPinch)
     val latestSwipeUp by rememberUpdatedState(onSwipeUp)
     val latestSwipeDown by rememberUpdatedState(onSwipeDown)
     val latestSwipeDrag by rememberUpdatedState(onSwipeDrag)
@@ -209,11 +215,12 @@ fun PlayerControls(
                                 pendingTap?.cancel()
                                 latestHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                                 holding = true
+                                val before = manager.player.playbackParameters.speed
                                 manager.player.setPlaybackSpeed(s.holdSpeed)
                                 visible = false
                                 waitForUpOrCancellation()
                                 holding = false
-                                manager.player.setPlaybackSpeed(latestState.speed.takeIf { it != s.holdSpeed } ?: 1f)
+                                manager.player.setPlaybackSpeed(before)
                             }
                             return@awaitEachGesture
                         }
@@ -309,6 +316,23 @@ fun PlayerControls(
                         )
                     } else Modifier
                 )
+                .then(
+                    if (fullscreen) Modifier.pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            var scale = 1f
+                            var told = false
+                            do {
+                                val event = awaitPointerEvent()
+                                if (event.changes.count { it.pressed } >= 2) {
+                                    scale *= event.calculateZoom()
+                                    event.changes.forEach { it.consume() }
+                                    if (!told && (scale > 1.12f || scale < 0.9f)) { told = true; latestPinch(scale > 1f) }
+                                }
+                            } while (event.changes.any { it.pressed })
+                        }
+                    } else Modifier
+                )
         )
 
         // Double-tap seek feedback.
@@ -318,6 +342,24 @@ fun PlayerControls(
         AnimatedVisibility(seekSide == SeekSide.Forward, Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(maxWidth * 0.4f), enter = fadeIn(), exit = fadeOut()) {
             SeekRipple(seekAmount, forward = true)
         }
+
+        // Seeking ahead: offer the part most people came for, when it is still to come.
+        val peakMs = remember(state.heatmap, progress.durationMs) { com.streamtube.app.data.innertube.Heatmap.peak(state.heatmap)?.let { (it * progress.durationMs).toLong() } }
+        var offerJump by remember { mutableStateOf(false) }
+        LaunchedEffect(seekTick) {
+            if (seekSide == SeekSide.Forward) { offerJump = true; delay(3500); offerJump = false }
+        }
+        AnimatedVisibility(
+            offerJump && peakMs != null && peakMs > progress.positionMs + 15_000,
+            Modifier.align(Alignment.BottomCenter).padding(bottom = if (fullscreen) 72.dp else 36.dp), enter = fadeIn(), exit = fadeOut(),
+        ) {
+            FocusSurface(onClick = { peakMs?.let { manager.seekTo((it - 2000).coerceAtLeast(0)) }; offerJump = false }, shape = RoundedCornerShape(18.dp), color = Color.White, contentColor = Color.Black) {
+                Text("Jump to the most replayed part", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+            }
+        }
+
+        // What is being tried while a stubborn video loads.
+        state.note?.let { note -> Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp)) { Pill { Text(note, color = Color.White, fontSize = 13.sp) } } }
 
         // Hold-for-speed pill.
         AnimatedVisibility(holding, Modifier.align(Alignment.TopCenter).padding(top = 14.dp), enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut()) {
@@ -456,6 +498,19 @@ fun PlayerControls(
                                 }
                             }
                         }
+                        if (fullscreen && !state.isPlaying && !state.buffering && state.current?.isLive != true) {
+                            CircleButton(Icons.Rounded.ChevronLeft, "Previous frame", 40.dp) { interaction++; manager.stepFrame(false) }
+                            Spacer(Modifier.width(6.dp))
+                            CircleButton(Icons.Rounded.ChevronRight, "Next frame", 40.dp) { interaction++; manager.stepFrame(true) }
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        if (fullscreen && !state.audioOnly) {
+                            CircleButton(Icons.Outlined.PhotoCamera, "Screenshot", 40.dp) {
+                                interaction++
+                                saveScreenshot(container.scope, context, manager, state.current?.title.orEmpty(), appActions)
+                            }
+                            Spacer(Modifier.width(6.dp))
+                        }
                         Box(Modifier.padding(end = 4.dp)) {
                             CircleButton(if (fullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, "Fullscreen", 40.dp) { interaction++; onToggleFullscreen() }
                         }
@@ -465,6 +520,7 @@ fun PlayerControls(
                             positionMs = progress.positionMs, bufferedMs = progress.bufferedMs, durationMs = progress.durationMs,
                             segments = if (settings.sbEnabled) state.segments else emptyList(),
                             chapters = if (settings.seekbarChapters) state.details?.chapters.orEmpty() else emptyList(),
+                            heat = state.heatmap,
                             showThumb = true, scrubMs = scrubMs,
                             onScrub = { scrubMs = it; interaction++ }, onSeek = { manager.seekTo(it) },
                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -484,6 +540,7 @@ fun PlayerControls(
                 positionMs = progress.positionMs, bufferedMs = progress.bufferedMs, durationMs = progress.durationMs,
                 segments = if (settings.sbEnabled) state.segments else emptyList(),
                 chapters = if (settings.seekbarChapters) state.details?.chapters.orEmpty() else emptyList(),
+                            heat = state.heatmap,
                 showThumb = seekable, scrubMs = scrubMs, resting = !seekable,
                 onScrub = { scrubMs = it; interaction++ }, onSeek = { manager.seekTo(it) },
                 modifier = Modifier.align(Alignment.BottomStart),
@@ -499,7 +556,7 @@ fun PlayerControls(
                 ScrubPreview(
                     ms, progress.durationMs, state.details?.storyboards.orEmpty(), state.details?.chapters.orEmpty(),
                     showThumbnail = settings.seekbarThumbnails,
-                    modifier = Modifier.align(Alignment.BottomStart).offset(x = x, y = if (fullscreen) (-130).dp else (-30).dp).width(previewW),
+                    modifier = Modifier.align(Alignment.BottomStart).offset(x = x, y = (if (fullscreen) (-130).dp else (-30).dp) - (if (state.heatmap.isEmpty()) 0.dp else 22.dp)).width(previewW),
                 )
             }
         }
@@ -581,6 +638,15 @@ private fun Pill(content: @Composable androidx.compose.foundation.layout.RowScop
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         content = content,
     )
+}
+
+/** Saves the picture on screen and says so. */
+internal fun saveScreenshot(scope: kotlinx.coroutines.CoroutineScope, context: Context, manager: PlayerManager, title: String, actions: com.streamtube.app.ui.AppActions) {
+    val size = manager.player.videoSize
+    scope.launch {
+        val ok = com.streamtube.app.player.VideoFrames.saveScreenshot(context.applicationContext, title, size.width, size.height)
+        actions.toast(if (ok) "Screenshot saved to Pictures/Lumen Tube" else "Couldn't take a screenshot")
+    }
 }
 
 private fun currentBrightness(context: Context): Float {

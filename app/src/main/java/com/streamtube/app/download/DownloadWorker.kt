@@ -24,9 +24,12 @@ import com.streamtube.app.StreamTubeApp
 import com.streamtube.app.data.db.DownloadEntity
 import com.streamtube.app.data.model.MediaStream
 import com.streamtube.app.data.net.Http
+import com.streamtube.app.data.ytdlp.DownloadPlan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
@@ -36,8 +39,9 @@ import java.nio.ByteBuffer
 import kotlin.coroutines.coroutineContext
 
 /**
- * Downloads a video's separate video and audio streams in byte ranges, then joins them
+ * Makes the file the user picked. Simple ones are made here: it downloads a video's separate video and audio streams in byte ranges, then joins them
  * into a regular MP4 (or an M4A for audio) with MediaMuxer: no re-encoding, no FFmpeg.
+ * The rest (4K, Opus, MP3, subtitles, cutting sponsors, other sites) is yt-dlp's work.
  */
 class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private val container = (context.applicationContext as StreamTubeApp).container
@@ -46,57 +50,27 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
     override suspend fun doWork(): Result {
         val id = inputData.getLong(KEY_ID, -1)
-        val quality = inputData.getInt(KEY_QUALITY, 720)
         val entity = dao.get(id) ?: return Result.failure()
+        val plan = DownloadPlan.decode(entity.plan) ?: DownloadPlan()
         ensureChannel()
         setForegroundSafely(entity, 0f)
-        val work = File(applicationContext.cacheDir, "dl-$id").apply { mkdirs() }
+        val work = File(applicationContext.cacheDir, "dl-$id").apply { deleteRecursively(); mkdirs() }
         return try {
             dao.progress(id, 0f, DownloadEntity.RUNNING, 0)
-            val details = container.youtube.video(entity.videoId, forceRefresh = true)
-            val audio = pickAudio(details.audioStreams)
-            val video = if (entity.audioOnly) null else pickVideo(details.videoStreams, quality)
-            val muxed = if (!entity.audioOnly && (video == null || audio == null)) details.muxedStreams.maxByOrNull { it.height } else null
-
-            val parts = listOfNotNull(if (muxed == null) video else muxed, if (muxed == null) audio else null)
-            if (parts.isEmpty()) throw IOException("No downloadable streams for this video")
-            val total = parts.sumOf { it.contentLength.coerceAtLeast(1) }
-            var doneBytes = 0L
-            val files = parts.mapIndexed { i, s ->
-                val f = File(work, "part$i")
-                fetch(s, f) { got ->
-                    val p = (doneBytes + got).toFloat() / total
-                    updateProgress(entity, p * 0.97f, total)
-                }
-                doneBytes += f.length()
-                f
-            }
-            dao.progress(id, 0.98f, DownloadEntity.MERGING, total)
-            val audioFile = entity.audioOnly
-            val ext = if (audioFile) "m4a" else "mp4"
-            val mime = if (audioFile) "audio/mp4" else "video/mp4"
-            val merged = File(work, "out.$ext")
-            if (muxed != null) files[0].copyTo(merged, overwrite = true) else mux(files, merged)
-
-            val name = DownloadRepository.sanitize(details.title) + " [" + details.id + "].$ext"
-            val (path, uri) = publish(merged, name, mime)
-            val label = when {
-                audioFile -> "Audio • ${audio?.bitrate?.div(1000) ?: 128} kbps"
-                muxed != null -> "${muxed.height}p"
-                else -> "${minOf(video!!.width, video.height)}p"
-            }
+            val made = make(entity, plan, work)
+            val (path, uri) = publish(made.file, made.name, made.mime)
             val row = dao.get(id)
             if (row == null) { // removed from the list while it was being saved
                 path?.let { File(it).delete() }
                 uri?.let { applicationContext.contentResolver.delete(android.net.Uri.parse(it), null, null) }
                 return Result.success()
             }
-            dao.update(row.copy(status = DownloadEntity.DONE, progress = 1f, totalBytes = merged.length(),
-                filePath = path, contentUri = uri, mimeType = mime, qualityLabel = label, error = null))
+            dao.update(row.copy(status = DownloadEntity.DONE, progress = 1f, totalBytes = made.file.length(), title = made.title ?: row.title,
+                filePath = path, contentUri = uri, mimeType = made.mime, qualityLabel = made.label, error = null))
             notifyDone(entity, true, null)
             Result.success()
         } catch (e: CancellationException) {
-            dao.get(id)?.let { dao.update(it.copy(status = DownloadEntity.FAILED, error = "Cancelled")) }
+            withContext(NonCancellable) { dao.get(id)?.let { dao.update(it.copy(status = DownloadEntity.FAILED, error = "Cancelled")) } }
             throw e
         } catch (e: Exception) {
             dao.get(id)?.let { dao.update(it.copy(status = DownloadEntity.FAILED, error = e.message ?: e.javaClass.simpleName)) }
@@ -107,7 +81,115 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         }
     }
 
-    private var lastUpdate = 0L
+    /** A finished file, still in the work folder. */
+    private class Made(val file: File, val name: String, val mime: String, val label: String, val title: String? = null)
+
+    /** Simple files come from the built-in downloader, with yt-dlp behind it; everything else from yt-dlp. */
+    private suspend fun make(entity: DownloadEntity, plan: DownloadPlan, work: File): Made {
+        val otherSite = entity.videoId.contains("://")
+        // Without yt-dlp there is no honest substitute for a cut, 4K, Opus or MP3 file.
+        if (otherSite || !plan.simple) return withEngine(entity, plan, work)
+        return try {
+            builtIn(entity, plan, work)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("DownloadWorker", "built-in download failed, trying yt-dlp", e)
+            work.listFiles()?.forEach { it.deleteRecursively() }
+            try { withEngine(entity, plan, work) } catch (c: CancellationException) { throw c } catch (_: Exception) { throw e }
+        }
+    }
+
+    private suspend fun withEngine(entity: DownloadEntity, plan: DownloadPlan, work: File): Made {
+        val url = if (entity.videoId.contains("://")) entity.videoId else "https://www.youtube.com/watch?v=" + entity.videoId
+        val template = File(work, "%(title).150B [%(id).40B].%(ext)s").absolutePath
+        suspend fun attempt(p: DownloadPlan) {
+            var best = 0f
+            container.ytdlp.run(url, onProgress = { percent, _, line ->
+                // The picture and the sound are separate downloads: never let the bar run backwards.
+                if (percent > 0f && percent / 100f > best) best = percent / 100f
+                val merging = line.startsWith("[Merger]") || line.startsWith("[Extract") || line.startsWith("[ModifyChapters]") || line.startsWith("[Metadata]")
+                report(entity, if (merging) 0.98f else best * 0.95f)
+            }) { DownloadPlan.apply(this, p.options(template, container.settings.current.sbServer)) }
+        }
+        try {
+            attempt(plan)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            // The cover picture is a nicety: some files can't hold one, which is no reason to lose the download.
+            if (!plan.embedArt || !Regex("thumbnail|mutagen|image", RegexOption.IGNORE_CASE).containsMatchIn(e.message.orEmpty())) throw e
+            attempt(plan.copy(embedArt = false))
+        }
+        val file = work.listFiles().orEmpty().filter { it.isFile && it.extension.lowercase() !in SIDE_FILES }.maxByOrNull { it.length() }
+            ?: throw IOException("yt-dlp finished without making a file")
+        val ext = file.extension.lowercase()
+        val mime = MIMES[ext] ?: plan.format.mime
+        val label = if (plan.format.audio) "Audio • ${ext.uppercase()}" else measure(file)?.let { "${it}p • ${ext.uppercase()}" } ?: ext.uppercase()
+        val title = file.nameWithoutExtension.replace(Regex(" \\[[^\\[\\]]*]$"), "")
+        return Made(file, DownloadRepository.sanitize(file.nameWithoutExtension) + "." + ext, mime, label, title.takeIf { entity.videoId.contains("://") })
+    }
+
+    /** The shorter side of the picture, as "1080" in 1080p. */
+    private fun measure(file: File): Int? = runCatching {
+        val r = android.media.MediaMetadataRetriever()
+        try {
+            r.setDataSource(file.absolutePath)
+            val w = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toInt()
+            val h = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toInt()
+            if (w == null || h == null) null else minOf(w, h)
+        } finally { r.release() }
+    }.getOrNull()
+
+    private suspend fun builtIn(entity: DownloadEntity, plan: DownloadPlan, work: File): Made {
+        val id = entity.id
+        val details = container.youtube.video(entity.videoId, forceRefresh = true)
+        val audio = pickAudio(details.audioStreams)
+        val video = if (entity.audioOnly) null else pickVideo(details.videoStreams, plan.height)
+        val muxed = if (!entity.audioOnly && (video == null || audio == null)) details.muxedStreams.maxByOrNull { it.height } else null
+
+        val parts = listOfNotNull(if (muxed == null) video else muxed, if (muxed == null) audio else null)
+        if (parts.isEmpty()) throw IOException("No downloadable streams for this video")
+        val total = parts.sumOf { it.contentLength.coerceAtLeast(1) }
+        var doneBytes = 0L
+        val files = parts.mapIndexed { i, s ->
+            val f = File(work, "part$i")
+            fetch(s, f) { got ->
+                val p = (doneBytes + got).toFloat() / total
+                updateProgress(entity, p * 0.97f, total)
+            }
+            doneBytes += f.length()
+            f
+        }
+        dao.progress(id, 0.98f, DownloadEntity.MERGING, total)
+        val audioFile = entity.audioOnly
+        val ext = if (audioFile) "m4a" else "mp4"
+        val mime = if (audioFile) "audio/mp4" else "video/mp4"
+        val merged = File(work, "out.$ext")
+        withContext(Dispatchers.IO) { if (muxed != null) files[0].copyTo(merged, overwrite = true) else mux(files, merged) }
+        val label = when {
+            audioFile -> "Audio • ${audio?.bitrate?.div(1000) ?: 128} kbps"
+            muxed != null -> "${muxed.height}p"
+            else -> "${minOf(video!!.width, video.height)}p"
+        }
+        return Made(merged, DownloadRepository.sanitize(details.title) + " [" + details.id + "].$ext", mime, label)
+    }
+
+    /** Progress from yt-dlp, which reports on its own thread. */
+    private fun report(entity: DownloadEntity, p: Float) {
+        val now = System.currentTimeMillis()
+        if (now - lastUpdate < 500) return
+        lastUpdate = now
+        container.scope.launch {
+            // Finished or removed in the meantime: leave the row alone.
+            if (!isStopped && dao.get(entity.id)?.status in setOf(DownloadEntity.RUNNING, DownloadEntity.MERGING)) {
+                dao.progress(entity.id, p, if (p >= 0.97f) DownloadEntity.MERGING else DownloadEntity.RUNNING, 0)
+                setForegroundSafely(entity, p)
+            }
+        }
+    }
+
+    @Volatile private var lastUpdate = 0L
     private suspend fun updateProgress(entity: DownloadEntity, p: Float, total: Long) {
         val now = System.currentTimeMillis()
         if (now - lastUpdate < 500) return
@@ -196,7 +278,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         }
     }
 
-    /** Moves the finished file to Downloads/StreamTube, or the app's own folder before Android 10. */
+    /** Moves the finished file to Downloads/Lumen Tube, or the app's own folder before Android 10. */
     private fun publish(file: File, name: String, mime: String): Pair<String?, String?> {
         val ctx = applicationContext
         if (container.settings.current.dlPublicFolder && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -213,7 +295,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 return null to uri.toString()
             }
         }
-        val dir = File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: ctx.filesDir, "Stream Tube").apply { mkdirs() }
+        val dir = File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: ctx.filesDir, "Lumen Tube").apply { mkdirs() }
         val dest = File(dir, name)
         file.copyTo(dest, overwrite = true)
         return dest.absolutePath to null
@@ -236,7 +318,10 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(e.title)
             .setContentText(if (p >= 0.97f) "Finishing…" else "Downloading • ${(p * 100).toInt()}%")
-            .setProgress(100, (p * 100).toInt(), p <= 0f)
+            // Android 16 draws this as a live update, with the percentage in the status bar.
+            .setStyle(NotificationCompat.ProgressStyle().setProgress((p * 100).toInt()).setProgressIndeterminate(p <= 0f))
+            .setShortCriticalText("${(p * 100).toInt()}%")
+            .setRequestPromotedOngoing(true)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openApp())
@@ -261,7 +346,11 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
     companion object {
         const val KEY_ID = "id"
-        const val KEY_QUALITY = "quality"
         const val CHANNEL = "downloads"
+        private val SIDE_FILES = setOf("jpg", "jpeg", "png", "webp", "vtt", "srt", "part", "ytdl", "json", "temp")
+        private val MIMES = mapOf(
+            "mp4" to "video/mp4", "mkv" to "video/x-matroska", "webm" to "video/webm", "mov" to "video/quicktime",
+            "m4a" to "audio/mp4", "mp3" to "audio/mpeg", "opus" to "audio/ogg", "ogg" to "audio/ogg", "flac" to "audio/flac",
+        )
     }
 }

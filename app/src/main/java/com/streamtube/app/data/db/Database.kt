@@ -130,6 +130,8 @@ data class DownloadEntity(
     val mimeType: String? = null,
     val error: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    /** The [com.streamtube.app.data.ytdlp.DownloadPlan] picked, as text, so a retry makes the same file. */
+    val plan: String = "",
 ) {
     companion object {
         const val QUEUED = "queued"
@@ -138,6 +140,34 @@ data class DownloadEntity(
         const val DONE = "done"
         const val FAILED = "failed"
     }
+}
+
+/** A channel whose new uploads are notified; [lastUploadAt] is the newest one already told about. */
+@Entity(tableName = "bells")
+data class Bell(
+    @PrimaryKey val channelUrl: String,
+    val name: String,
+    val lastUploadAt: Long = System.currentTimeMillis(),
+)
+
+@Dao
+interface BellDao {
+    @Query("SELECT * FROM bells ORDER BY name COLLATE NOCASE")
+    fun all(): Flow<List<Bell>>
+
+    @Query("SELECT * FROM bells")
+    suspend fun list(): List<Bell>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM bells WHERE channelUrl = :url)")
+    fun isOn(url: String): Flow<Boolean>
+
+    @Upsert suspend fun upsert(b: Bell)
+
+    @Query("UPDATE bells SET lastUploadAt = :at WHERE channelUrl = :url")
+    suspend fun setLast(url: String, at: Long)
+
+    @Query("DELETE FROM bells WHERE channelUrl = :url")
+    suspend fun delete(url: String)
 }
 
 @Dao
@@ -336,7 +366,7 @@ interface DownloadDao {
 
 @Database(
     entities = [HistoryEntry::class, Subscription::class, PlaylistEntity::class, PlaylistVideo::class,
-        SavedPlaylist::class, SearchQuery::class, BlockedChannel::class, FeedVideo::class, DownloadEntity::class],
+        SavedPlaylist::class, SearchQuery::class, BlockedChannel::class, FeedVideo::class, DownloadEntity::class, Bell::class],
     version = 1,
     exportSchema = true,
 )
@@ -347,6 +377,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun misc(): MiscDao
     abstract fun feed(): FeedDao
     abstract fun downloads(): DownloadDao
+    abstract fun bells(): BellDao
 
     companion object {
         const val WATCH_LATER = 1L
@@ -364,7 +395,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun build(context: Context, inMemory: Boolean = false): AppDatabase {
             val b = if (inMemory) Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            else Room.databaseBuilder(context, AppDatabase::class.java, "streamtube.db")
+            else Room.databaseBuilder(context, AppDatabase::class.java, "lumen.db")
             return b.addCallback(seed).build()
         }
     }

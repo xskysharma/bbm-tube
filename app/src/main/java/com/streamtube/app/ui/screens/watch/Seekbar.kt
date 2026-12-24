@@ -70,7 +70,11 @@ fun Seekbar(
     scrubMs: Long? = null,
     /** The controls are hidden: only a thin line on the bottom edge, which takes no touches. */
     resting: Boolean = false,
+    /** The "most replayed" curve, 0..1; drawn over the bar while scrubbing. */
+    heat: List<Float> = emptyList(),
 ) {
+    val heatAlpha by animateFloatAsState(if (scrubMs != null && heat.isNotEmpty()) 1f else 0f, label = "heat")
+    val heatPath = remember(heat) { androidx.compose.ui.graphics.Path() }
     val rest by animateFloatAsState(if (resting) 1f else 0f, label = "rest")
     val accent = MaterialTheme.colorScheme.primary
     val dur = durationMs.coerceAtLeast(1)
@@ -118,6 +122,23 @@ fun Seekbar(
             if (end > start) drawRect(color, Offset(start, y), Size(end - start, h))
         }
 
+        if (heatAlpha > 0f && heat.size > 1) {
+            val tall = 26.dp.toPx() * heatAlpha
+            heatPath.reset()
+            heatPath.moveTo(0f, y)
+            heat.forEachIndexed { i, v ->
+                val x = (i + 0.5f) / heat.size * w
+                val top = y - v * tall
+                if (i == 0) heatPath.lineTo(x, top) else {
+                    val px = (i - 0.5f) / heat.size * w
+                    val pTop = y - heat[i - 1] * tall
+                    heatPath.cubicTo((px + x) / 2, pTop, (px + x) / 2, top, x, top)
+                }
+            }
+            heatPath.lineTo(w, y)
+            heatPath.close()
+            drawPath(heatPath, Color.White.copy(alpha = 0.45f * heatAlpha))
+        }
         bar(0f, 1f, Color.White.copy(alpha = 0.28f))
         bar(0f, (bufferedMs.toFloat() / dur).coerceIn(0f, 1f), Color.White.copy(alpha = 0.5f))
         bar(0f, shown.coerceIn(0f, 1f), accent)

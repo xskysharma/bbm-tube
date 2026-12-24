@@ -6,9 +6,9 @@
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="108" android:endY="108">
-                <item android:offset="0" android:color="#FFFF5A5F" />
-                <item android:offset="0.5" android:color="#FFF0307E" />
-                <item android:offset="1" android:color="#FF7A3CF5" />
+                <item android:offset="0" android:color="#FFFFB347" />
+                <item android:offset="0.5" android:color="#FFFF4D6D" />
+                <item android:offset="1" android:color="#FF5B2BE0" />
             </gradient>
         </aapt:attr>
     </path>

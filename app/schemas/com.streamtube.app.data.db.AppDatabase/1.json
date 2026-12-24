@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "ef83130d338a1245a16c61cd8bc36c70",
+    "identityHash": "d3211a9f346e672ebae05492dfaf36c9",
     "entities": [
       {
         "tableName": "history",
@@ -437,7 +437,7 @@
       },
       {
         "tableName": "downloads",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `videoId` TEXT NOT NULL, `title` TEXT NOT NULL, `channelName` TEXT NOT NULL, `thumbnail` TEXT NOT NULL, `durationSec` INTEGER NOT NULL, `audioOnly` INTEGER NOT NULL, `qualityLabel` TEXT NOT NULL, `status` TEXT NOT NULL, `progress` REAL NOT NULL, `totalBytes` INTEGER NOT NULL, `filePath` TEXT, `contentUri` TEXT, `mimeType` TEXT, `error` TEXT, `createdAt` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `videoId` TEXT NOT NULL, `title` TEXT NOT NULL, `channelName` TEXT NOT NULL, `thumbnail` TEXT NOT NULL, `durationSec` INTEGER NOT NULL, `audioOnly` INTEGER NOT NULL, `qualityLabel` TEXT NOT NULL, `status` TEXT NOT NULL, `progress` REAL NOT NULL, `totalBytes` INTEGER NOT NULL, `filePath` TEXT, `contentUri` TEXT, `mimeType` TEXT, `error` TEXT, `createdAt` INTEGER NOT NULL, `plan` TEXT NOT NULL)",
         "fields": [
           {
             "fieldPath": "id",
@@ -530,6 +530,12 @@
             "columnName": "createdAt",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "plan",
+            "columnName": "plan",
+            "affinity": "TEXT",
+            "notNull": true
           }
         ],
         "primaryKey": {
@@ -538,11 +544,41 @@
             "id"
           ]
         }
+      },
+      {
+        "tableName": "bells",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`channelUrl` TEXT NOT NULL, `name` TEXT NOT NULL, `lastUploadAt` INTEGER NOT NULL, PRIMARY KEY(`channelUrl`))",
+        "fields": [
+          {
+            "fieldPath": "channelUrl",
+            "columnName": "channelUrl",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastUploadAt",
+            "columnName": "lastUploadAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "channelUrl"
+          ]
+        }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ef83130d338a1245a16c61cd8bc36c70')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd3211a9f346e672ebae05492dfaf36c9')"
     ]
   }
 }

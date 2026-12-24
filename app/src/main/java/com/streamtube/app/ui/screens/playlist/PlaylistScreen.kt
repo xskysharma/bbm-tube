@@ -42,6 +42,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.streamtube.app.ui.LocalBarInset
+import com.streamtube.app.ui.components.pageTint
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -114,7 +116,7 @@ fun PlaylistScreen(url: String) {
     val d = vm.details
     val title = d?.name.orEmpty()
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().pageTint(d?.thumbnail ?: state.items.firstOrNull()?.thumbnail)) {
         BackTopBar(if (listState.firstVisibleItemIndex > 0) title else "") {
             IconButton(onClick = { vm.toggleSave(); actions.toast(if (saved) "Removed from library" else "Saved to library") }, enabled = d != null) {
                 Icon(if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, if (saved) "Remove from library" else "Save to library")
@@ -135,7 +137,7 @@ fun PlaylistScreen(url: String) {
             state.error != null && state.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 ErrorState(state.error!!, onRetry = { vm.pager.load(refresh = true) })
             }
-            else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
+            else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp + LocalBarInset.current)) {
                 item(key = "header") {
                     if (d != null) PlaylistHeader(d, state.items, shuffling,
                         onPlay = { state.items.firstOrNull()?.let { actions.playVideo(it, state.items, d.name) } },

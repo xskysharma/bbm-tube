@@ -15,6 +15,7 @@ import com.streamtube.app.data.db.AppDatabase
 import com.streamtube.app.data.db.DownloadEntity
 import com.streamtube.app.data.model.VideoItem
 import com.streamtube.app.data.prefs.SettingsRepository
+import com.streamtube.app.data.ytdlp.DownloadPlan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -27,25 +28,26 @@ class DownloadRepository(
 ) {
     val downloads: Flow<List<DownloadEntity>> = db.downloads().all()
 
-    suspend fun enqueue(video: VideoItem, audioOnly: Boolean, quality: Int): Long {
-        val label = if (audioOnly) "Audio" else "${quality}p"
+    /** Queues a download. For a link to another site, [video]'s id is the link itself. */
+    suspend fun enqueue(video: VideoItem, plan: DownloadPlan): Long {
+        val label = if (plan.format.audio) "Audio" else "${plan.height}p"
         val id = db.downloads().insert(
             DownloadEntity(
                 videoId = video.id, title = video.title, channelName = video.channelName,
-                thumbnail = video.thumbnail, durationSec = video.durationSec, audioOnly = audioOnly,
-                qualityLabel = label, status = DownloadEntity.QUEUED,
+                thumbnail = video.thumbnail, durationSec = video.durationSec, audioOnly = plan.format.audio,
+                qualityLabel = label, status = DownloadEntity.QUEUED, plan = plan.encode(),
             )
         )
-        start(id, quality)
+        start(id)
         return id
     }
 
-    private fun start(id: Long, quality: Int) {
+    private fun start(id: Long) {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(if (settings.current.dlWifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
             .build()
         val request = OneTimeWorkRequestBuilder<DownloadWorker>()
-            .setInputData(workDataOf(DownloadWorker.KEY_ID to id, DownloadWorker.KEY_QUALITY to quality))
+            .setInputData(workDataOf(DownloadWorker.KEY_ID to id))
             .setConstraints(constraints)
             .addTag("download")
             .build()
@@ -54,7 +56,7 @@ class DownloadRepository(
 
     suspend fun retry(d: DownloadEntity) {
         db.downloads().update(d.copy(status = DownloadEntity.QUEUED, progress = 0f, error = null))
-        start(d.id, d.qualityLabel.removeSuffix("p").toIntOrNull() ?: settings.current.dlQuality)
+        start(d.id)
     }
 
     suspend fun delete(d: DownloadEntity) = withContext(Dispatchers.IO) {
@@ -82,13 +84,13 @@ class DownloadRepository(
             return name.substring(0, end).trim()
         }
 
-        /** Inserts a pending entry in the public Downloads/StreamTube folder (Android 10+). */
+        /** Inserts a pending entry in the public Downloads/Lumen Tube folder (Android 10+). */
         fun publicOutput(context: Context, fileName: String, mime: String): Uri? {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, fileName)
                 put(MediaStore.Downloads.MIME_TYPE, mime)
-                put(MediaStore.Downloads.RELATIVE_PATH, "Download/Stream Tube")
+                put(MediaStore.Downloads.RELATIVE_PATH, "Download/Lumen Tube")
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
             return context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)

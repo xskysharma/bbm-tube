@@ -18,7 +18,7 @@ internal fun sha256(s: String): String =
     MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 
 private suspend fun getText(url: String): String? = withContext(Dispatchers.IO) {
-    val req = Request.Builder().url(url).header("User-Agent", "StreamTube-Android").build()
+    val req = Request.Builder().url(url).header("User-Agent", "LumenTube-Android").build()
     Http.client.newCall(req).execute().use { r ->
         when {
             r.code == 404 -> null

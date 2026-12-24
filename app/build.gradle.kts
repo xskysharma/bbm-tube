@@ -34,12 +34,14 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.streamtube.app"
+        applicationId = "app.lumen.tube"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.2.4"
+        versionCode = 100
+        versionName = "1.0.0"
         vectorDrawables { useSupportLibrary = true }
+        // yt-dlp's Python and FFmpeg are big: only the phone's own kind is packed.
+        ndk { abiFilters += providers.gradleProperty("abi").getOrElse("arm64-v8a") }
     }
 
     signingConfigs {
@@ -96,6 +98,8 @@ android {
         buildConfig = true
     }
     packaging {
+        // Python and FFmpeg run as programs, so they must be real files on disk.
+        jniLibs { useLegacyPackaging = true }
         resources {
             excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.kotlin_module")
         }
@@ -161,10 +165,17 @@ dependencies {
     implementation(libs.serialization.json)
     implementation(libs.coroutines.android)
     implementation(libs.newpipe.extractor)
+    implementation(libs.ytdlp.library)
+    implementation(libs.ytdlp.ffmpeg)
+    implementation(libs.mlkit.translate)
+    implementation(libs.haze)
+    implementation(libs.media3.database)
+    implementation(libs.media3.datasource)
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.robolectric)
+    testImplementation(libs.work.testing)
     // The SDK 36 jar that Robolectric 4.16 asks for; keep it out of the test classpath.
     // When bumping Robolectric or adding a `@Config(sdk = ...)`, check its SdkConfig for the
     // matching android-all-instrumented version and update this pin: dependency.dir has no

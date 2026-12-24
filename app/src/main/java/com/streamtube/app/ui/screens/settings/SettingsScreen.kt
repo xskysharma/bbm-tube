@@ -58,6 +58,11 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.BlurOn
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Public
@@ -143,6 +148,8 @@ private fun settingsCategories(context: Context) = listOf(
     SettingsCategory("ryd", context.getString(R.string.settings_category_ryd), context.getString(R.string.settings_category_ryd_summary), Icons.Outlined.ThumbDown),
     SettingsCategory("dearrow", context.getString(R.string.settings_category_dearrow), context.getString(R.string.settings_category_dearrow_summary), Icons.Outlined.Title),
     SettingsCategory("downloads", context.getString(R.string.settings_category_downloads), context.getString(R.string.settings_category_downloads_summary), Icons.Outlined.Download),
+    SettingsCategory("engine", "yt-dlp", "Version, updates, rescuing hard videos", Icons.Outlined.Build),
+    SettingsCategory("bells", "Notifications", "Channels you are told about", Icons.Outlined.Notifications),
     SettingsCategory("privacy", context.getString(R.string.settings_category_privacy), context.getString(R.string.settings_category_privacy_summary), Icons.Outlined.PrivacyTip),
     SettingsCategory("backup", context.getString(R.string.settings_category_backup), context.getString(R.string.settings_category_backup_summary), Icons.Outlined.FileUpload),
     SettingsCategory("network", context.getString(R.string.settings_category_network), context.getString(R.string.settings_category_network_summary), Icons.Outlined.Lan),
@@ -160,7 +167,8 @@ private val ACCENTS = listOf(
 )
 
 private val QUALITIES = listOf(0 to "Auto", 2160 to "2160p (4K)", 1440 to "1440p", 1080 to "1080p", 720 to "720p", 480 to "480p", 360 to "360p", 240 to "240p", 144 to "144p")
-private val DL_QUALITIES = listOf(2160 to "2160p (4K)", 1440 to "1440p", 1080 to "1080p", 720 to "720p", 480 to "480p", 360 to "360p")
+private val DL_QUALITIES = listOf(4320 to "4320p (8K)", 2160 to "2160p (4K)", 1440 to "1440p", 1080 to "1080p", 720 to "720p", 480 to "480p", 360 to "360p")
+private val DOWNLOAD_FORMATS = com.streamtube.app.data.ytdlp.DownloadFormat.entries
 private val LANGUAGES = listOf(
     "" to "", "en" to "English", "es" to "Español", "fr" to "Français", "de" to "Deutsch", "it" to "Italiano",
     "pt" to "Português", "ru" to "Русский", "uk" to "Українська", "pl" to "Polski", "nl" to "Nederlands", "tr" to "Türkçe",
@@ -194,7 +202,7 @@ enum class ExportKind(val fileName: String, val mime: String) {
     NewPipe("newpipe_subscriptions.json", "application/json"),
     Opml("subscriptions.opml", "text/x-opml"),
     Takeout("subscriptions.csv", "text/csv"),
-    Full("streamtube_backup.json", "application/json"),
+    Full("lumen_tube_backup.json", "application/json"),
 }
 
 private fun qualityIndex(list: List<Pair<Int, String>>, v: Int) = list.indexOfFirst { it.first == v }.coerceAtLeast(0)
@@ -215,6 +223,8 @@ fun categoryItems(key: String, s: AppSettings, env: SettingsEnv): List<PrefItem>
     "privacy" -> privacyItems(s, env)
     "backup" -> backupItems(env)
     "network" -> networkItems(s, env)
+    "engine" -> engineItems(s, env)
+    "bells" -> listOf(PrefItem.Custom("Channel bells", "notifications uploads") { BellList(env) })
     "about" -> aboutItems(s, env)
     else -> emptyList()
 }
@@ -265,6 +275,9 @@ private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
             context.getString(R.string.settings_nav_labels), context.getString(R.string.settings_nav_labels_on), context.getString(R.string.settings_nav_labels_off),
             s.showNavLabels, icon = Icons.AutoMirrored.Outlined.Label,
         ) { e.set(K.showNavLabels, it) },
+        PrefItem.Toggle("Glass navigation bar", "The bar floats over the page as frosted glass", "The bar has its own solid row", s.glassBar, icon = Icons.Outlined.BlurOn) { e.set(K.glassBar, it) },
+        PrefItem.Toggle("Coloured pages", "Channel and playlist pages take on the colour of their picture", "Pages keep the plain background", s.pageTint, icon = Icons.Outlined.Palette) { e.set(K.pageTint, it) },
+        PrefItem.Toggle("Highest refresh rate", "Asks the screen for its fastest mode (120 Hz on the Find X9 Pro)", "Android picks the refresh rate", s.highRefresh, icon = Icons.Outlined.Speed) { e.set(K.highRefresh, it) },
         PrefItem.Group(context.getString(R.string.settings_language_group)),
         PrefItem.Action(
             context.getString(R.string.settings_app_language),
@@ -342,6 +355,8 @@ private fun contentItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
 private fun playerItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
     val codecs = listOf("auto" to "Automatic", "av1" to "AV1", "vp9" to "VP9", "h264" to "H.264 (AVC)")
     val timeouts = listOf(2, 3, 4, 5, 8)
+    val boosts = listOf(0, 3, 6, 9, 12, 15)
+    val caches = listOf(0, 256, 512, 1024, 2048, 4096)
     val miniPlayers = listOf("classic" to "Docked bar (Classic)", "youtube" to "Floating window (YouTube)")
     return listOf(
         PrefItem.Group(e.context.getString(R.string.settings_group_quality)),
@@ -361,6 +376,10 @@ private fun playerItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Toggle("Resume where you left off", "Videos continue from where you stopped", "Videos start from the beginning", s.resumePlayback) { e.set(K.resumePlayback, it) },
         PrefItem.Toggle("Audio only by default", "Videos start as audio, saving data", "Videos start with picture", s.audioOnly) { e.set(K.audioOnly, it) },
         PrefItem.Toggle("Force original audio", "Plays the original language instead of auto-dubbed tracks", "Uses YouTube's default audio track", s.forceOriginalAudio) { e.set(K.forceOriginalAudio, it) },
+        PrefItem.Toggle("Music at normal speed", "Music videos always start at 1x, whatever the default or channel speed", "Music follows the default and channel speed", s.musicNormalSpeed) { e.set(K.musicNormalSpeed, it) },
+        PrefItem.Toggle("Skip silence", "Silent gaps are skipped", "Silent gaps play", s.skipSilence) { e.set(K.skipSilence, it) },
+        PrefItem.Choice("Volume boost", boosts.map { if (it == 0) "Off" else "+$it dB" }, boosts.indexOf(s.volumeBoost).coerceAtLeast(0), description = "Makes quiet videos louder. High values can distort.") { e.set(K.volumeBoost, boosts[it]) },
+        PrefItem.Choice("Keep watched video", caches.map { if (it == 0) "Off" else if (it < 1024) "$it MB" else "${it / 1024} GB" }, caches.indexOf(s.mediaCacheMb).coerceAtLeast(0), description = "Rewinding and rewatching use no data. A new size counts from the next start.") { e.set(K.mediaCacheMb, caches[it]) },
         PrefItem.Group(e.context.getString(R.string.settings_group_background_pip)),
         PrefItem.Toggle("Background play", "Keeps playing with the screen off or in other apps", "Pauses when you leave the app", s.backgroundPlay) { e.set(K.backgroundPlay, it) },
         PrefItem.Toggle("Picture-in-picture", "Leaving the app during playback opens a small window", "Leaving the app doesn't open a window", s.autoPip) { e.set(K.autoPip, it) },
@@ -374,6 +393,9 @@ private fun playerItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Toggle("Show video title in player", "The title shows in the top corner of the player", "The player shows no title", s.showTitleInPlayer) { e.set(K.showTitleInPlayer, it) },
         PrefItem.Toggle("Seek bar preview thumbnails", "Dragging the seek bar shows a preview frame", "Dragging shows only the time", s.seekbarThumbnails) { e.set(K.seekbarThumbnails, it) },
         PrefItem.Toggle("Progress line when controls are hidden", "A thin line stays along the bottom of the video", "The line hides with the controls", s.progressWhenHidden) { e.set(K.progressWhenHidden, it) },
+        PrefItem.Toggle("Fill the screen", "Fullscreen starts zoomed in, with no black bars. Pinch to change it", "Fullscreen shows the whole picture. Pinch out to fill the screen", s.zoomToFill) { e.set(K.zoomToFill, it) },
+        PrefItem.Toggle("Ambient glow", "The page under the video takes on the picture's colour in dark mode", "The page under the video stays plain", s.ambient) { e.set(K.ambient, it) },
+        PrefItem.Toggle("Most replayed", "The replay curve shows over the seek bar while you drag it", "No replay curve", s.heatmap) { e.set(K.heatmap, it) },
         PrefItem.Toggle("Chapters on the seek bar", "The seek bar is split at chapters", "The seek bar is one line", s.seekbarChapters) { e.set(K.seekbarChapters, it) },
     )
 }
@@ -469,17 +491,34 @@ private fun deArrowItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listO
 )
 
 private fun downloadItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
-    PrefItem.Choice("Default quality", DL_QUALITIES.map { it.second }, qualityIndex(DL_QUALITIES, s.dlQuality), description = "Video and audio are downloaded separately and joined into one MP4.") { e.set(K.dlQuality, DL_QUALITIES[it].first) },
+    PrefItem.Choice("Default format", DOWNLOAD_FORMATS.map { it.label }, DOWNLOAD_FORMATS.indexOf(com.streamtube.app.data.ytdlp.DownloadFormat.of(s.dlFormat)), optionDescriptions = DOWNLOAD_FORMATS.map { it.detail }) { e.set(K.dlFormat, DOWNLOAD_FORMATS[it].key) },
+    PrefItem.Choice("Default quality", DL_QUALITIES.map { it.second }, qualityIndex(DL_QUALITIES, s.dlQuality), description = "The closest lower one is used when a video doesn't have it.") { e.set(K.dlQuality, DL_QUALITIES[it].first) },
     PrefItem.Toggle("Audio only by default", "Downloads save just the audio (M4A)", "Downloads save video with audio", s.dlAudioOnly) { e.set(K.dlAudioOnly, it) },
+    PrefItem.Toggle("Put subtitles in videos", "English and the original language, when there are any", "Videos are saved without subtitles", s.dlSubtitles) { e.set(K.dlSubtitles, it) },
+    PrefItem.Toggle("Cut out sponsors", "Sponsored parts are removed from the file", "Downloads keep the whole video", s.dlCutSponsors) { e.set(K.dlCutSponsors, it) },
     PrefItem.Toggle("Download on Wi-Fi only", "Downloads wait for an unmetered network", "Downloads use any network", s.dlWifiOnly) { e.set(K.dlWifiOnly, it) },
     PrefItem.Toggle(
-        "Save to Downloads folder", "Files go to Download/Stream Tube, visible to other apps", "Files stay private to Stream Tube",
+        "Save to Downloads folder", "Files go to Download/Lumen Tube, visible to other apps", "Files stay private to Lumen Tube",
         s.dlPublicFolder, enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
     ) { e.set(K.dlPublicFolder, it) },
     PrefItem.Action("Open downloads", null, Icons.AutoMirrored.Outlined.ArrowForward) { e.actions.openDownloads() },
 )
 
+private fun engineItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
+    PrefItem.Custom("yt-dlp", "version update") { EngineRow(e) },
+    PrefItem.Toggle("Rescue videos that won't play", "yt-dlp has a go when the built-in player can't open a video, as with age limits and bot checks", "Only the built-in extractor is used", s.ytdlpFallback) { e.set(K.ytdlpFallback, it) },
+    PrefItem.Toggle("Keep it up to date", "Looks for a new version once a day", "Update by hand above", s.ytdlpAutoUpdate) { e.set(K.ytdlpAutoUpdate, it) },
+    PrefItem.Toggle("Nightly versions", "Fixes arrive sooner, with a small risk of new faults", "Stable versions only", s.ytdlpNightly) { e.set(K.ytdlpNightly, it) },
+    PrefItem.Custom("About yt-dlp", "cookies age") {
+        Text(
+            "yt-dlp also makes the 4K, Opus and MP3 downloads, and downloads from other sites: share a link to Lumen Tube. When you signed in with the browser, YouTube requests go out as you, which age-limited videos need.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+        )
+    },
+)
+
 private fun privacyItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
+    PrefItem.Toggle("Incognito", "Nothing you watch or search is saved here or sent to your account", "Watches and searches are saved as you chose below", s.incognito) { e.set(K.incognito, it) },
     PrefItem.Group(e.context.getString(R.string.settings_group_watch_history)),
     PrefItem.Toggle("Save watch history", "Kept on this device, and in your YouTube history when signed in with the TV code", "Watch history is paused", s.saveWatchHistory) { e.set(K.saveWatchHistory, it) },
     PrefItem.Action("Clear watch history", "Removes every watched video and resume position", Icons.Outlined.DeleteOutline, destructive = true, confirm = "All watch history will be deleted. This can't be undone.") {
@@ -492,7 +531,7 @@ private fun privacyItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listO
     },
     PrefItem.Custom("Privacy", "account google") {
         Text(
-            "Stream Tube has no account. Everything (subscriptions, history, playlists) stays on this device. Video pages are fetched straight from YouTube; SponsorBlock and DeArrow use hash prefixes so they don't learn what you watch.",
+            "Lumen Tube has no account of its own. Everything (subscriptions, history, playlists) stays on this device. Video pages are fetched straight from YouTube; SponsorBlock and DeArrow use hash prefixes so they don't learn what you watch.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
         )
@@ -501,13 +540,13 @@ private fun privacyItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listO
 
 private fun backupItems(e: SettingsEnv): List<PrefItem> = listOf(
     PrefItem.Group(e.context.getString(R.string.settings_group_import)),
-    PrefItem.Action("Import subscriptions", "Google Takeout CSV, NewPipe JSON, FreeTube, OPML or a Stream Tube backup", Icons.Outlined.FileDownload) { e.pickImport() },
+    PrefItem.Action("Import subscriptions", "Google Takeout CSV, NewPipe JSON, FreeTube, OPML or a Lumen Tube backup", Icons.Outlined.FileDownload) { e.pickImport() },
     PrefItem.Action("Restore full backup", "Subscriptions, history, playlists and settings", Icons.Outlined.RestartAlt) { e.pickRestore() },
     PrefItem.Group(e.context.getString(R.string.settings_group_export)),
     PrefItem.Action("Export subscriptions (NewPipe JSON)", "Works with NewPipe, LibreTube, Tubular and others", Icons.Outlined.FileUpload) { e.export(ExportKind.NewPipe) },
     PrefItem.Action("Export subscriptions (OPML)", "For RSS readers", Icons.Outlined.FileUpload) { e.export(ExportKind.Opml) },
     PrefItem.Action("Export subscriptions (YouTube CSV)", "The format of Google Takeout", Icons.Outlined.FileUpload) { e.export(ExportKind.Takeout) },
-    PrefItem.Action("Export full backup", "Everything Stream Tube stores, in one file", Icons.Outlined.FileUpload) { e.export(ExportKind.Full) },
+    PrefItem.Action("Export full backup", "Everything Lumen Tube stores, in one file", Icons.Outlined.FileUpload) { e.export(ExportKind.Full) },
 )
 
 private fun networkItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
@@ -524,13 +563,21 @@ private fun networkItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
 }
 
 private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
-    PrefItem.Custom("Stream Tube", "version") { AboutHeader() },
-    PrefItem.Group(e.context.getString(R.string.settings_group_updates)),
-    PrefItem.Custom("App updates", "check update") { UpdateStatusRow(e) },
-    PrefItem.Toggle("Check for updates at startup", "Prompts when a new Android APK is released", "Check manually from About", s.checkUpdates) { e.set(K.checkUpdates, it) },
-    PrefItem.Toggle("Delete APK after installation", "Removes downloaded update APKs to save storage space", "Downloaded APKs are kept", s.deleteApkAfterInstall) { e.set(K.deleteApkAfterInstall, it) },
+    PrefItem.Custom("Lumen Tube", "version") { AboutHeader() },
+    PrefItem.Action("Share the last crash report", if (com.streamtube.app.CrashLog.read(e.context) == null) "The app hasn't crashed" else "Only you see it until you share it", Icons.Outlined.BugReport) {
+        val report = com.streamtube.app.CrashLog.read(e.context)
+        if (report == null) e.actions.toast("There is no crash to report") else {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Lumen Tube crash report").putExtra(Intent.EXTRA_TEXT, report)
+            e.context.startActivity(Intent.createChooser(send, "Share crash report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    },
     PrefItem.Group(e.context.getString(R.string.settings_group_built_with)),
     PrefItem.Action("NewPipe Extractor", "Reads YouTube without the official API (GPLv3)") { e.actions.openUrl("https://github.com/TeamNewPipe/NewPipeExtractor") },
+    PrefItem.Action("Stream Tube", "The app this one grew from (MIT)") { e.actions.openUrl("https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop") },
+    PrefItem.Action("yt-dlp", "Downloads and hard videos (Unlicense)") { e.actions.openUrl("https://github.com/yt-dlp/yt-dlp") },
+    PrefItem.Action("youtubedl-android", "Python, FFmpeg and yt-dlp for Android (GPLv3)") { e.actions.openUrl("https://github.com/yausername/youtubedl-android") },
+    PrefItem.Action("ML Kit Translate", "Translates captions on the phone (Google)") { e.actions.openUrl("https://developers.google.com/ml-kit/language/translation") },
+    PrefItem.Action("Haze", "Frosted glass (Apache License 2.0)") { e.actions.openUrl("https://github.com/chrisbanes/haze") },
     PrefItem.Action("SponsorBlock", "sponsor.ajay.app") { e.actions.openUrl("https://sponsor.ajay.app") },
     PrefItem.Action("Return YouTube Dislike", "returnyoutubedislike.com") { e.actions.openUrl("https://returnyoutubedislike.com") },
     PrefItem.Action("DeArrow", "dearrow.ajay.app") { e.actions.openUrl("https://dearrow.ajay.app") },
@@ -559,62 +606,40 @@ private fun AboutHeader() {
     }
 }
 
+/** The version of yt-dlp inside the app, and a button that brings a newer one. */
 @Composable
-private fun UpdateStatusRow(e: SettingsEnv) {
-    val state by e.c.updater.state.collectAsState()
-    UpdateStatusRow(state, onCheck = { e.c.updater.checkForUpdate(manual = true) }, onUpdate = { e.c.updater.openDialog() })
+private fun EngineRow(e: SettingsEnv) {
+    val state by e.c.ytdlp.state.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { e.c.ytdlp.ensureReady() } }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("yt-dlp ${state.version ?: ""}".trim(), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                when { state.updating -> "Checking for a newer version…"; state.message != null -> state.message.orEmpty(); else -> "Runs on this phone, straight from yt-dlp's own releases" },
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.width(88.dp).height(48.dp), contentAlignment = Alignment.Center) {
+            if (state.updating) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else TextButton(onClick = { e.c.scope.launch { runCatching { e.c.ytdlp.update() } } }) { Text("Update") }
+        }
+    }
 }
 
 @Composable
-internal fun UpdateStatusRow(state: com.streamtube.app.data.update.UpdateState, onCheck: () -> Unit, onUpdate: () -> Unit) {
-    val idleText = "Check GitHub Releases for a newer APK"
-    val currentText = "You have the latest version (${BuildConfig.VERSION_NAME})"
-    val subtitle = when (val st = state) {
-        com.streamtube.app.data.update.UpdateState.Idle -> idleText
-        com.streamtube.app.data.update.UpdateState.Checking -> "Checking…"
-        com.streamtube.app.data.update.UpdateState.UpToDate -> currentText
-        is com.streamtube.app.data.update.UpdateState.Available -> "Version ${st.release.version} is available"
-        is com.streamtube.app.data.update.UpdateState.Downloading -> "Downloading… ${(st.progress * 100).toInt()}%"
-        is com.streamtube.app.data.update.UpdateState.ReadyToInstall -> "Version ${st.release.version} ready to install"
-        is com.streamtube.app.data.update.UpdateState.Error -> st.message
-    }
-    val measurer = rememberTextMeasurer()
-    val labelStyle = MaterialTheme.typography.labelLarge
-    val padding = ButtonDefaults.TextButtonContentPadding
-    val slotWidth = with(LocalDensity.current) {
-        maxOf(measurer.measure("Check", labelStyle).size.width, measurer.measure("Update", labelStyle).size.width).toDp()
-    } + padding.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + padding.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
-    val actionSlot = Modifier.width(maxOf(ButtonDefaults.MinWidth, slotWidth))
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("Updates", style = MaterialTheme.typography.bodyLarge)
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val style = MaterialTheme.typography.bodyMedium
-                // Reserve only the lines the resting status needs at this width and font scale.
-                val lines = maxOf(
-                    measurer.measure(idleText, style, constraints = constraints).lineCount,
-                    measurer.measure(currentText, style, constraints = constraints).lineCount,
-                )
-                Text(subtitle, minLines = lines, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        when (val st = state) {
-            is com.streamtube.app.data.update.UpdateState.Available,
-            is com.streamtube.app.data.update.UpdateState.ReadyToInstall -> {
-                TextButton(onClick = onUpdate, modifier = actionSlot) { Text("Update") }
-            }
-            com.streamtube.app.data.update.UpdateState.Checking,
-            is com.streamtube.app.data.update.UpdateState.Downloading -> {
-                Box(actionSlot.height(48.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                }
-            }
-            else -> {
-                TextButton(onClick = onCheck, modifier = actionSlot) { Text("Check") }
+private fun BellList(e: SettingsEnv) {
+    val bells by e.c.bells.all.collectAsState(emptyList())
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text("Channel bells", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 20.dp))
+        Text(
+            if (bells.isEmpty()) "Tap the bell on a channel or under a video to be told about new uploads." else "Checked about once an hour from this phone.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        bells.forEach { b ->
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(b.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).clickable { e.actions.openChannel(b.channelUrl, b.name) }.padding(vertical = 12.dp))
+                TextButton(onClick = { e.scope.launch { e.c.bells.set(b.channelUrl, b.name, false) } }) { Text("Turn off") }
             }
         }
     }
@@ -753,7 +778,7 @@ fun SettingsScreen(category: String?) {
             busy = "Restoring…"
             val msg = runCatching {
                 val text = readText(context, uri)
-                if (SubscriptionFormats.detect(text) != SubscriptionFormats.Format.StreamTube) error("This isn't a StreamTube backup")
+                if (SubscriptionFormats.detect(text) != SubscriptionFormats.Format.StreamTube) error("This isn't a Lumen Tube backup")
                 val r = FullBackup.restore(text, c.db, c.settings)
                 "Restored ${r.subscriptions} new subscriptions, ${r.history} history entries and ${r.playlists} playlists"
             }.getOrElse { "Restore failed: ${it.message ?: it::class.java.simpleName}" }

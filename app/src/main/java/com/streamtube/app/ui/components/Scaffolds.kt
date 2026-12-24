@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -118,7 +119,7 @@ fun AppLogo(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFFFF5A5F), Color(0xFFF0307E), Color(0xFF7A3CF5)))),
+                .background(Brush.linearGradient(listOf(Color(0xFFFFB347), Color(0xFFFF4D6D), Color(0xFF5B2BE0)))),
             contentAlignment = Alignment.Center,
         ) {
             Image(painterResource(R.drawable.ic_logo_mark), null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(Color.White))
@@ -126,7 +127,7 @@ fun AppLogo(modifier: Modifier = Modifier) {
         Spacer(Modifier.width(6.dp))
         Text(
             buildAnnotatedString {
-                withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) { append("Stream ") }
+                withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) { append("Lumen ") }
                 withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("Tube") }
             },
             fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp,
@@ -146,6 +147,13 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
         AppLogo()
         Spacer(Modifier.weight(1f))
         extraActions()
+        if (com.streamtube.app.ui.LocalSettings.current.incognito) {
+            val c = com.streamtube.app.ui.LocalContainer.current
+            IconButton(onClick = {
+                c.scope.launch { c.settings.set(com.streamtube.app.data.prefs.K.incognito, false) }
+                actions.toast("Incognito is off")
+            }) { Icon(Icons.Outlined.VisibilityOff, "Incognito is on. Turn it off", tint = MaterialTheme.colorScheme.primary) }
+        }
         IconButton(onClick = { actions.openSearch() }) { Icon(Icons.Outlined.Search, stringResource(R.string.action_search)) }
         IconButton(onClick = { actions.openSettings() }) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings)) }
     }

@@ -51,7 +51,7 @@ enum class SbCategory(val key: String, val label: String, val description: Strin
 data class AppSettings(
     // Appearance
     val theme: String = "system",
-    val amoled: Boolean = false,
+    val amoled: Boolean = true,
     val dynamicColor: Boolean = false,
     val accent: Long = 0xFFFF0033,
     val roundedThumbnails: Boolean = true,
@@ -82,10 +82,10 @@ data class AppSettings(
     val notInterested: Set<String> = emptySet(),
     // Player
     val qualityWifi: Int = 0,
-    val qualityMobile: Int = 480,
+    val qualityMobile: Int = 720,
     val rememberQuality: Boolean = false,
     val lastQuality: Int = 0,
-    val preferredCodec: String = "auto",
+    val preferredCodec: String = "av1",
     val audioOnly: Boolean = false,
     val defaultSpeed: Float = 1f,
     val rememberSpeedPerChannel: Boolean = false,
@@ -147,10 +147,37 @@ data class AppSettings(
     val proxyType: String = "none",
     val proxyHost: String = "",
     val proxyPort: Int = 0,
-    // Updates
-    val checkUpdates: Boolean = true,
-    val deleteApkAfterInstall: Boolean = true,
+    // Lumen
+    /** Player: videos start zoomed to fill the screen in fullscreen. */
+    val zoomToFill: Boolean = false,
+    /** Music always plays at 1x, whatever the default or channel speed. */
+    val musicNormalSpeed: Boolean = true,
+    val skipSilence: Boolean = false,
+    /** Extra loudness in decibels, 0 for none. */
+    val volumeBoost: Int = 0,
+    val ambient: Boolean = true,
+    val heatmap: Boolean = true,
+    /** How much watched video to keep for instant rewinds and replays; 0 for none. */
+    val mediaCacheMb: Int = 512,
+    val highRefresh: Boolean = true,
+    val glassBar: Boolean = true,
+    val pageTint: Boolean = true,
+    /** Nothing watched or searched is saved or sent while this is on. */
+    val incognito: Boolean = false,
+    /** The language captions were last translated into. */
+    val translateTo: String = "",
+    val ytdlpFallback: Boolean = true,
+    val ytdlpAutoUpdate: Boolean = true,
+    val ytdlpNightly: Boolean = false,
+    val ytdlpCheckedAt: Long = 0,
+    val dlFormat: String = "mp4",
+    val dlSubtitles: Boolean = false,
+    val dlCutSponsors: Boolean = false,
 ) {
+    /** Whether watches and searches may be kept: the setting, unless incognito is on. */
+    val recordsWatches: Boolean get() = saveWatchHistory && !incognito
+    val recordsSearches: Boolean get() = saveSearchHistory && !incognito
+
     fun sbAction(c: SbCategory): SegmentAction = sbActions[c.key] ?: c.default
 }
 
@@ -240,8 +267,25 @@ object K {
     val proxyType = stringPreferencesKey("proxy_type")
     val proxyHost = stringPreferencesKey("proxy_host")
     val proxyPort = intPreferencesKey("proxy_port")
-    val checkUpdates = booleanPreferencesKey("check_updates")
-    val deleteApkAfterInstall = booleanPreferencesKey("delete_apk_after_install")
+    val zoomToFill = booleanPreferencesKey("zoom_to_fill")
+    val musicNormalSpeed = booleanPreferencesKey("music_normal_speed")
+    val skipSilence = booleanPreferencesKey("skip_silence")
+    val volumeBoost = intPreferencesKey("volume_boost")
+    val ambient = booleanPreferencesKey("ambient_glow")
+    val heatmap = booleanPreferencesKey("most_replayed")
+    val mediaCacheMb = intPreferencesKey("media_cache_mb")
+    val highRefresh = booleanPreferencesKey("high_refresh")
+    val glassBar = booleanPreferencesKey("glass_bar")
+    val pageTint = booleanPreferencesKey("page_tint")
+    val incognito = booleanPreferencesKey("incognito")
+    val translateTo = stringPreferencesKey("translate_to")
+    val ytdlpFallback = booleanPreferencesKey("ytdlp_fallback")
+    val ytdlpAutoUpdate = booleanPreferencesKey("ytdlp_auto_update")
+    val ytdlpNightly = booleanPreferencesKey("ytdlp_nightly")
+    val ytdlpCheckedAt = longPreferencesKey("ytdlp_checked_at")
+    val dlFormat = stringPreferencesKey("dl_format")
+    val dlSubtitles = booleanPreferencesKey("dl_subtitles")
+    val dlCutSponsors = booleanPreferencesKey("dl_cut_sponsors")
     fun speedFor(channelUrl: String) = floatPreferencesKey("speed:" + channelUrl.substringAfterLast('/'))
 }
 
@@ -345,8 +389,25 @@ fun Preferences.toSettings(): AppSettings {
         proxyType = this[K.proxyType] ?: d.proxyType,
         proxyHost = this[K.proxyHost] ?: d.proxyHost,
         proxyPort = this[K.proxyPort] ?: d.proxyPort,
-        checkUpdates = this[K.checkUpdates] ?: d.checkUpdates,
-        deleteApkAfterInstall = this[K.deleteApkAfterInstall] ?: d.deleteApkAfterInstall,
+        zoomToFill = this[K.zoomToFill] ?: d.zoomToFill,
+        musicNormalSpeed = this[K.musicNormalSpeed] ?: d.musicNormalSpeed,
+        skipSilence = this[K.skipSilence] ?: d.skipSilence,
+        volumeBoost = this[K.volumeBoost] ?: d.volumeBoost,
+        ambient = this[K.ambient] ?: d.ambient,
+        heatmap = this[K.heatmap] ?: d.heatmap,
+        mediaCacheMb = this[K.mediaCacheMb] ?: d.mediaCacheMb,
+        highRefresh = this[K.highRefresh] ?: d.highRefresh,
+        glassBar = this[K.glassBar] ?: d.glassBar,
+        pageTint = this[K.pageTint] ?: d.pageTint,
+        incognito = this[K.incognito] ?: d.incognito,
+        translateTo = this[K.translateTo] ?: d.translateTo,
+        ytdlpFallback = this[K.ytdlpFallback] ?: d.ytdlpFallback,
+        ytdlpAutoUpdate = this[K.ytdlpAutoUpdate] ?: d.ytdlpAutoUpdate,
+        ytdlpNightly = this[K.ytdlpNightly] ?: d.ytdlpNightly,
+        ytdlpCheckedAt = this[K.ytdlpCheckedAt] ?: d.ytdlpCheckedAt,
+        dlFormat = this[K.dlFormat] ?: d.dlFormat,
+        dlSubtitles = this[K.dlSubtitles] ?: d.dlSubtitles,
+        dlCutSponsors = this[K.dlCutSponsors] ?: d.dlCutSponsors,
     )
 }
 
