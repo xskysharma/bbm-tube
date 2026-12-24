@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity(), ActivityHooks {
         val link = when (intent.action) {
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let { t -> Regex("https?://\\S+").find(t)?.value ?: t }
             Intent.ACTION_VIEW -> intent.dataString?.let { d ->
-                if (d.startsWith("streamtube://")) android.net.Uri.parse(d).getQueryParameter("url") else d
+                if (d.startsWith("streamtube://open/")) d else if (d.startsWith("streamtube://")) android.net.Uri.parse(d).getQueryParameter("url") else d
             }
             else -> null
         }

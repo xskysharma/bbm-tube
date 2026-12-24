@@ -134,6 +134,8 @@ data class DownloadEntity(
     val plan: String = "",
 ) {
     companion object {
+        /** Part of a playlist, not handed to Android yet: only a few run at a time. */
+        const val WAITING = "waiting"
         const val QUEUED = "queued"
         const val RUNNING = "running"
         const val MERGING = "merging"
@@ -352,6 +354,12 @@ interface DownloadDao {
 
     @Query("SELECT * FROM downloads WHERE videoId = :vid AND status = 'done' LIMIT 1")
     suspend fun completedFor(vid: String): DownloadEntity?
+
+    @Query("SELECT * FROM downloads WHERE status = 'waiting' ORDER BY id LIMIT 1")
+    suspend fun nextWaiting(): DownloadEntity?
+
+    @Query("SELECT COUNT(*) FROM downloads WHERE status IN ('queued', 'running', 'merging')")
+    suspend fun active(): Int
 
     @Insert suspend fun insert(d: DownloadEntity): Long
 

@@ -71,7 +71,7 @@ import com.streamtube.app.util.Format
 import kotlinx.coroutines.launch
 
 internal fun statusText(d: DownloadEntity): String = when (d.status) {
-    DownloadEntity.QUEUED -> "Waiting to download…"
+    DownloadEntity.QUEUED, DownloadEntity.WAITING -> "Waiting to download…"
     DownloadEntity.RUNNING -> buildString {
         append("${(d.progress * 100).toInt()}%")
         if (d.totalBytes > 0) append(" of ${Format.bytes(d.totalBytes)}")
@@ -189,7 +189,7 @@ private fun DownloadRow(
             Spacer(Modifier.height(4.dp))
             AnimatedContent(d.status, label = "status") { st ->
                 Column {
-                    if (st == DownloadEntity.RUNNING || st == DownloadEntity.QUEUED || st == DownloadEntity.MERGING) {
+                    if (st == DownloadEntity.RUNNING || st == DownloadEntity.QUEUED || st == DownloadEntity.WAITING || st == DownloadEntity.MERGING) {
                         if (st == DownloadEntity.RUNNING) LinearProgressIndicator(progress = { d.progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
                         else LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 4.dp))
                     }

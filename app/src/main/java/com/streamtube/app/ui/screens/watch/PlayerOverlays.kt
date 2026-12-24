@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -173,5 +176,35 @@ fun EndScreenElement.open(manager: PlayerManager, actions: com.streamtube.app.ui
         is EndScreenTarget.Video -> manager.play(VideoItem(t.id, title))
         is EndScreenTarget.Playlist -> { leaveFullscreen(); actions.openPlaylist("https://www.youtube.com/playlist?list=${t.id}") }
         is EndScreenTarget.Channel -> { leaveFullscreen(); actions.openChannel("https://www.youtube.com/channel/${t.id}", title) }
+    }
+}
+
+/** Swallows every touch while the screen is locked. A touch shows the lock; tapping that unlocks. */
+@Composable
+internal fun LockOverlay(touches: Int, onTouch: () -> Unit, onUnlock: () -> Unit) {
+    var shown by remember { mutableStateOf(true) }
+    LaunchedEffect(touches) { shown = true; kotlinx.coroutines.delay(2500); shown = false }
+    val touched by androidx.compose.runtime.rememberUpdatedState(onTouch)
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.matchParentSize().pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val e = awaitPointerEvent()
+                        if (e.changes.any { it.pressed && !it.previousPressed }) touched()
+                        e.changes.forEach { it.consume() }
+                    }
+                }
+            },
+        )
+        AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp), enter = fadeIn(), exit = fadeOut()) {
+            androidx.compose.material3.Surface(onClick = onUnlock, shape = RoundedCornerShape(28.dp), color = Color.Black.copy(alpha = 0.7f), contentColor = Color.White) {
+                Row(Modifier.padding(horizontal = 22.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Lock, null, Modifier.size(22.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Tap to unlock")
+                }
+            }
+        }
     }
 }

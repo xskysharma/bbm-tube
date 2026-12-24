@@ -39,12 +39,16 @@ class AppContainer(val context: Context) {
     val accountSync = com.streamtube.app.data.account.AccountSync(account, library)
     val ytdlp = com.streamtube.app.data.ytdlp.YtDlp(context, settings, account)
     val translator = com.streamtube.app.data.captions.CaptionTranslator(scope)
+    val updater = com.streamtube.app.data.update.AppUpdater(context, scope, settings)
     val bells = com.streamtube.app.data.bells.Bells(context, db, youtube)
 
     init {
         com.streamtube.app.player.MediaCache.init(context, settings.current.mediaCacheMb)
-        scope.launch { settings.settings.map { it.skipSilence to it.volumeBoost }.distinctUntilChanged().collect { player.applySound() } }
+        scope.launch { settings.settings.map { Triple(it.skipSilence, it.volumeBoost, it.equaliser) }.distinctUntilChanged().collect { player.applySound() } }
         scope.launch { bells.schedule(db.bells().list().isNotEmpty()) }
+        scope.launch { settings.settings.map { it.autoBackupDays }.distinctUntilChanged().collect { com.streamtube.app.data.backup.AutoBackup.schedule(context, it) } }
+        scope.launch { downloads.pump() }
+        scope.launch { kotlinx.coroutines.delay(8_000); updater.checkIfDue() }
         // Keeps yt-dlp current, well after start-up so it never slows the first screen.
         scope.launch { kotlinx.coroutines.delay(20_000); if (settings.current.ytdlpFallback) runCatching { ytdlp.updateIfStale() } }
         scope.launch {

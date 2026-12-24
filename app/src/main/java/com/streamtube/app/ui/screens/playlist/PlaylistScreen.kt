@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material3.Button
@@ -113,14 +114,26 @@ fun PlaylistScreen(url: String) {
     listState.OnNearEnd { vm.pager.loadMore() }
     val scope = rememberCoroutineScope()
     var shuffling by remember { mutableStateOf(false) }
+    var gathering by remember { mutableStateOf(false) }
+    var downloading by remember { mutableStateOf<List<VideoItem>?>(null) }
     val d = vm.details
     val title = d?.name.orEmpty()
+    downloading?.takeIf { it.isNotEmpty() }?.let { list ->
+        com.streamtube.app.ui.components.DownloadDialog(VideoItem("", title), list) { downloading = null }
+    }
 
     Column(Modifier.fillMaxSize().pageTint(d?.thumbnail ?: state.items.firstOrNull()?.thumbnail)) {
         BackTopBar(if (listState.firstVisibleItemIndex > 0) title else "") {
             IconButton(onClick = { vm.toggleSave(); actions.toast(if (saved) "Removed from library" else "Saved to library") }, enabled = d != null) {
                 Icon(if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, if (saved) "Remove from library" else "Save to library")
             }
+            IconButton(
+                onClick = {
+                    gathering = true
+                    scope.launch { downloading = vm.all(); gathering = false }
+                },
+                enabled = d != null && state.items.isNotEmpty() && !gathering,
+            ) { if (gathering) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Outlined.Download, "Download playlist") }
             IconButton(onClick = { actions.share(title, url) }) { Icon(Icons.Outlined.Share, "Share") }
         }
         when {

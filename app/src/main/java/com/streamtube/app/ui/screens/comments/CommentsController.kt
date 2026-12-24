@@ -54,6 +54,14 @@ class CommentsController(private val scope: CoroutineScope, private val c: AppCo
     private val _replies = MutableStateFlow<Map<String, RepliesUi>>(emptyMap())
     val replies: StateFlow<Map<String, RepliesUi>> = _replies.asStateFlow()
 
+    /** Without the comments a blocked keyword hits, when Settings says so. */
+    private fun kept(list: List<WebComment>): List<WebComment> {
+        val s = c.settings.current
+        if (!s.filterComments || s.blockedKeywords.isEmpty()) return list
+        val words = com.streamtube.app.data.KeywordFilter(s.blockedKeywords)
+        return list.filterNot { words.hits(it.text, it.author) }
+    }
+
     private var createParams: String? = null
     private var sortTop: String? = null
     private var sortNew: String? = null
@@ -90,7 +98,7 @@ class CommentsController(private val scope: CoroutineScope, private val c: AppCo
                 next = page.continuation
                 _state.update {
                     it.copy(
-                        items = page.comments.distinctBy { x -> x.id }, loading = false, loaded = true, disabled = false,
+                        items = kept(page.comments).distinctBy { x -> x.id }, loading = false, loaded = true, disabled = false,
                         endReached = page.continuation == null, countText = page.countText?.replace(Regex("\\s*[Cc]omments?$"), "") ?: it.countText,
                         canComment = createParams != null && listAuth != null,
                     )
@@ -128,7 +136,7 @@ class CommentsController(private val scope: CoroutineScope, private val c: AppCo
                 next = page.continuation
                 _state.update {
                     val ids = it.items.mapTo(HashSet()) { x -> x.id }
-                    it.copy(items = it.items + page.comments.filter { x -> ids.add(x.id) }, loadingMore = false, endReached = page.continuation == null)
+                    it.copy(items = it.items + kept(page.comments).filter { x -> ids.add(x.id) }, loadingMore = false, endReached = page.continuation == null)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -167,7 +175,7 @@ class CommentsController(private val scope: CoroutineScope, private val c: AppCo
                 val page = YouTubeWeb.comments(token, listAuth)
                 next = page.continuation
                 createParams = page.createParams ?: createParams
-                _state.update { it.copy(items = page.comments, loading = false, loaded = true, endReached = page.continuation == null) }
+                _state.update { it.copy(items = kept(page.comments), loading = false, loaded = true, endReached = page.continuation == null) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -213,7 +221,7 @@ class CommentsController(private val scope: CoroutineScope, private val c: AppCo
                 val page = YouTubeWeb.comments(token, listAuth)
                 _replies.update { m ->
                     val cur = m[comment.id] ?: RepliesUi()
-                    m + (comment.id to cur.copy(items = (cur.items + page.comments).distinctBy { it.id }, loading = false, next = page.continuation))
+                    m + (comment.id to cur.copy(items = (cur.items + kept(page.comments)).distinctBy { it.id }, loading = false, next = page.continuation))
                 }
             } catch (e: CancellationException) {
                 throw e

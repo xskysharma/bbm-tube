@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Loop
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Translate
@@ -60,10 +61,11 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import com.streamtube.app.player.PlayerManager
 import com.streamtube.app.player.PlayerState
+import com.streamtube.app.player.SoundPreset
 import com.streamtube.app.util.Format
 import com.streamtube.app.util.speed
 
-private enum class Page { Main, Quality, Speed, Captions, Translate, Audio, Boost, Sleep }
+private enum class Page { Main, Quality, Speed, Captions, Translate, Audio, Boost, Equaliser, Sleep }
 
 /** The player's gear menu: quality, speed, captions, audio track, loop, sleep timer... */
 @Composable
@@ -126,6 +128,7 @@ fun PlayerSettingsSheet(
                         if (state.current?.isLive != true) ToggleRow(Icons.Outlined.Headphones, "Audio only", state.audioOnly, isLandscape) { manager.setAudioOnly(it); onDismiss() }
                         ToggleRow(Icons.Outlined.GraphicEq, "Skip silence", settings.skipSilence, isLandscape) { set(K.skipSilence, it) }
                         MenuRow(Icons.AutoMirrored.Outlined.VolumeUp, "Volume boost", if (settings.volumeBoost > 0) "+${settings.volumeBoost} dB" else "Off", isLandscape) { page = Page.Boost }
+                        MenuRow(Icons.Outlined.Equalizer, "Equaliser", SoundPreset.of(settings.equaliser).label, isLandscape) { page = Page.Equaliser }
                         if (!state.audioOnly) MenuRow(Icons.Outlined.PhotoCamera, "Save a screenshot", "", isLandscape) {
                             saveScreenshot(container.scope, context, manager, state.current?.title.orEmpty(), actions); onDismiss()
                         }
@@ -180,6 +183,10 @@ fun PlayerSettingsSheet(
                         listOf(0, 3, 6, 9, 12, 15).forEach { db ->
                             Choice(if (db == 0) "Off" else "+$db dB", if (db >= 12) "May distort" else null, settings.volumeBoost == db, isLandscape) { set(K.volumeBoost, db); onDismiss() }
                         }
+                    }
+                    Page.Equaliser -> {
+                        Header("Equaliser", isLandscape) { page = Page.Main }
+                        SoundPreset.entries.forEach { p -> Choice(p.label, p.detail, settings.equaliser == p.key, isLandscape) { set(K.equaliser, p.key); onDismiss() } }
                     }
                     Page.Audio -> {
                         Header("Audio track", isLandscape) { page = Page.Main }

@@ -78,6 +78,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             Result.failure()
         } finally {
             work.deleteRecursively()
+            withContext(NonCancellable) { container.downloads.pump() }
         }
     }
 

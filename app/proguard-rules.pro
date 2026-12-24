@@ -38,6 +38,7 @@
 # WorkManager instantiates workers by class name.
 -keep class com.streamtube.app.download.DownloadWorker { <init>(...); }
 -keep class com.streamtube.app.data.bells.BellWorker { <init>(...); }
+-keep class com.streamtube.app.data.backup.BackupWorker { <init>(...); }
 
 # yt-dlp for Android: Jackson fills its classes by name, and commons-compress finds its formats that way.
 -keep class com.yausername.** { *; }

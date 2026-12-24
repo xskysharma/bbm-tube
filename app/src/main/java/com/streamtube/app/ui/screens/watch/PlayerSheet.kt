@@ -100,7 +100,14 @@ import kotlinx.coroutines.launch
 @Stable
 class PlayerSheetState(screenWidthDp: Int) {
     val progress = SheetProgress(1f)
-    var fullscreen by mutableStateOf(false)
+    private var full by mutableStateOf(false)
+    var fullscreen: Boolean
+        get() = full
+        set(on) { full = on; if (!on) locked = false }
+    /** Fullscreen: touches do nothing until the lock is tapped. */
+    var locked by mutableStateOf(false)
+    /** Counts presses while locked, each of which shows the lock for a moment. */
+    var lockTouches by mutableIntStateOf(0)
     var panel by mutableStateOf<WatchPanel?>(null)
     /** How far the expanded player is being pulled up towards fullscreen, 0..1. */
     var pullUp by mutableFloatStateOf(0f)
@@ -189,6 +196,7 @@ fun PlayerSheet(
 
     BackHandler(enabled = sheet.progress.targetValue > 0.5f) {
         when {
+            sheet.locked -> sheet.lockTouches++
             sheet.panel != null -> sheet.panel = null
             sheet.fullscreen -> sheet.fullscreen = false
             else -> scope.launch { sheet.collapse() }
@@ -498,7 +506,7 @@ fun PlayerSheet(
                     if (floating && p < 0.05f) FloatingOverlay(manager, state.isPlaying, floatControls, onExpand = { floatControls = false; scope.launch { sheet.expand() } }) {
                         manager.stop(); onClosed()
                     }
-                    if (p > 0.6f) {
+                    if (p > 0.6f && !sheet.locked) {
                         PlayerControls(
                             manager, state, fs,
                             onToggleFullscreen = { sheet.fullscreen = !sheet.fullscreen },
@@ -507,6 +515,7 @@ fun PlayerSheet(
                             onOpenChapters = { sheet.panel = WatchPanel.Chapters },
                             onTitleClick = { if (state.details != null) sheet.panel = if (sheet.panel == WatchPanel.Description) null else WatchPanel.Description },
                             onPinch = { zoom = it },
+                            onLock = { sheet.panel = null; sheet.lockTouches = 0; sheet.locked = true },
                             onSwipeDrag = { v ->
                                 val canExit = moreVideos || settings.swipeToDismissFullscreen
                                 val canMore = !moreVideos && state.details?.related?.any { it is com.streamtube.app.data.model.VideoItem } == true
@@ -553,6 +562,7 @@ fun PlayerSheet(
                         MoreVideosShelf(related, onPlay = { v -> moreVideos = false; manager.play(v) }, onClose = { moreVideos = false })
                     }
                 }
+                if (fs && sheet.locked) LockOverlay(sheet.lockTouches, { sheet.lockTouches++ }) { sheet.locked = false }
                 // Fullscreen: chapters, comments and the rest open beside the video, as on YouTube.
                 androidx.compose.animation.AnimatedVisibility(
                     fs && sheet.panel != null, Modifier.align(Alignment.CenterEnd),

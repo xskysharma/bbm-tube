@@ -95,6 +95,7 @@ import com.streamtube.app.ui.theme.StreamTubeTheme
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -713,6 +714,41 @@ class ScreensTest {
         settle(1200)
         shot("download_sheet")
     }
+
+    @Test fun subscriptionGroups() {
+        val subs = listOf("Harbour News", "Quiet Piano", "Workshop").mapIndexed { i, n -> com.streamtube.app.data.db.Subscription("https://www.youtube.com/channel/UC$i", "UC$i", n, null) }
+        var groups by androidx.compose.runtime.mutableStateOf(mapOf("Evenings" to setOf(subs[1].channelUrl)))
+        host { androidx.compose.material3.Surface { com.streamtube.app.ui.screens.subscriptions.GroupsEditor(groups, subs) { groups = it } } }
+        compose.onNode(hasText("1 channel")).assertExists()
+        shot("groups")
+        compose.onNode(hasText("Evenings")).performClick()
+        compose.onNode(hasText("Workshop")).performClick()
+        settle(300)
+        assertEquals(setOf(subs[1].channelUrl, subs[2].channelUrl), groups["Evenings"])
+        shot("group_members")
+    }
+
+    @Test fun lockedScreenOnlyUnlocks() {
+        var unlocked = 0
+        var under = 0
+        var touches by androidx.compose.runtime.mutableIntStateOf(0)
+        host {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.DarkGray)) {
+                androidx.compose.material3.Button({ under++ }, androidx.compose.ui.Modifier.fillMaxSize()) { androidx.compose.material3.Text("Under") }
+                com.streamtube.app.ui.screens.watch.LockOverlay(touches, { touches++ }) { unlocked++ }
+            }
+        }
+        compose.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(50f, 50f)) }
+        settle(300)
+        assertEquals("touches don't get through", 0, under)
+        assertEquals(1, touches)
+        shot("locked")
+        compose.onNode(hasText("Tap to unlock")).performClick()
+        compose.waitForIdle()
+        assertEquals(1, unlocked)
+    }
+
+    @Test fun settingsAbout() { host { SettingsScreen("about") }; settle(500); shot("settings_about") }
 
     @Test fun settingsEngine() { host { SettingsScreen("engine") }; settle(500); shot("settings_engine") }
     @Test fun settingsBells() { host { SettingsScreen("bells") }; settle(500); shot("settings_bells") }

@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.SkipNext
@@ -147,6 +148,8 @@ fun PlayerControls(
     onSwipeRelease: () -> Unit = {},
     /** Fullscreen: tapping the title opens the description beside the video, as on YouTube. */
     onTitleClick: () -> Unit = {},
+    /** Fullscreen: ignores touches until unlocked. */
+    onLock: () -> Unit = {},
     /** Fullscreen: pinching out fills the screen, pinching in shows the whole picture. */
     onPinch: (Boolean) -> Unit = {},
 ) {
@@ -501,6 +504,10 @@ fun PlayerControls(
                             CircleButton(Icons.Rounded.ChevronLeft, "Previous frame", 40.dp) { interaction++; manager.stepFrame(false) }
                             Spacer(Modifier.width(6.dp))
                             CircleButton(Icons.Rounded.ChevronRight, "Next frame", 40.dp) { interaction++; manager.stepFrame(true) }
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        if (fullscreen) {
+                            CircleButton(Icons.Rounded.LockOpen, "Lock the screen", 40.dp) { onLock() }
                             Spacer(Modifier.width(6.dp))
                         }
                         if (fullscreen && !state.audioOnly) {

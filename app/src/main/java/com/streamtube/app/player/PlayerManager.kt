@@ -190,6 +190,7 @@ class PlayerManager(
     private var liveDashPlayed = false
     private var prefetched: String? = null
     private var loudness: android.media.audiofx.LoudnessEnhancer? = null
+    private var equaliser: Equaliser? = null
     private var pendingQualityApply = false
     private var lastSavedAt = 0L
 
@@ -250,6 +251,8 @@ class PlayerManager(
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 runCatching { loudness?.release() }
                 loudness = null
+                runCatching { equaliser?.release() }
+                equaliser = null
                 applySound()
             }
         })
@@ -280,11 +283,16 @@ class PlayerManager(
         applySound()
     }
 
-    /** Skip silence and the extra loudness, from Settings. */
+    /** Skip silence, the equaliser and the extra loudness, from Settings. */
     fun applySound() {
         val s = settings.current
         player.skipSilenceEnabled = s.skipSilence
         val session = player.audioSessionId
+        val preset = SoundPreset.of(s.equaliser)
+        // Not every phone has an equaliser: without one the sound just stays as it is.
+        if (session != C.AUDIO_SESSION_ID_UNSET && (preset != SoundPreset.Off || equaliser != null)) runCatching {
+            (equaliser ?: Equaliser(session).also { equaliser = it }).apply(preset)
+        }
         if (s.volumeBoost <= 0) { runCatching { loudness?.enabled = false }; return }
         if (session == C.AUDIO_SESSION_ID_UNSET) return
         runCatching {

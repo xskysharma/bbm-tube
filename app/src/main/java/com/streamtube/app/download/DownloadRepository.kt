@@ -18,6 +18,8 @@ import com.streamtube.app.data.prefs.SettingsRepository
 import com.streamtube.app.data.ytdlp.DownloadPlan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -30,16 +32,35 @@ class DownloadRepository(
 
     /** Queues a download. For a link to another site, [video]'s id is the link itself. */
     suspend fun enqueue(video: VideoItem, plan: DownloadPlan): Long {
-        val label = if (plan.format.audio) "Audio" else "${plan.height}p"
-        val id = db.downloads().insert(
-            DownloadEntity(
-                videoId = video.id, title = video.title, channelName = video.channelName,
-                thumbnail = video.thumbnail, durationSec = video.durationSec, audioOnly = plan.format.audio,
-                qualityLabel = label, status = DownloadEntity.QUEUED, plan = plan.encode(),
-            )
-        )
+        val id = db.downloads().insert(row(video, plan, DownloadEntity.QUEUED))
         start(id)
         return id
+    }
+
+    /** Queues a whole playlist; two at a time run, so neither the phone nor YouTube is flooded. */
+    suspend fun enqueueAll(videos: List<VideoItem>, plan: DownloadPlan) {
+        videos.forEach { db.downloads().insert(row(it, plan, DownloadEntity.WAITING)) }
+        pump()
+    }
+
+    private val pumping = Mutex()
+
+    /** Starts waiting downloads while there is room. Called whenever one ends, and at start. */
+    suspend fun pump() = pumping.withLock {
+        while (db.downloads().active() < MAX_AT_ONCE) {
+            val next = db.downloads().nextWaiting() ?: break
+            db.downloads().update(next.copy(status = DownloadEntity.QUEUED))
+            start(next.id)
+        }
+    }
+
+    private fun row(video: VideoItem, plan: DownloadPlan, status: String): DownloadEntity {
+        val label = if (plan.format.audio) "Audio" else "${plan.height}p"
+        return DownloadEntity(
+            videoId = video.id, title = video.title, channelName = video.channelName,
+            thumbnail = video.thumbnail, durationSec = video.durationSec, audioOnly = plan.format.audio,
+            qualityLabel = label, status = status, plan = plan.encode(),
+        )
     }
 
     private fun start(id: Long) {
@@ -64,6 +85,7 @@ class DownloadRepository(
         d.contentUri?.let { runCatching { context.contentResolver.delete(Uri.parse(it), null, null) } }
         d.filePath?.let { runCatching { File(it).delete() } }
         db.downloads().delete(d.id)
+        pump()
     }
 
     /** A URI other apps (and the in-app player) can open. */
@@ -74,6 +96,8 @@ class DownloadRepository(
     }
 
     companion object {
+        private const val MAX_AT_ONCE = 2
+
         fun sanitize(name: String): String =
             name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().take(120).let(::fitBytes).ifBlank { "video" }
 

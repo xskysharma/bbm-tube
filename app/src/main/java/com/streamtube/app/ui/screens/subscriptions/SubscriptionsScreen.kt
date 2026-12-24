@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
@@ -36,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -50,12 +52,15 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.streamtube.app.AppContainer
 import com.streamtube.app.data.ContentFilter
+import com.streamtube.app.data.SubscriptionGroups
 import com.streamtube.app.data.db.Subscription
 import com.streamtube.app.data.model.VideoItem
+import com.streamtube.app.data.prefs.K
 import com.streamtube.app.ui.LocalActions
 import com.streamtube.app.ui.LocalContainer
 import com.streamtube.app.ui.LocalSettings
 import com.streamtube.app.ui.components.Avatar
+import com.streamtube.app.ui.components.Chip
 import com.streamtube.app.ui.components.ChipRow
 import com.streamtube.app.ui.components.HideOnScrollScaffold
 import com.streamtube.app.ui.components.MainTopBar
@@ -117,6 +122,10 @@ fun SubscriptionsScreen() {
     val progress by vm.progress.collectAsState()
     val filter by vm.filter.collectAsState()
     var chip by rememberSaveable { mutableIntStateOf(0) }
+    val groups = remember(settings.subGroups) { SubscriptionGroups.decode(settings.subGroups) }
+    var groupName by rememberSaveable { mutableStateOf<String?>(null) }
+    val members = groupName?.let { groups[it] }
+    var editing by remember { mutableStateOf(false) }
     val chips = listOf("All", "Today", "Videos", "Shorts", "Live")
 
     LaunchedEffect(subs) { subs?.let { vm.refreshIfStale(it) } }
@@ -126,16 +135,18 @@ fun SubscriptionsScreen() {
         else if (g.firstVisibleItemIndex > 12) g.scrollToItem(0) else g.animateScrollToItem(0)
     }
     // A new chip starts from the top.
-    LaunchedEffect(chip) { if (vm.grid.firstVisibleItemIndex > 0) vm.grid.scrollToItem(0) }
+    LaunchedEffect(chip, groupName) { if (vm.grid.firstVisibleItemIndex > 0) vm.grid.scrollToItem(0) }
     LaunchedEffect(refresh.failed, refresh.running) {
         if (!refresh.running && refresh.failed > 0) actions.toast("${refresh.failed} channel${if (refresh.failed == 1) "" else "s"} couldn't be refreshed")
     }
 
+    if (editing) GroupsSheet(groups, subs.orEmpty(), { g -> c.scope.launch { c.settings.set(K.subGroups, SubscriptionGroups.encode(g)) } }) { editing = false }
+
     HideOnScrollScaffold(header = {
         Column {
             MainTopBar()
-            val list = subs.orEmpty()
-            if (list.isNotEmpty()) {
+            val list = subs.orEmpty().filter { members == null || it.channelUrl in members }
+            if (!subs.isNullOrEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     LazyRow(Modifier.weight(1f), contentPadding = PaddingValues(start = 8.dp, end = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         items(list, key = { it.channelUrl }) { s -> ChannelBubble(s) { actions.openChannel(s.channelUrl, s.name) } }
@@ -143,6 +154,10 @@ fun SubscriptionsScreen() {
                     TextButton(onClick = { actions.openSubscriptionsManager() }) { Text("All") }
                 }
                 ChipRow(chips, chip, { chip = it }, Modifier.padding(bottom = 8.dp))
+                LazyRow(Modifier.padding(bottom = 8.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(groups.keys.toList(), key = { it }) { name -> Chip(name, name == groupName && members != null) { groupName = if (groupName == name) null else name } }
+                    item(key = "+") { Chip(if (groups.isEmpty()) "Make groups" else "Edit groups", false, Icons.Outlined.Folder) { editing = true } }
+                }
             }
             AnimatedVisibility(refresh.running, enter = expandVertically(), exit = shrinkVertically()) {
                 val f = if (refresh.total > 0) refresh.done.toFloat() / refresh.total else 0f
@@ -162,9 +177,10 @@ fun SubscriptionsScreen() {
             }
             else -> {
                 val all = feed.orEmpty()
-                val visible = remember(all, filter, chip) {
+                val visible = remember(all, filter, chip, members) {
                     val dayAgo = System.currentTimeMillis() - 86_400_000L
-                    val base = filter?.apply(all, allowShorts = true)?.filterIsInstance<VideoItem>() ?: all
+                    val mine = if (members == null) all else all.filter { it.channelUrl in members }
+                    val base = filter?.apply(mine, allowShorts = true)?.filterIsInstance<VideoItem>() ?: mine
                     when (chip) {
                         1 -> base.filter { (it.uploadedAt ?: 0) >= dayAgo }
                         2 -> base.filter { !it.isShort && !it.isLive }

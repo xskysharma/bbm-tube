@@ -16,6 +16,7 @@ import com.streamtube.app.data.ytdlp.YtDlp
 import com.streamtube.app.data.ytdlp.YtDlpDetails
 import com.streamtube.app.player.MediaCache
 import com.streamtube.app.ui.components.mainColor
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -188,5 +189,47 @@ class BbmTest {
         val id = c.db.downloads().insert(DownloadEntity(videoId = "v", title = "t", channelName = "", thumbnail = "", durationSec = 1, audioOnly = true, qualityLabel = "", status = DownloadEntity.QUEUED, plan = plan.encode()))
         assertEquals(plan, DownloadPlan.decode(c.db.downloads().get(id)!!.plan))
         c.db.downloads().delete(id)
+    }
+
+    /** Runs [body] off the main thread, which stays free for the app's own work, as on a phone. */
+    private fun besideTheApp(body: suspend () -> Unit) {
+        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob()).async { body() }
+        val end = System.currentTimeMillis() + 30_000
+        while (!job.isCompleted && System.currentTimeMillis() < end) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        assertTrue("still running after 30 seconds", job.isCompleted)
+        runBlocking { job.await() }
+    }
+
+    @Test fun aPlaylistDownloadsTwoAtATime() = besideTheApp {
+        val c = (androidx.test.core.app.ApplicationProvider.getApplicationContext<StreamTubeApp>()).container
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(c.context)
+        val dao = c.db.downloads()
+        suspend fun rows(status: String) = dao.all().first().filter { it.status == status }.map { it.videoId }.sorted()
+        // The test's WorkManager holds work back until its network constraint is met, so nothing downloads.
+        c.downloads.enqueueAll((1..5).map { com.streamtube.app.data.model.VideoItem("v$it", "Video $it") }, com.streamtube.app.data.ytdlp.DownloadPlan())
+        assertEquals(listOf("v1", "v2"), rows("queued"))
+        assertEquals(listOf("v3", "v4", "v5"), rows("waiting"))
+        // Removing one, and one finishing, each make room for the next in order.
+        c.downloads.delete(dao.all().first().first { it.videoId == "v1" })
+        assertEquals(listOf("v2", "v3"), rows("queued"))
+        dao.update(dao.all().first().first { it.videoId == "v2" }.copy(status = "failed"))
+        c.downloads.pump()
+        assertEquals(listOf("v3", "v4"), rows("queued"))
+        assertEquals(listOf("v5"), rows("waiting"))
+        dao.all().first().forEach { dao.delete(it.id) }
+    }
+
+    @Test fun automaticBackupsAreOnlyScheduledWhenAskedFor() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<StreamTubeApp>()
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        val wm = androidx.work.WorkManager.getInstance(context)
+        fun live() = wm.getWorkInfosForUniqueWork("auto-backup").get().count { !it.state.isFinished }
+        com.streamtube.app.data.backup.AutoBackup.schedule(context, 0)
+        assertEquals(0, live())
+        com.streamtube.app.data.backup.AutoBackup.schedule(context, 7)
+        com.streamtube.app.data.backup.AutoBackup.schedule(context, 1)
+        assertEquals(1, live())
+        com.streamtube.app.data.backup.AutoBackup.schedule(context, 0)
+        assertEquals(0, live())
     }
 }

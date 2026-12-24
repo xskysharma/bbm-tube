@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DragHandle
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlaylistRemove
@@ -108,6 +109,7 @@ fun LocalPlaylistScreen(id: Long) {
     val actions = LocalActions.current
     val playlist by c.library.playlist(id).collectAsState(null)
     val videos by c.library.playlistVideos(id).collectAsState(null)
+    var downloading by remember { mutableStateOf(false) }
     val progress by c.library.progress.collectAsState(emptyMap())
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
@@ -133,11 +135,13 @@ fun LocalPlaylistScreen(id: Long) {
     val items = order.map { it.toVideo() }
 
     Column(Modifier.fillMaxSize()) {
+        if (downloading) com.streamtube.app.ui.components.DownloadDialog(com.streamtube.app.data.model.VideoItem("", name), items) { downloading = false }
         BackTopBar("") {
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
                 DropdownMenu(menu, { menu = false }) {
                     if (!system) DropdownMenuItem({ Text("Rename") }, { menu = false; renaming = true }, leadingIcon = { Icon(Icons.Outlined.Edit, null) })
+                    if (items.isNotEmpty()) DropdownMenuItem({ Text("Download all") }, { menu = false; downloading = true }, leadingIcon = { Icon(Icons.Outlined.Download, null) })
                     DropdownMenuItem({ Text("Share as YouTube link") }, {
                         menu = false
                         if (items.isNotEmpty()) actions.share(name, "https://www.youtube.com/watch_videos?video_ids=" + items.take(50).joinToString(",") { it.id })

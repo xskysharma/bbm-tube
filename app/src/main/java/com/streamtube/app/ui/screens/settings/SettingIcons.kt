@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.DynamicFeed
+import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FastForward
 import androidx.compose.material.icons.outlined.FileDownload
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.outlined.SettingsEthernet
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.SwipeDown
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Title
@@ -135,7 +137,9 @@ private val RULES: List<Pair<List<String>, () -> ImageVector>> = listOf(
     listOf("search history") to { Icons.Outlined.Search },
     listOf("watch history") to { Icons.Outlined.History },
     listOf("restore") to { Icons.Outlined.Restore },
-    listOf("full backup") to { Icons.Outlined.Backup },
+    listOf("equaliser") to { Icons.Outlined.Equalizer },
+    listOf("app updates", "update source") to { Icons.Outlined.SystemUpdate },
+    listOf("full backup", "automatic backup") to { Icons.Outlined.Backup },
     listOf("export") to { Icons.Outlined.FileUpload },
     listOf("import") to { Icons.Outlined.FileDownload },
     listOf("reset") to { Icons.Outlined.RestartAlt },

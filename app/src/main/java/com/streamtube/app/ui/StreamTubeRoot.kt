@@ -211,6 +211,13 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         LaunchedEffect(Unit) {
             links.collect {
                 when {
+                    it == "streamtube://open/search" -> actions.openSearch()
+                    it == "streamtube://open/downloads" -> actions.openDownloads()
+                    it == "streamtube://open/history" -> actions.openHistory()
+                    it == "streamtube://open/incognito" -> {
+                        container.settings.set(com.streamtube.app.data.prefs.K.incognito, true)
+                        actions.toast("Incognito is on")
+                    }
                     actions.handleLink(it) -> Unit
                     // A link to another site: yt-dlp knows well over a thousand of them.
                     it.startsWith("http://") || it.startsWith("https://") -> downloadFor = VideoItem(id = it, title = it, thumbnail = "")
@@ -246,11 +253,11 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         LaunchedEffect(sheet.fullscreen, portraitVideo) { hooks.setFullscreen(sheet.fullscreen, portraitVideo) }
         val orientation = LocalConfiguration.current.orientation
         var autoFullscreen by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { hooks.exitFullscreen.collect { if (sheet.fullscreen) { sheet.fullscreen = false; autoFullscreen = false } } }
+        LaunchedEffect(Unit) { hooks.exitFullscreen.collect { if (sheet.fullscreen && !sheet.locked) { sheet.fullscreen = false; autoFullscreen = false } } }
         LaunchedEffect(orientation) {
             if (orientation == Configuration.ORIENTATION_LANDSCAPE && hasPlayer && sheet.progress.value > 0.5f && settings.rotateToFullscreen && !sheet.fullscreen) {
                 sheet.fullscreen = true; autoFullscreen = true
-            } else if (orientation == Configuration.ORIENTATION_PORTRAIT && sheet.fullscreen && autoFullscreen && !portraitVideo) {
+            } else if (orientation == Configuration.ORIENTATION_PORTRAIT && sheet.fullscreen && autoFullscreen && !portraitVideo && !sheet.locked) {
                 sheet.fullscreen = false; autoFullscreen = false
             }
         }
@@ -427,6 +434,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 VideoMenuSheet(v, pid, fromHistory = fromHistory, onDismiss = { menuFor = null }, onSave = { saveFor = v }, onDownload = { downloadFor = v })
             }
             saveFor?.let { v -> SaveToPlaylistSheet(v) { saveFor = null } }
+            com.streamtube.app.ui.components.UpdateDialog(container.updater)
             downloadFor?.let { v -> DownloadDialog(v) { downloadFor = null } }
         }
     }

@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 
 /** Pick what to download. A link to another site has the link as its id, and yt-dlp looks it up. */
 @Composable
-fun DownloadDialog(video: VideoItem, onDismiss: () -> Unit) {
+fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDismiss: () -> Unit) {
     val c = LocalContainer.current
     val s = LocalSettings.current
     val actions = LocalActions.current
@@ -64,7 +64,7 @@ fun DownloadDialog(video: VideoItem, onDismiss: () -> Unit) {
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
-            Text("Download", style = MaterialTheme.typography.titleLarge)
+            Text(if (batch.isEmpty()) "Download" else "Download ${batch.size} videos", style = MaterialTheme.typography.titleLarge)
             Text(found.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (otherSite) Text(found.channelName.ifBlank { "Looking up this link…" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
@@ -94,9 +94,9 @@ fun DownloadDialog(video: VideoItem, onDismiss: () -> Unit) {
                     c.settings.set(K.dlFormat, format.key)
                     c.settings.set(K.dlSubtitles, subtitles)
                     c.settings.set(K.dlCutSponsors, cut)
-                    c.downloads.enqueue(item, plan)
+                    if (batch.isEmpty()) c.downloads.enqueue(item, plan) else c.downloads.enqueueAll(batch, plan)
                 }
-                actions.toast("Download started", "View") { actions.openDownloads() }
+                actions.toast(if (batch.isEmpty()) "Download started" else "${batch.size} downloads queued", "View") { actions.openDownloads() }
                 onDismiss()
             }, modifier = Modifier.fillMaxWidth()) { Text("Download") }
         }

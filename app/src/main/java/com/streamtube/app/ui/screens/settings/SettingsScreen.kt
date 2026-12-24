@@ -113,7 +113,9 @@ import com.streamtube.app.R
 import com.streamtube.app.BuildConfig
 import com.streamtube.app.data.backup.FullBackup
 import com.streamtube.app.data.backup.SubscriptionFormats
+import com.streamtube.app.data.KeywordFilter
 import com.streamtube.app.data.prefs.AppSettings
+import com.streamtube.app.player.SoundPreset
 import com.streamtube.app.data.prefs.K
 import com.streamtube.app.data.prefs.SbCategory
 import com.streamtube.app.data.prefs.SegmentAction
@@ -221,7 +223,7 @@ fun categoryItems(key: String, s: AppSettings, env: SettingsEnv): List<PrefItem>
     "dearrow" -> deArrowItems(s, env)
     "downloads" -> downloadItems(s, env)
     "privacy" -> privacyItems(s, env)
-    "backup" -> backupItems(env)
+    "backup" -> backupItems(s, env)
     "network" -> networkItems(s, env)
     "engine" -> engineItems(s, env)
     "bells" -> listOf(PrefItem.Custom("Channel bells", "notifications uploads") { BellList(env) })
@@ -341,6 +343,7 @@ private fun contentItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Toggle("Hide chapters", "Chapters are hidden from the page and the seek bar", "Chapters are shown", s.hideChapters) { e.set(K.hideChapters, it) },
         PrefItem.Group(e.context.getString(R.string.settings_group_filters)),
         PrefItem.Custom("Blocked keywords", s.blockedKeywords.joinToString(" ")) { BlockedKeywords(s, e) },
+        PrefItem.Toggle("Blocked keywords hide comments too", "Comments with a blocked word are left out", "Blocked words only hide videos", s.filterComments) { e.set(K.filterComments, it) },
         PrefItem.Custom("Blocked channels", "unblock") { BlockedChannels(e) },
         PrefItem.Action(
             "Videos marked Not interested",
@@ -378,6 +381,8 @@ private fun playerItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Toggle("Force original audio", "Plays the original language instead of auto-dubbed tracks", "Uses YouTube's default audio track", s.forceOriginalAudio) { e.set(K.forceOriginalAudio, it) },
         PrefItem.Toggle("Music at normal speed", "Music videos always start at 1x, whatever the default or channel speed", "Music follows the default and channel speed", s.musicNormalSpeed) { e.set(K.musicNormalSpeed, it) },
         PrefItem.Toggle("Skip silence", "Silent gaps are skipped", "Silent gaps play", s.skipSilence) { e.set(K.skipSilence, it) },
+        PrefItem.Choice("Equaliser", SoundPreset.entries.map { it.label }, SoundPreset.entries.indexOf(SoundPreset.of(s.equaliser)), description = "Shapes the sound on speakers and headphones.",
+            optionDescriptions = SoundPreset.entries.map { it.detail ?: "The sound as it was made" }) { e.set(K.equaliser, SoundPreset.entries[it].key) },
         PrefItem.Choice("Volume boost", boosts.map { if (it == 0) "Off" else "+$it dB" }, boosts.indexOf(s.volumeBoost).coerceAtLeast(0), description = "Makes quiet videos louder. High values can distort.") { e.set(K.volumeBoost, boosts[it]) },
         PrefItem.Choice("Keep watched video", caches.map { if (it == 0) "Off" else if (it < 1024) "$it MB" else "${it / 1024} GB" }, caches.indexOf(s.mediaCacheMb).coerceAtLeast(0), description = "Rewinding and rewatching use no data. A new size counts from the next start.") { e.set(K.mediaCacheMb, caches[it]) },
         PrefItem.Group(e.context.getString(R.string.settings_group_background_pip)),
@@ -538,7 +543,14 @@ private fun privacyItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listO
     },
 )
 
-private fun backupItems(e: SettingsEnv): List<PrefItem> = listOf(
+private val BACKUP_DAYS = listOf(0 to "Off", 1 to "Every day", 7 to "Every week", 30 to "Every month")
+
+private fun backupItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
+    PrefItem.Choice(
+        "Automatic backup", BACKUP_DAYS.map { it.second }, idx(BACKUP_DAYS, s.autoBackupDays),
+        description = "A full backup, watch history included, in Download/BBM-Tube/Backups. The newest five are kept." +
+            if (s.lastAutoBackup > 0) " Last one: " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(s.lastAutoBackup) + "." else "",
+    ) { e.set(K.autoBackupDays, BACKUP_DAYS[it].first) },
     PrefItem.Group(e.context.getString(R.string.settings_group_import)),
     PrefItem.Action("Import subscriptions", "Google Takeout CSV, NewPipe JSON, FreeTube, OPML or a BBM-Tube backup", Icons.Outlined.FileDownload) { e.pickImport() },
     PrefItem.Action("Restore full backup", "Subscriptions, history, playlists and settings", Icons.Outlined.RestartAlt) { e.pickRestore() },
@@ -564,6 +576,12 @@ private fun networkItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
 
 private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
     PrefItem.Custom("BBM-Tube", "version") { AboutHeader() },
+    PrefItem.Custom("App updates", "version new check") { UpdateRow(e) },
+    PrefItem.Toggle("Check for app updates", "Looks once a day and asks before installing", "Only when you check by hand", s.checkUpdates) { e.set(K.checkUpdates, it) },
+    PrefItem.Input("Update source", s.updateRepo, e.c.updater.repo.ifEmpty { "Not set. The GitHub repository your new versions are published in" }, "owner/name") { typed ->
+        val repo = com.streamtube.app.data.update.AppUpdater.cleanRepo(typed)
+        if (typed.isBlank() || repo != null) e.set(K.updateRepo, repo.orEmpty()) else e.actions.toast("Type it as owner/name")
+    },
     PrefItem.Action("Share the last crash report", if (com.streamtube.app.CrashLog.read(e.context) == null) "The app hasn't crashed" else "Only you see it until you share it", Icons.Outlined.BugReport) {
         val report = com.streamtube.app.CrashLog.read(e.context)
         if (report == null) e.actions.toast("There is no crash to report") else {
@@ -628,6 +646,29 @@ private fun EngineRow(e: SettingsEnv) {
 }
 
 @Composable
+private fun UpdateRow(e: SettingsEnv) {
+    val state by e.c.updater.state.collectAsState()
+    val text = when (val u = state) {
+        com.streamtube.app.data.update.UpdateState.Idle -> "Version ${com.streamtube.app.BuildConfig.VERSION_NAME}"
+        com.streamtube.app.data.update.UpdateState.Checking -> "Checking…"
+        com.streamtube.app.data.update.UpdateState.UpToDate -> "You have the newest version"
+        is com.streamtube.app.data.update.UpdateState.Available -> "Version ${u.release.version} is ready to download"
+        is com.streamtube.app.data.update.UpdateState.Downloading -> "Downloading version ${u.release.version}"
+        is com.streamtube.app.data.update.UpdateState.Installing -> "Installing version ${u.release.version}"
+        is com.streamtube.app.data.update.UpdateState.Error -> u.message
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("App updates", style = MaterialTheme.typography.bodyLarge)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(12.dp))
+        if (state is com.streamtube.app.data.update.UpdateState.Available) TextButton(onClick = { e.c.updater.showDialog(true) }) { Text("View") }
+        else TextButton(onClick = { e.c.scope.launch { e.c.updater.check(manual = true) } }, enabled = state != com.streamtube.app.data.update.UpdateState.Checking) { Text("Check") }
+    }
+}
+
+@Composable
 private fun BellList(e: SettingsEnv) {
     val bells by e.c.bells.all.collectAsState(emptyList())
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -671,12 +712,13 @@ private fun BlockedKeywords(s: AppSettings, e: SettingsEnv) {
     var text by rememberSaveable { mutableStateOf("") }
     fun add() {
         val k = text.trim()
+        if (KeywordFilter.isPattern(k) && KeywordFilter.compile(k) == null) { e.actions.toast("That pattern isn't valid"); return }
         if (k.isNotEmpty()) e.set(K.blockedKeywords, s.blockedKeywords + k)
         text = ""
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Text("Blocked keywords", style = MaterialTheme.typography.bodyLarge)
-        Text("Videos whose title or channel contains one of these are hidden.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Videos whose title or channel contains one of these are hidden. Patterns go between slashes: /part \\d+/ hides every \"Part 1\", \"Part 2\" and so on.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             text, { text = it }, singleLine = true, placeholder = { Text("Add a keyword") },

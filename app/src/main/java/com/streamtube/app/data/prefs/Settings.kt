@@ -173,6 +173,18 @@ data class AppSettings(
     val dlFormat: String = "mp4",
     val dlSubtitles: Boolean = false,
     val dlCutSponsors: Boolean = false,
+    /** Groups of subscriptions, as [com.streamtube.app.data.SubscriptionGroups] writes them. */
+    val subGroups: String = "",
+    val filterComments: Boolean = false,
+    /** A [com.streamtube.app.player.SoundPreset]'s key. */
+    val equaliser: String = "",
+    /** Days between automatic backups; 0 for none. */
+    val autoBackupDays: Int = 0,
+    val lastAutoBackup: Long = 0,
+    val checkUpdates: Boolean = true,
+    /** The GitHub repository updates come from, as "owner/name". */
+    val updateRepo: String = "",
+    val updateCheckedAt: Long = 0,
 ) {
     /** Whether watches and searches may be kept: the setting, unless incognito is on. */
     val recordsWatches: Boolean get() = saveWatchHistory && !incognito
@@ -286,6 +298,14 @@ object K {
     val dlFormat = stringPreferencesKey("dl_format")
     val dlSubtitles = booleanPreferencesKey("dl_subtitles")
     val dlCutSponsors = booleanPreferencesKey("dl_cut_sponsors")
+    val subGroups = stringPreferencesKey("sub_groups")
+    val filterComments = booleanPreferencesKey("filter_comments")
+    val equaliser = stringPreferencesKey("equaliser")
+    val autoBackupDays = intPreferencesKey("auto_backup_days")
+    val lastAutoBackup = longPreferencesKey("last_auto_backup")
+    val checkUpdates = booleanPreferencesKey("check_updates")
+    val updateRepo = stringPreferencesKey("update_repo")
+    val updateCheckedAt = longPreferencesKey("update_checked_at")
     fun speedFor(channelUrl: String) = floatPreferencesKey("speed:" + channelUrl.substringAfterLast('/'))
 }
 
@@ -408,6 +428,14 @@ fun Preferences.toSettings(): AppSettings {
         dlFormat = this[K.dlFormat] ?: d.dlFormat,
         dlSubtitles = this[K.dlSubtitles] ?: d.dlSubtitles,
         dlCutSponsors = this[K.dlCutSponsors] ?: d.dlCutSponsors,
+        subGroups = this[K.subGroups] ?: d.subGroups,
+        filterComments = this[K.filterComments] ?: d.filterComments,
+        equaliser = this[K.equaliser] ?: d.equaliser,
+        autoBackupDays = this[K.autoBackupDays] ?: d.autoBackupDays,
+        lastAutoBackup = this[K.lastAutoBackup] ?: d.lastAutoBackup,
+        checkUpdates = this[K.checkUpdates] ?: d.checkUpdates,
+        updateRepo = this[K.updateRepo] ?: d.updateRepo,
+        updateCheckedAt = this[K.updateCheckedAt] ?: d.updateCheckedAt,
     )
 }
 
