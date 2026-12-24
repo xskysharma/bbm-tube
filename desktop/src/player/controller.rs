@@ -3631,7 +3631,7 @@ mod caption_tests {
 
 /// mpv options for a live stream. A steady buffer, reconnecting when the line drops
 /// (#442), and when `rewound`, beginning at the first segment the proxy lists.
-fn live_options(rewound: bool) -> Vec<String> {
+pub(super) fn live_options(rewound: bool) -> Vec<String> {
     let first = if rewound { ",live_start_index=0" } else { "" };
     // in brackets, or mpv takes the commas for the end of the option
     vec!["cache-secs=30".into(), format!("demuxer-lavf-o=[reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5{first}]")]

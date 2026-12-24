@@ -242,4 +242,110 @@ mod tests {
         trim(id, "v", &playlist(0, 6)).unwrap();
         assert!(timeline(id).is_none(), "30 s is no rewind window");
     }
+
+    /// A broadcast of 2 s segments with a 200 s window, one new segment every 2 s.
+    /// FOLDER holds s000.ts, s001.ts, ... of one long recording. Returns its playlist's
+    /// address and the segments asked for so far.
+    fn broadcast(folder: std::path::PathBuf) -> (String, std::sync::Arc<Mutex<Vec<u64>>>) {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let asked = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let (log, start) = (asked.clone(), Instant::now());
+        std::thread::spawn(move || {
+            for mut conn in listener.incoming().flatten() {
+                let mut request = String::new();
+                let mut reader = BufReader::new(conn.try_clone().unwrap());
+                reader.read_line(&mut request).unwrap();
+                let mut line = String::new();
+                while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
+                    line.clear();
+                }
+                let path = request.split_whitespace().nth(1).unwrap_or_default().to_string();
+                let body = if path == "/live.m3u8" {
+                    let first = start.elapsed().as_secs() / 2;
+                    let mut text = format!("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:{first}\n");
+                    for n in first..first + 100 {
+                        text.push_str(&format!("#EXTINF:2.0,\ns{n:03}.ts\n"));
+                    }
+                    text.into_bytes()
+                } else {
+                    log.lock().push(path[2..5].parse().unwrap());
+                    std::fs::read(folder.join(&path[1..])).unwrap()
+                };
+                let _ = write!(conn, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).and_then(|_| conn.write_all(&body));
+            }
+        });
+        (format!("{base}/live.m3u8"), asked)
+    }
+
+    /// The real video engine rewinding a live broadcast.
+    #[test]
+    #[ignore = "needs libmpv and BBMTUBE_TEST_SEGMENTS=<folder of 2 s segments>"]
+    fn mpv_rewinds_and_returns_to_live() {
+        use std::time::Duration;
+        let (url, asked) = broadcast(std::env::var_os("BBMTUBE_TEST_SEGMENTS").expect("BBMTUBE_TEST_SEGMENTS").into());
+        let mpv = crate::player::mpv::Mpv::new(
+            &[("vo", "libmpv"), ("ao", "null"), ("config", "no"), ("cache", "yes"), ("force-seekable", "yes"), ("demuxer-readahead-secs", "40")],
+            |_| {},
+        )
+        .expect("libmpv");
+        mpv.set_render_size(64, 36);
+        // opens like the player does, and gives the position in the window and what was fetched first
+        let play = |back: Option<f64>| {
+            asked.lock().clear();
+            let id = open(back);
+            let src = crate::player::proxy::live_hls(&url, 0, None, id).unwrap();
+            let options = crate::player::controller::live_options(back.is_some()).join(",");
+            mpv.command(&["loadfile", &src, "replace", "-1", &options]).or_else(|_| mpv.command(&["loadfile", &src, "replace", &options])).unwrap();
+            let end = Instant::now() + Duration::from_secs(20);
+            std::thread::sleep(Duration::from_millis(500));
+            while mpv.get_f64("time-pos").unwrap_or(0.0) < 3.0 {
+                assert!(Instant::now() < end, "nothing played from {back:?}");
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            let (window, offset) = timeline(id).unwrap();
+            let first = asked.lock()[0];
+            (window, offset + mpv.get_f64("time-pos").unwrap(), first)
+        };
+        let (window, live, newest) = play(None);
+        assert_eq!(window, 200.0);
+        assert!(window - live < EDGE_SLACK, "joined {} s behind live", window - live);
+        let (_, position, segment) = play(Some(150.0));
+        assert!((window - position - 150.0).abs() < 5.0, "{} s behind live instead of 150", window - position);
+        assert!((65..=80).contains(&(newest - segment)), "began at segment {segment}, live was {newest}");
+        // it keeps its distance, playing real pictures
+        std::thread::sleep(Duration::from_secs(8));
+        assert!(mpv.get_f64("time-pos").unwrap() > 10.0);
+        assert!(mpv.get_f64("video-params/w").unwrap_or(0.0) > 0.0);
+        let (_, live, _) = play(None);
+        assert!(window - live < EDGE_SLACK);
+    }
+
+    /// How far back real live streams go, through the app's own client and proxy.
+    #[test]
+    #[ignore = "network"]
+    fn real_streams_have_a_window() {
+        let ids = std::env::var("BBMTUBE_TEST_LIVE").unwrap_or_else(|_| "jfKfPfyJRdk".into());
+        for id in ids.split(',') {
+            let info = match crate::api::streams::get_streams(id) {
+                Ok(info) => info,
+                Err(e) => {
+                    println!("{id}: {e}");
+                    continue;
+                }
+            };
+            let Some(master) = info.hls_url.filter(|_| info.is_live) else {
+                println!("{id}: not live");
+                continue;
+            };
+            let session = open(Some(3600.0));
+            let get = |url: &str| ureq::get(url).call().unwrap().body_mut().read_to_string().unwrap();
+            let picked = get(&crate::player::proxy::live_hls(&master, 720, None, session).unwrap());
+            let child = picked.lines().find(|l| l.starts_with("http")).unwrap();
+            let list = get(child);
+            println!("{id}: window {:?} min, {} segments from an hour ago", timeline(session).map(|t| (t.0 / 60.0).round()), list.matches("#EXTINF").count());
+            assert!(list.contains("#EXTINF"));
+        }
+    }
 }
