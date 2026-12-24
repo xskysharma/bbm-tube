@@ -1,0 +1,136 @@
+# Builds the Linux app and tries it on several distributions. Nothing is published:
+# the files wait under the run's "Artifacts" until somebody attaches them to a release.
+name: Linux
+
+on:
+  push:
+    branches: [main, linux]
+    paths: ["desktop/**", ".github/workflows/linux.yml"]
+  pull_request:
+    paths: ["desktop/**", ".github/workflows/linux.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  program:
+    # the oldest system supported: what is built here also runs on newer ones
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config cmake clang libmpv1 \
+            libfontconfig1-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libx11-dev libx11-xcb-dev libxcb1-dev libxcb-xkb-dev libvulkan-dev libssl-dev libzstd-dev
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
+        with:
+          workspaces: desktop
+      - run: cargo build --release --locked
+      - run: cargo test --release --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: program
+          path: desktop/target/release/bbm-tube
+          if-no-files-found: error
+          retention-days: 7
+
+  # Ubuntu 22.04's own libmpv (FFmpeg 4.4) freezes on far seeks in YouTube's streams,
+  # so the packages carry a current one, built against the old system's libraries.
+  engine:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: engine.tar
+          key: engine-${{ hashFiles('desktop/packaging/linux/build-engine.sh') }}
+      - name: Build FFmpeg and libmpv
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake nasm ninja-build pkg-config python3-pip python3-jinja2 file \
+            libssl-dev libass-dev libharfbuzz-dev libfontconfig1-dev libfreetype-dev \
+            libpulse-dev libasound2-dev libva-dev libvdpau-dev
+          rustup toolchain install stable --profile minimal && rustup default stable
+          bash desktop/packaging/linux/build-engine.sh "$PWD/engine"
+          tar -C engine -cf engine.tar .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: engine
+          path: engine.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  package:
+    needs: [program, engine]
+    runs-on: ubuntu-22.04
+    env:
+      LINUXDEPLOY: https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
+      LINUXDEPLOY_SHA256: c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          path: parts
+      - name: Package
+        run: |
+          sudo apt-get update
+          # linuxdeploy takes the libraries FFmpeg and mpv link against from here
+          sudo apt-get install -y --no-install-recommends file dpkg-dev desktop-file-utils lintian patchelf \
+            libssl3 libass9 libharfbuzz0b libfontconfig1 libfreetype6 libpulse0 libasound2 libva2 libva-drm2 libva-x11-2 libva-wayland2 libvdpau1 \
+            libxkbcommon0 libxkbcommon-x11-0 libxcb-xkb1 libx11-xcb1
+          mkdir engine && tar -C engine -xf parts/engine/engine.tar
+          curl -sSfLo linuxdeploy "$LINUXDEPLOY"
+          echo "$LINUXDEPLOY_SHA256  linuxdeploy" | sha256sum -c
+          chmod +x linuxdeploy parts/program/bbm-tube
+          desktop/packaging/linux/build-appimage.sh parts/program/bbm-tube engine ./linuxdeploy dist
+          cp -r engine/licences desktop/packaging/linux/licences
+          desktop/packaging/linux/build-deb.sh parts/program/bbm-tube dist AppDir/usr/lib
+          ls -l dist
+          dpkg-deb --info dist/*.deb
+          lintian --fail-on none dist/*.deb || true
+          (cd dist && sha256sum *)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: BBM-Tube-linux
+          path: dist/
+          if-no-files-found: error
+
+  try:
+    needs: package
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Zorin 17 and Mint 21 are Ubuntu 22.04 underneath, Zorin 18 and Mint 22 are 24.04
+          - { image: "ubuntu:22.04", kind: deb }
+          - { image: "ubuntu:24.04", kind: deb }
+          - { image: "ubuntu:latest", kind: deb }
+          - { image: "debian:12", kind: deb }
+          - { image: "debian:13", kind: deb }
+          - { image: "fedora:latest", kind: appimage }
+          - { image: "archlinux:latest", kind: appimage }
+          - { image: "opensuse/tumbleweed", kind: appimage }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: BBM-Tube-linux
+          path: dist
+      - name: Install and start on ${{ matrix.image }}
+        run: docker run --rm -v "$PWD:/work" -w /work "${{ matrix.image }}" sh desktop/packaging/linux/try.sh ${{ matrix.kind }}

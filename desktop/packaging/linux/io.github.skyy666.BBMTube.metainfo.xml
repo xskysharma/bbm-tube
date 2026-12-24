@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.skyy666.BBMTube</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>BBM-Tube</name>
+  <summary>YouTube without ads or an account</summary>
+  <developer id="io.github.skyy666">
+    <name>BBM-Tube</name>
+  </developer>
+  <description>
+    <p>
+      BBM-Tube is a native desktop YouTube client. It plays the video streams directly,
+      so there are no ads, and it works without a Google account.
+    </p>
+    <ul>
+      <li>Home, Shorts, subscriptions, channels, playlists, search and live streams with chat</li>
+      <li>Rewind live streams, up to four hours where the channel allows it</li>
+      <li>SponsorBlock, DeArrow titles and thumbnails, and Return YouTube Dislike</li>
+      <li>Background play, picture-in-picture, downloads and audio-only mode</li>
+      <li>Subscriptions, groups and history kept on your computer, with automatic backups</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">bbm-tube.desktop</launchable>
+  <url type="homepage">https://github.com/skyy666/bbm-tube</url>
+  <url type="bugtracker">https://github.com/skyy666/bbm-tube/issues</url>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="1.0.1" date="2026-12-24" type="stable" />
+  </releases>
+</component>

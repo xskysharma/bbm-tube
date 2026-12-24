@@ -29,3 +29,7 @@ local.properties
 keystore/
 .kotlin/
 app/screenshots/
+
+# Desktop app
+desktop/target/
+desktop/dist/
