@@ -1,3 +1,5 @@
+<img src="app/src/main/res/drawable-nodpi/ic_logo_badge.webp" alt="BBM-Tube logo" width="96">
+
 # BBM-Tube
 
 An ad-free YouTube app for personal use on 64-bit ARM phones with Android 8 or newer.
@@ -9,6 +11,13 @@ An ad-free YouTube app for personal use on 64-bit ARM phones with Android 8 or n
 * **Your library:** subscription groups, blocked words and patterns (`/part \d+/`), automatic backups, whole playlists as downloads.
 * **In-app updates** from the GitHub releases of a repository you choose (below).
 * **No account needed.** Signing in is only for things that belong to an account, such as posting comments.
+
+## Install
+
+1. Download the APK from the [latest release](https://github.com/skyy666/bbm-tube/releases/latest) on your phone.
+2. Open it and allow installation from that source.
+
+New versions then arrive in the app: it looks for them here once a day and asks before installing. You can also check by hand under Settings, About.
 
 ## Build
 
@@ -22,11 +31,14 @@ Release signing reads `keystore/keystore.properties` (`storeFile`, `storePasswor
 ## Publishing an update
 
 1. Raise `versionCode` and `versionName` in `app/build.gradle.kts` and build with the same signing key.
-2. Make a release in a public GitHub repository with the tag `v1.0.1`, say, and attach the APK as `BBM-Tube-1.0.1-arm64-v8a.apk`.
-3. In the app, set that repository under Settings, About, Update source; or build with `-PupdateRepo=owner/name` to have it filled in.
+2. Make a release here with the tag `v1.0.2`, say, and attach the APK as `BBM-Tube-1.0.2-arm64-v8a.apk`.
+
+A fork sets its own repository with `-PupdateRepo=owner/name`, or in the app under Settings, About, Update source.
 
 The app looks once a day. It installs a file only when GitHub's SHA-256 matches, the package is this app, the version is newer and the signature is the same. Drafts and pre-releases are ignored. A Windows installer can sit in the same release: the phone only looks at APKs.
 
 ## Licences
 
-Based on Stream Tube (MIT, see `LICENSE-StreamTube-MIT.txt`). NewPipe Extractor and youtubedl-android are GPL-3.0, so a build passed on to others falls under GPL-3.0.
+GPL-3.0, see `LICENSE`: NewPipe Extractor and youtubedl-android are under it. BBM-Tube grew from Stream Tube, whose code is MIT (`LICENSE-StreamTube-MIT.txt`).
+
+BBM-Tube is not made, endorsed or supported by YouTube or Google.

@@ -37,10 +37,10 @@ android {
         applicationId = "app.bbm.tube"
         minSdk = 26
         targetSdk = 36
-        versionCode = 100
-        versionName = "1.0.0"
+        versionCode = 101
+        versionName = "1.0.1"
         // Where in-app updates come from, as owner/name; it can also be set in the app (Settings › About).
-        buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("")}\"")
+        buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("skyy666/bbm-tube")}\"")
         vectorDrawables { useSupportLibrary = true }
         // yt-dlp's Python and FFmpeg are big: only the phone's own kind is packed.
         ndk { abiFilters += providers.gradleProperty("abi").getOrElse("arm64-v8a") }
