@@ -1,3 +1,5 @@
+> **1.0.5 development preview** - See [build instructions and limitations](BUILD-1.0.5.md). The experimental Linux package in linux/ is separate from the native desktop/ app. Published releases do not include these preview changes.
+
 <p align="center">
   <img src="app/src/main/res/drawable-nodpi/ic_logo_badge.webp" alt="BBM-Tube logo" width="128">
 </p>
