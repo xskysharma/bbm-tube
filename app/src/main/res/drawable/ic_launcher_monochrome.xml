@@ -3,8 +3,7 @@
     android:width="108dp" android:height="108dp"
     android:viewportWidth="1254" android:viewportHeight="1254">
     <group android:pivotX="627" android:pivotY="627" android:scaleX="0.62" android:scaleY="0.62">
-        <path android:pathData="M420,175C600,155 760,215 930,275C1040,330 1085,430 1080,580C1078,740 1040,860 930,930L905,960L903,1085C840,1060 790,1015 740,980C650,945 540,975 420,960C290,935 195,840 172,650C155,480 180,330 260,240C310,195 360,180 420,175Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="60" android:strokeLineCap="round" android:strokeLineJoin="round" />
-        <path android:pathData="M424,352L690,552L418,775Z" android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="90" android:strokeLineCap="round" android:strokeLineJoin="round" />
-        <path android:pathData="M660,388L880,560L668,745" android:strokeColor="#FFFFFFFF" android:strokeWidth="68" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M630,192C850,192 1018,375 1018,600C1018,825 850,992 630,992C555,992 490,965 405,962C355,965 310,1030 258,1030C225,1015 280,925 272,850C235,770 216,690 216,600C216,375 410,192 630,192Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="64" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M502,436L770,590L502,750Z" android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="112" android:strokeLineCap="round" android:strokeLineJoin="round" />
     </group>
 </vector>
