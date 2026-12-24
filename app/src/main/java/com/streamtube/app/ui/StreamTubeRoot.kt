@@ -401,7 +401,10 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                             }
                             // The lit upper rim that makes it read as glass.
                             .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))), pill)
-                        else Modifier.align(Alignment.BottomStart).fillMaxWidth().offset(y = barHeight * p).background(page)
+                        else Modifier.align(Alignment.BottomCenter)
+                            .then(if (docked != 0) Modifier.width(barWidth) else Modifier.fillMaxWidth())
+                            .offset(x = if (docked != 0) barShift * (1f - p) else 0.dp, y = barHeight * p)
+                            .background(page)
                     ) {
                         if (!glass) Box(Modifier.fillMaxWidth().height(1.dp).background(StreamTubeTheme.extra.divider))
                         Row(Modifier.fillMaxWidth().height(56.dp)) {
