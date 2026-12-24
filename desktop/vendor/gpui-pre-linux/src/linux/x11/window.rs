@@ -455,6 +455,21 @@ pub(crate) fn handle_connection_error(err: ConnectionError) -> anyhow::Error {
     }
 }
 
+/// The window was made for transparency, and the GPU turned out to be a software renderer.
+///
+/// Mesa before 23.3 always sends software-rendered pictures with a depth of 24, which the X
+/// server refuses for a 32-bit window: it stays blank. Opening it again uses the screen's own visual.
+#[derive(Debug)]
+pub(crate) struct SoftwareRendering;
+
+impl std::fmt::Display for SoftwareRendering {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a transparent window cannot be drawn by a software renderer")
+    }
+}
+
+impl std::error::Error for SoftwareRendering {}
+
 impl X11WindowState {
     pub fn new(
         handle: AnyWindowHandle,
@@ -462,7 +477,7 @@ impl X11WindowState {
         executor: ForegroundExecutor,
         gpu_context: gpui_wgpu::GpuContext,
         compositor_gpu: Option<CompositorGpuHint>,
-        params: WindowParams,
+        params: &WindowParams,
         xcb: &Rc<XCBConnection>,
         client_side_decorations_supported: bool,
         x_main_screen_index: usize,
@@ -486,7 +501,15 @@ impl X11WindowState {
 
         let visual_set = find_visuals(xcb, x_screen_index);
 
+        let software = gpu_context
+            .borrow()
+            .as_ref()
+            .is_some_and(|context| context.is_software());
+        // Client-side decorations need a transparent window for their shadow.
+        let client_side_decorations_supported = client_side_decorations_supported && !software;
+
         let visual = match visual_set.transparent {
+            _ if software => visual_set.inherit,
             Some(visual) => visual,
             None => {
                 log::warn!("Unable to find a transparent visual",);
@@ -588,8 +611,8 @@ impl X11WindowState {
                     xcb.configure_window(x_window, &xproto::ConfigureWindowAux::new().x(x).y(y)),
                 )?;
             }
-            if let Some(titlebar) = params.titlebar
-                && let Some(title) = titlebar.title
+            if let Some(titlebar) = &params.titlebar
+                && let Some(title) = &titlebar.title
             {
                 check_reply(
                     || "X11 ChangeProperty8 on WM_NAME failed.",
@@ -786,6 +809,14 @@ impl X11WindowState {
                 WgpuRenderer::new(gpu_context, &raw_window, config, compositor_gpu)?
             };
 
+            if visual.id != visual_set.inherit.id
+                && renderer
+                    .gpu_specs()
+                    .is_some_and(|specs| specs.is_software_emulated)
+            {
+                return Err(SoftwareRendering.into());
+            }
+
             renderer.set_subpixel_layout(is_bgr);
 
             // Set max window size hints based on the GPU's maximum texture dimension.
@@ -807,7 +838,7 @@ impl X11WindowState {
                 size_hints.set_normal_hints(xcb, x_window),
             )?;
 
-            if let Some(image) = params.icon {
+            if let Some(image) = &params.icon {
                 // https://specifications.freedesktop.org/wm-spec/1.4/ar01s05.html#id-1.6.13
                 let property_size = 2 + (image.width() * image.height()) as usize;
                 let mut property_data: Vec<u32> = Vec::with_capacity(property_size);
@@ -931,7 +962,7 @@ impl X11Window {
         executor: ForegroundExecutor,
         gpu_context: gpui_wgpu::GpuContext,
         compositor_gpu: Option<CompositorGpuHint>,
-        params: WindowParams,
+        params: &WindowParams,
         xcb: &Rc<XCBConnection>,
         client_side_decorations_supported: bool,
         x_main_screen_index: usize,

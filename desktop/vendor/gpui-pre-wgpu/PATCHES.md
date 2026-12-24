@@ -21,3 +21,7 @@ right-to-left lines (Arabic, Hebrew, ...) need visual left-to-right glyph orderi
   `ja-JP` fell through to Noto Sans CJK SC and kanji were drawn with Simplified
   Chinese glyph shapes. The locale is reduced to `ja` / `ko` before the font
   system is built. Fixed upstream in pop-os/cosmic-text#522 (not yet released).
+
+## Telling a software renderer from a graphics card
+
+- `WgpuContext::is_software`: used by `gpui-pre-linux`, see its `PATCHES.md`.

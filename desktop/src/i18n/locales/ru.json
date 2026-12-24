@@ -1037,5 +1037,15 @@
   "Start with Windows": "Start with Windows",
   "Open BBM-Tube in the notification area when you sign in to Windows": "Open BBM-Tube in the notification area when you sign in to Windows",
   "Auto-translate": "Автоперевод",
-  "YouTube isn't translating captions right now, so these are the original ones": "YouTube isn't translating captions right now, so these are the original ones"
+  "YouTube isn't translating captions right now, so these are the original ones": "YouTube isn't translating captions right now, so these are the original ones",
+  "Catch up": "Догнать эфир",
+  "Catching up": "Догоняем эфир",
+  "Encrypted DNS": "Зашифрованный DNS",
+  "Finds YouTube over HTTPS when the network hides its address. A proxy finds addresses itself": "Находит YouTube через HTTPS, если сеть скрывает его адрес. Прокси находит адреса сам",
+  "When needed": "При необходимости",
+  "Glass theme": "Стеклянная тема",
+  "See-through cards over a soft gradient in the accent color": "Прозрачные карточки на мягком градиенте в цвете акцента",
+  "Coral": "Коралловый",
+  "Lime": "Лаймовый",
+  "Indigo": "Индиго"
 }

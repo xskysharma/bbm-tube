@@ -1,6 +1,6 @@
 //! Video surface + YouTube-style controls.
 use super::aspect;
-use super::controller::{KeyboardFeedback, Player, CAPTION_MARGIN, caption_align_at, caption_align_frac, caption_size_at, caption_size_frac, caption_size_percent};
+use super::controller::{CATCH_UP_SPEED, KeyboardFeedback, Player, CAPTION_MARGIN, caption_align_at, caption_align_frac, caption_size_at, caption_size_frac, caption_size_percent};
 use crate::i18n::{t as translate, tf};
 use crate::api::json::format_duration;
 use crate::api::services;
@@ -2301,6 +2301,34 @@ impl PlayerView {
             format!("{} / {}", format_duration(time as u64), format_duration(duration as u64)).into_any_element()
         };
 
+        let catching_up = pl.catching_up.is_some();
+        // plays what was missed faster, until it is live again
+        let catch_up = (behind_live || catching_up).then(|| {
+            div()
+                .id("c-catch-up")
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap_1p5()
+                .px_2p5()
+                .py_1()
+                .rounded_full()
+                .text_size(px(13.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(white())
+                .bg(if catching_up { hsla(0., 0., 1., 0.28) } else { hsla(0., 0., 1., 0.12) })
+                .cursor_pointer()
+                .hover(|s| s.bg(hsla(0., 0., 1., 0.34)))
+                .child(if catching_up { format!("{} {CATCH_UP_SPEED}x", translate("Catching up")) } else { translate("Catch up").to_string() })
+                .on_click(cx.listener(|this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.player.update(cx, |p, cx| {
+                        if p.catching_up.is_some() { p.stop_catching_up() } else { p.catch_up() }
+                        cx.notify();
+                    });
+                }))
+        });
+
         let left = div()
             .flex()
             .flex_1()
@@ -2392,7 +2420,8 @@ impl PlayerView {
                         .when(!narrow, |d| d.flex_none().whitespace_nowrap())
                         .text_sm()
                         .text_color(white())
-                        .child(time_text),
+                        .child(time_text)
+                        .children(catch_up),
                 )
             })
             .when_some(chapter_title.filter(|_| !narrow && !store::settings_snapshot().hide_chapters), |d, c| {

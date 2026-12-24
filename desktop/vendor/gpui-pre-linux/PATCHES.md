@@ -27,3 +27,18 @@ which makes the server send real touches instead, and `src/linux/x11/client.rs`
 forwards them as `PlatformInput::Touch` to the same recognizer. XI2 touch ids are
 unique per device, so `TouchId` is `(deviceid << 32) | detail`. This also covers
 XWayland sessions and gamescope (Steam Game Mode), which gives apps only X11.
+
+## X11: windows drawn by a software renderer
+
+Windows are made with a 32-bit visual so client-side decorations can have a
+transparent shadow. Mesa's software renderer (lavapipe) before 23.3 always sends its
+pictures with a depth of 24, which the X server refuses for such a window
+(`PutImage`: `BadMatch`), without any error reaching the app: the window stays blank.
+Ubuntu 22.04 and Debian 12 ship such a Mesa, so this showed on every computer or
+virtual machine there without a usable graphics driver.
+
+- `X11WindowState::new` (`src/linux/x11/window.rs`) gives up with `SoftwareRendering`
+  when the first window turns out to be drawn in software, and
+  `open_window` (`src/linux/x11/client.rs`) opens it again. It then uses the screen's own visual
+  and the window manager's decorations; later windows do so at once.
+- `WgpuContext::is_software` (`gpui-pre-wgpu`) tells the two apart.

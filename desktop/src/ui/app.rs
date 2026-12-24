@@ -2756,7 +2756,7 @@ impl AppView {
             .gap_1()
             .h(px(TAB_BAR_HEIGHT))
             .px_3()
-            .bg(p.bg)
+            .bg(p.pane)
             .border_b_1()
             .border_color(p.border)
             .overflow_x_scroll();
@@ -3705,7 +3705,7 @@ impl AppView {
             .items_center()
             .h(rems(3.5))
             .pl_4()
-            .bg(p.bg)
+            .bg(p.pane)
             .child(
                 div()
                     .flex()
@@ -5028,7 +5028,7 @@ impl Render for AppView {
             .relative()
             .flex()
             .flex_col()
-            .bg(p.bg)
+            .bg(p.backdrop())
             .text_color(p.text)
             .font_family(".SystemUIFont")
             .capture_key_down(cx.listener(Self::capture_fullscreen_escape))

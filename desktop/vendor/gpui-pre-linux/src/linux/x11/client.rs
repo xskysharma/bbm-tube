@@ -1720,11 +1720,6 @@ impl X11Client {
             .keyboard_focused_window
             .and_then(|focused_window| state.windows.get(&focused_window))
             .map(|w| w.window.clone());
-        let x_window = state
-            .xcb_connection
-            .generate_id()
-            .context("X11: Failed to generate window ID")?;
-
         let xcb_connection = state.xcb_connection.clone();
         let client_side_decorations_supported = state.client_side_decorations_supported;
         let x_root_index = state.x_root_index;
@@ -1737,24 +1732,34 @@ impl X11Client {
             .resource_database
             .get_string("Xft.rgba", "Xft.Rgba")
             .is_some_and(|v| v.eq_ignore_ascii_case("bgr"));
-        let window = X11Window::new(
-            handle,
-            X11ClientStatePtr(Rc::downgrade(&self.0)),
-            state.common.borrow().foreground_executor.clone(),
-            state.gpu_context.clone(),
-            compositor_gpu,
-            params,
-            &xcb_connection,
-            client_side_decorations_supported,
-            x_root_index,
-            x_window,
-            &atoms,
-            scale_factor,
-            appearance,
-            parent_window,
-            supports_xinput_gestures,
-            is_bgr,
-        )?;
+        let mut open = || {
+            let x_window = xcb_connection
+                .generate_id()
+                .context("X11: Failed to generate window ID")?;
+            let window = X11Window::new(
+                handle,
+                X11ClientStatePtr(Rc::downgrade(&self.0)),
+                state.common.borrow().foreground_executor.clone(),
+                state.gpu_context.clone(),
+                compositor_gpu,
+                &params,
+                &xcb_connection,
+                client_side_decorations_supported,
+                x_root_index,
+                x_window,
+                &atoms,
+                scale_factor,
+                appearance,
+                parent_window.clone(),
+                supports_xinput_gestures,
+                is_bgr,
+            )?;
+            anyhow::Ok((x_window, window))
+        };
+        let (x_window, window) = match open() {
+            Err(error) if error.is::<super::SoftwareRendering>() => open()?,
+            opened => opened?,
+        };
         check_reply(
             || "Failed to set XdndAware property",
             state.xcb_connection.change_property32(

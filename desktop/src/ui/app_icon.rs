@@ -3,7 +3,8 @@
 use gpui_kit::*;
 
 /// The accent colours on offer.
-pub const ACCENTS: [u32; 7] = [0xFF0033, 0xF0307E, 0xAB47BC, 0x3EA6FF, 0x00BFA5, 0x2BA640, 0xFFA000];
+pub const ACCENTS: [u32; 10] =
+    [0xFF0033, 0xFF6D3A, 0xFFA000, 0xA4D65E, 0x2BA640, 0x00BFA5, 0x3EA6FF, 0x7C83FF, 0xAB47BC, 0xF0307E];
 pub const BRAND: u32 = 0xF0307E;
 
 /// The closest of them.

@@ -114,6 +114,8 @@ pub fn picture_layers(s: &store::Settings) -> Vec<gpui::Hsla> {
 /// The caption margin (mpv's 720-line scale) while the controls are hidden.
 pub const CAPTION_MARGIN: u32 = 40;
 const CAPTION_SIDE_MARGIN: u32 = 48;
+/// The speed of "Catch up" on a live stream.
+pub const CATCH_UP_SPEED: f64 = 1.5;
 
 /// How long a hidden window or background tab keeps decoding: turning video back on
 /// makes mpv fetch and buffer again, which also interrupts the sound (#427, #707).
@@ -124,6 +126,8 @@ pub struct Player {
     caption_margin: std::cell::Cell<u32>,
     /// speed to go back to while a press-and-hold plays at 2x
     pub boost: Option<f64>,
+    /// While catching up with a live stream: the speed to go back to at the live edge.
+    pub catching_up: Option<f64>,
     mpv: Option<Arc<Mpv>>,
     engine_generation: u64,
     foreground: bool,
@@ -426,6 +430,7 @@ impl Player {
             speed: s.default_speed,
             fps: 0.0,
             boost: None,
+            catching_up: None,
             keyboard_feedback: None,
             feedback_serial: 0,
             eof: false,
@@ -983,6 +988,31 @@ impl Player {
                 self.duration = window;
             }
             None => self.time = t,
+        }
+        if self.catching_up.is_some() && self.live_timeline().is_some() && self.duration - self.time <= super::live::EDGE_SLACK {
+            self.stop_catching_up();
+        }
+    }
+
+    /// Plays what was missed of a live stream faster, until it is live again. The
+    /// speed isn't remembered.
+    pub fn catch_up(&mut self) {
+        if self.catching_up.is_some() || self.live_timeline().is_none() || self.duration - self.time <= super::live::EDGE_SLACK {
+            return;
+        }
+        self.end_boost();
+        self.catching_up = Some(self.speed);
+        self.speed = self.speed.max(CATCH_UP_SPEED);
+        if let Some(m) = &self.mpv {
+            m.set_f64("speed", self.speed);
+        }
+    }
+
+    pub fn stop_catching_up(&mut self) {
+        let Some(before) = self.catching_up.take() else { return };
+        self.speed = before;
+        if let Some(m) = &self.mpv {
+            m.set_f64("speed", before);
         }
     }
 
@@ -1678,6 +1708,7 @@ impl Player {
                             .or_else(|| s.last_speed.filter(|_| s.remember_speed))
                             .unwrap_or(s.default_speed);
                         p.speed = speed;
+                        p.catching_up = None;
                         p.load_current(resume, true, cx);
                     }
                     Err(e) => {
@@ -2531,6 +2562,7 @@ impl Player {
         let s = (s * 100.0).round() / 100.0;
         let s = s.clamp(0.1, 5.0);
         self.boost = None;
+        self.catching_up = None;
         self.speed = s;
         if let Some(m) = &self.mpv {
             m.set_f64("speed", s);

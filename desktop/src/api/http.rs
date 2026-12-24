@@ -101,7 +101,11 @@ impl NetworkAgent {
                 builder = builder.proxy(Some(proxy));
             }
         }
-        let agent = builder.build().new_agent();
+        let agent = ureq::Agent::with_parts(
+            builder.build(),
+            ureq::unversioned::transport::DefaultConnector::default(),
+            super::dns::SettingsResolver::default(),
+        );
         cached.push(CachedAgent {
             family,
             proxy: settings.proxy.clone(),

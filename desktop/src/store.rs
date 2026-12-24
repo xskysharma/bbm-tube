@@ -46,6 +46,7 @@ pub struct Settings {
     pub theme: String,
     pub app_language: AppLanguage,
     pub accent: u32,
+    pub glass_theme: bool,
     pub start_page: String,
     pub minimize_to_tray: bool,
     /// start the app when Windows starts (an entry under HKCU\...\Run)
@@ -173,6 +174,8 @@ pub struct Settings {
     /// Connect to YouTube over IPv4 only. Many ISPs' IPv6 ranges get the
     /// "confirm you're not a bot" wall while IPv4 from the same line doesn't.
     pub ipv4_only: bool,
+    /// Encrypted DNS: auto (when the network hides YouTube), cloudflare, google or off
+    pub secure_dns: String,
     pub background_play: bool,
     pub independent_tab_playback: bool,
     /// keep playing in the mini player when leaving a video page or closing its tab
@@ -281,6 +284,7 @@ impl Default for Settings {
             theme: "dark".into(),
             app_language: AppLanguage::default(),
             accent: 0xff0033,
+            glass_theme: false,
             start_page: "home".into(),
             minimize_to_tray: false,
             start_with_windows: false,
@@ -392,6 +396,7 @@ impl Default for Settings {
             jump_ahead: true,
             enhanced_bitrate: false,
             ipv4_only: true,
+            secure_dns: "auto".into(),
             background_play: true,
             independent_tab_playback: false,
             miniplayer_on_leave: true,

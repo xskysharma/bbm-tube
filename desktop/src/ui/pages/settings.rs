@@ -215,7 +215,7 @@ fn after_change(id: &str, window: &mut Window, cx: &mut App) {
 
 fn card(cx: &App) -> Div {
     let p = pal(cx);
-    div().flex().flex_col().rounded_xl().bg(p.surface).px_5().py_2()
+    div().flex().flex_col().rounded_xl().bg(p.surface).px_5().py_2().when(p.glow != p.bg, |d| d.border_1().border_color(p.border))
 }
 
 thread_local! {
@@ -404,7 +404,7 @@ fn segmented<T: PartialEq + Clone + 'static>(id: &'static str, options: &[(T, &s
 fn accent_swatches(cur: u32, cx: &App) -> Div {
     let p = pal(cx);
     let mut d = div().flex().flex_none().items_center().gap_2();
-    for (c, name) in [(0xff0033u32, "Red"), (0xf0307e, "Pink"), (0xab47bc, "Purple"), (0x3ea6ff, "Blue"), (0x00bfa5, "Teal"), (0x2ba640, "Green"), (0xffa000, "Amber")] {
+    for (c, name) in ["Red", "Coral", "Amber", "Lime", "Green", "Teal", "Blue", "Indigo", "Purple", "Pink"].iter().enumerate().map(|(i, name)| (crate::ui::app_icon::ACCENTS[i], name)) {
         let active = c == cur;
         d = d.child(
             div()
@@ -800,6 +800,7 @@ impl SettingsPage {
                 cx,
             ))
             .child(row("Theme", "", self.choice("theme", &[("dark".to_string(), "Dark"), ("light".to_string(), "Light"), ("system".to_string(), "System")], s.theme.clone(), |s, v| s.theme = v, cx), cx))
+            .child(row("Glass theme", "See-through cards over a soft gradient in the accent color", switch("glass", s.glass_theme, |s, v| s.glass_theme = v, cx), cx))
             .child(row("Accent color", "Switches, highlights, progress and the seek bar", accent_swatches(s.accent, cx), cx))
             .child(row("Start page", "", self.choice("start", &[("home".to_string(), "Home"), ("subscriptions".to_string(), "Subscriptions"), ("history".to_string(), "History")], s.start_page.clone(), |s, v| s.start_page = v, cx), cx))
             .child(row(
@@ -1395,6 +1396,12 @@ impl SettingsPage {
                 cx,
             ))
             .child(row("Use IPv4 only", "Force IPv4 for new requests. Turn this off if YouTube flags your IPv4 connection.", switch("ipv4", s.ipv4_only, |s, v| s.ipv4_only = v, cx), cx))
+            .child(row(
+                "Encrypted DNS",
+                "Finds YouTube over HTTPS when the network hides its address. A proxy finds addresses itself",
+                self.choice("secure-dns", &crate::api::dns::MODES.map(|(v, l)| (v.to_string(), l)), s.secure_dns.clone(), |s, v| s.secure_dns = v, cx),
+                cx,
+            ))
             .child(row("Proxy", "Restart required", text_field(&self.input("proxy"), 320., cx), cx))
             .child(row("Update yt-dlp", "", pill("ytu", Some("refresh-cw"), "Update", cx).on_click(|_, _, cx| {
                 cx.spawn(async move |cx| {

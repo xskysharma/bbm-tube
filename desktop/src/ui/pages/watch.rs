@@ -2299,7 +2299,7 @@ impl Render for WatchPage {
                         ),
                 )
                 .when_some(chat_panel, |d, panel| {
-                    d.child(div().w(px(340.)).h_full().flex_none().bg(p.bg).p_2().child(panel))
+                    d.child(div().w(px(340.)).h_full().flex_none().bg(p.pane).p_2().child(panel))
                 })
                 .into_any_element();
         }

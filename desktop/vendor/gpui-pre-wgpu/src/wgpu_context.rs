@@ -130,6 +130,11 @@ pub struct CompositorGpuHint {
 }
 
 impl WgpuContext {
+    /// Whether the picture is drawn by the processor instead of a graphics card.
+    pub fn is_software(&self) -> bool {
+        self.adapter.get_info().device_type == wgpu::DeviceType::Cpu
+    }
+
     #[cfg(not(target_family = "wasm"))]
     pub fn new(
         instance: wgpu::Instance,

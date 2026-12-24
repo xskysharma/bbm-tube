@@ -22,6 +22,10 @@ use std::sync::Arc;
 pub struct Pal {
     pub dark: bool,
     pub bg: Hsla,
+    /// Bars and panes that lie on the window itself: clear with the glass theme
+    pub pane: Hsla,
+    /// Far end of the window's background gradient; the same as `bg` without the glass theme
+    pub glow: Hsla,
     pub surface: Hsla,
     pub surface2: Hsla,
     pub hover: Hsla,
@@ -47,11 +51,40 @@ impl Pal {
         if self.dark { rgb(0x4a4a4a).into() } else { rgb(0xd4d4d4).into() }
     }
 
+    /// The colours of the glass theme: see-through cards with a light edge, over a soft
+    /// gradient in the accent colour. Menus and fields stay solid, so text on them is
+    /// readable whatever lies behind.
+    pub fn glass(mut self) -> Self {
+        let clear = |o: f32| if self.dark { hsla(0., 0., 1., o) } else { hsla(0., 0., 1., 0.45 + o) };
+        self.bg = if self.dark { rgb(0x101014).into() } else { rgb(0xf7f7fa).into() };
+        self.pane = hsla(0., 0., 0., 0.);
+        self.glow = self.bg.blend(self.accent.opacity(if self.dark { 0.26 } else { 0.22 }));
+        self.surface = clear(0.08);
+        self.chip = clear(0.11);
+        self.hover = if self.dark { hsla(0., 0., 1., 0.17) } else { hsla(0., 0., 0., 0.09) };
+        self.border = if self.dark { hsla(0., 0., 1., 0.15) } else { hsla(0., 0., 0., 0.12) };
+        self.text2 = if self.dark { rgb(0xc2c2c8).into() } else { rgb(0x4c4c52).into() };
+        self.text3 = if self.dark { rgb(0x9a9aa2).into() } else { rgb(0x6a6a72).into() };
+        self
+    }
+
+    /// What the window is painted with.
+    pub fn backdrop(&self) -> Background {
+        linear_gradient(200., linear_color_stop(self.glow, 0.), linear_color_stop(self.bg, 0.75))
+    }
+
+    pub fn from_settings(dark: bool, s: &crate::store::Settings) -> Self {
+        let p = Self::new(dark, s.accent);
+        if s.glass_theme { p.glass() } else { p }
+    }
+
     pub fn new(dark: bool, accent: u32) -> Self {
         if dark {
             Self {
                 dark,
                 bg: rgb(0x0f0f0f).into(),
+                pane: rgb(0x0f0f0f).into(),
+                glow: rgb(0x0f0f0f).into(),
                 surface: rgb(0x212121).into(),
                 surface2: rgb(0x282828).into(),
                 hover: rgb(0x3a3a3a).into(),
@@ -70,6 +103,8 @@ impl Pal {
             Self {
                 dark,
                 bg: rgb(0xffffff).into(),
+                pane: rgb(0xffffff).into(),
+                glow: rgb(0xffffff).into(),
                 surface: rgb(0xf2f2f2).into(),
                 surface2: rgb(0xffffff).into(),
                 hover: rgb(0xe5e5e5).into(),
@@ -107,7 +142,7 @@ pub fn apply_theme(window: Option<&mut Window>, cx: &mut App) {
         "system" => window.as_ref().map(|w| matches!(w.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark)).unwrap_or(true),
         _ => true,
     };
-    let p = Pal::new(dark, s.accent);
+    let p = Pal::from_settings(dark, &s);
     cx.set_global(p);
     let rem = rem_size_for_scale(s.ui_scale);
     gpui_kit::component::Theme::change(
