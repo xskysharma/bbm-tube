@@ -908,7 +908,8 @@ fun SettingsScreen(category: String?) {
 
     val categories = settingsCategories(context)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (!Adaptive.settingsBeside(maxWidth)) {
+        val textScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+        if (!Adaptive.settingsBeside(maxWidth / textScale)) {
             val cat = categories.firstOrNull { it.key == category }
             Column(Modifier.fillMaxSize()) {
                 if (cat == null) RootSettings(s, env, categories, null) { actions.openSettings(it) } else {
