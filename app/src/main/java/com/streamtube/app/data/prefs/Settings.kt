@@ -139,6 +139,13 @@ data class AppSettings(
     val dlAudioOnly: Boolean = false,
     val dlWifiOnly: Boolean = false,
     val dlPublicFolder: Boolean = true,
+    /** A folder from Android's picker, such as one on an SD card; empty for Download/BBM-Tube. */
+    val dlFolder: String = "",
+    /** The download buttons start at once with these choices, instead of asking. */
+    val dlOneTap: Boolean = false,
+    val dlButtons: Boolean = true,
+    /** New uploads of channels whose bell is on are saved by themselves. */
+    val dlNewUploads: Boolean = false,
     // History & privacy
     val saveWatchHistory: Boolean = true,
     val saveSearchHistory: Boolean = true,
@@ -161,6 +168,8 @@ data class AppSettings(
     val mediaCacheMb: Int = 512,
     val highRefresh: Boolean = true,
     val glassBar: Boolean = true,
+    /** Menus, sheets and dialogs of frosted glass, too. */
+    val glassTheme: Boolean = true,
     val pageTint: Boolean = true,
     /** Nothing watched or searched is saved or sent while this is on. */
     val incognito: Boolean = false,
@@ -273,6 +282,10 @@ object K {
     val dlAudioOnly = booleanPreferencesKey("dl_audio_only")
     val dlWifiOnly = booleanPreferencesKey("dl_wifi_only")
     val dlPublicFolder = booleanPreferencesKey("dl_public_folder")
+    val dlFolder = stringPreferencesKey("dl_folder")
+    val dlOneTap = booleanPreferencesKey("dl_one_tap")
+    val dlButtons = booleanPreferencesKey("dl_buttons")
+    val dlNewUploads = booleanPreferencesKey("dl_new_uploads")
     val saveWatchHistory = booleanPreferencesKey("save_watch_history")
     val saveSearchHistory = booleanPreferencesKey("save_search_history")
     val ipv4Only = booleanPreferencesKey("ipv4_only")
@@ -288,6 +301,7 @@ object K {
     val mediaCacheMb = intPreferencesKey("media_cache_mb")
     val highRefresh = booleanPreferencesKey("high_refresh")
     val glassBar = booleanPreferencesKey("glass_bar")
+    val glassTheme = booleanPreferencesKey("glass_theme")
     val pageTint = booleanPreferencesKey("page_tint")
     val incognito = booleanPreferencesKey("incognito")
     val translateTo = stringPreferencesKey("translate_to")
@@ -403,6 +417,10 @@ fun Preferences.toSettings(): AppSettings {
         dlAudioOnly = this[K.dlAudioOnly] ?: d.dlAudioOnly,
         dlWifiOnly = this[K.dlWifiOnly] ?: d.dlWifiOnly,
         dlPublicFolder = this[K.dlPublicFolder] ?: d.dlPublicFolder,
+        dlFolder = this[K.dlFolder] ?: d.dlFolder,
+        dlOneTap = this[K.dlOneTap] ?: d.dlOneTap,
+        dlButtons = this[K.dlButtons] ?: d.dlButtons,
+        dlNewUploads = this[K.dlNewUploads] ?: d.dlNewUploads,
         saveWatchHistory = this[K.saveWatchHistory] ?: d.saveWatchHistory,
         saveSearchHistory = this[K.saveSearchHistory] ?: d.saveSearchHistory,
         ipv4Only = this[K.ipv4Only] ?: d.ipv4Only,
@@ -418,6 +436,7 @@ fun Preferences.toSettings(): AppSettings {
         mediaCacheMb = this[K.mediaCacheMb] ?: d.mediaCacheMb,
         highRefresh = this[K.highRefresh] ?: d.highRefresh,
         glassBar = this[K.glassBar] ?: d.glassBar,
+        glassTheme = this[K.glassTheme] ?: d.glassTheme,
         pageTint = this[K.pageTint] ?: d.pageTint,
         incognito = this[K.incognito] ?: d.incognito,
         translateTo = this[K.translateTo] ?: d.translateTo,

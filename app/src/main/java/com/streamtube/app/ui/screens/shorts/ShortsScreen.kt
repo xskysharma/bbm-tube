@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Comment
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -50,7 +51,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.streamtube.app.ui.components.GlassSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -570,6 +571,7 @@ private fun ShortPage(video: VideoItem, active: Boolean, shorts: ShortsPlayer, o
             }
             if (!settings.hideComments) RailButton(Icons.AutoMirrored.Filled.Comment, "Comments") { onComments(video) }
             RailButton(Icons.Filled.Share, "Share") { actions.share(video.title, "https://youtube.com/shorts/${video.id}") }
+            if (settings.dlButtons) RailButton(Icons.Filled.Download, "Download") { actions.download(details?.toVideoItem()?.copy(isShort = true) ?: video) }
             RailButton(Icons.Filled.MoreVert, "") { actions.showVideoMenu(details?.toVideoItem()?.copy(isShort = true) ?: video) }
         }
 

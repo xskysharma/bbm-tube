@@ -166,6 +166,7 @@ class ScreensTest {
         override fun openDownloads() { opened += "downloads" }
         override fun openSubscriptionsManager() { opened += "subs" }
         override fun showVideoMenu(video: VideoItem, playlistId: Long?, fromHistory: Boolean) { opened += "menu:${video.id}" }
+        override fun download(video: VideoItem) { opened += "download:${video.id}" }
         override fun share(title: String, url: String) {}
         override fun openUrl(url: String) {}
         override fun toast(message: String, actionLabel: String?, action: (() -> Unit)?) { opened += "toast:$message" }

@@ -37,7 +37,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
-import androidx.compose.material3.AlertDialog
+import com.streamtube.app.ui.components.GlassDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -236,7 +236,7 @@ fun SearchScreen(initial: String?) {
     }
 
     confirmDelete?.let { q ->
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text(q) },
             text = { Text("Remove from search history?") },

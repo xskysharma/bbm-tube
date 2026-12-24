@@ -23,8 +23,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
+import com.streamtube.app.ui.components.GlassDialog
+import com.streamtube.app.ui.components.GlassMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -203,10 +203,8 @@ private fun ChoiceRow(p: PrefItem.Choice) {
                         modifier = Modifier.size(20.dp).rotate(chevron),
                     )
                 }
-                DropdownMenu(
+                GlassMenu(
                     expanded = open, onDismissRequest = { open = false },
-                    shape = MaterialTheme.shapes.medium,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.widthIn(min = 200.dp, max = 300.dp).heightIn(max = 420.dp),
                 ) {
                     p.options.forEachIndexed { i, label ->
@@ -244,7 +242,7 @@ private fun InputRow(p: PrefItem.Input) {
     BaseRow(p.title, p.summary, p.enabled, onClick = { open = true }, leading = { PrefIcon(settingIcon(p.title)) })
     if (open) {
         var text by rememberSaveable { mutableStateOf(p.value) }
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { open = false },
             title = { Text(p.title) },
             text = {
@@ -269,7 +267,7 @@ private fun ActionRow(p: PrefItem.Action) {
         titleColor = if (p.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         leading = { PrefIcon(p.icon ?: settingIcon(p.title), if (p.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) },
     )
-    if (confirming) AlertDialog(
+    if (confirming) GlassDialog(
         onDismissRequest = { confirming = false },
         title = { Text(p.title) },
         text = { Text(p.confirm.orEmpty()) },
@@ -289,13 +287,13 @@ internal fun AccentPicker(title: String, summary: String, colors: List<Pair<Long
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.size(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp), maxItemsInEachRow = 5) {
             colors.forEach { (argb, name) ->
                 val c = Color(argb)
                 val isSel = argb == selected
                 val ring by animateColorAsState(if (isSel) MaterialTheme.colorScheme.onSurface else Color.Transparent, label = "ring")
                 Box(
-                    Modifier.size(36.dp).clip(CircleShape).border(2.dp, ring, CircleShape).padding(4.dp).clip(CircleShape).background(c)
+                    Modifier.size(44.dp).clip(CircleShape).border(2.dp, ring, CircleShape).padding(4.dp).clip(CircleShape).background(c)
                         .clickable(enabled = enabled, role = Role.RadioButton, onClickLabel = name) { onPick(argb) },
                     contentAlignment = Alignment.Center,
                 ) {

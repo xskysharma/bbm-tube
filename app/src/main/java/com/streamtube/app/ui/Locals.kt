@@ -29,6 +29,8 @@ interface AppActions {
     fun openDownloads()
     fun openSubscriptionsManager()
     fun showVideoMenu(video: VideoItem, playlistId: Long? = null, fromHistory: Boolean = false)
+    /** Downloads with the usual choices, or asks first (Settings › Downloads). */
+    fun download(video: VideoItem)
     fun share(title: String, url: String)
     fun openUrl(url: String)
     fun toast(message: String, actionLabel: String? = null, action: (() -> Unit)? = null)

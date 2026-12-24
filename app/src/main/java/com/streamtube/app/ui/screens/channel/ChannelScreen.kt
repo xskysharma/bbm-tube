@@ -43,7 +43,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import com.streamtube.app.ui.components.GlassMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -229,7 +229,7 @@ fun ChannelScreen(url: String, name: String?) {
             IconButton(onClick = { actions.openSearch(title) }) { Icon(Icons.Outlined.Search, "Search") }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
-                DropdownMenu(menu, { menu = false }) {
+                GlassMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text("Share") }, { menu = false; actions.share(title, details?.url ?: url) }, leadingIcon = { Icon(Icons.Outlined.Share, null) })
                     DropdownMenuItem({ Text("Open in browser") }, { menu = false; actions.openUrl(details?.url ?: url) }, leadingIcon = { Icon(Icons.Outlined.OpenInBrowser, null) })
                     DropdownMenuItem({ Text("Copy RSS feed link") }, {

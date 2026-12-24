@@ -21,7 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.streamtube.app.ui.components.GlassSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -41,7 +41,7 @@ import com.streamtube.app.ui.components.NameDialog
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupsSheet(groups: Map<String, Set<String>>, subs: List<Subscription>, onChange: (Map<String, Set<String>>) -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    GlassSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         GroupsEditor(groups, subs, onChange)
     }
 }

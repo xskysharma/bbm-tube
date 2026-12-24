@@ -1,5 +1,6 @@
 package com.streamtube.app.data.ytdlp
 
+import com.streamtube.app.data.prefs.AppSettings
 import com.yausername.youtubedl_android.YoutubeDLRequest
 
 /** The kinds of file a download can make. */
@@ -83,6 +84,11 @@ data class DownloadPlan(
         (format == DownloadFormat.M4a || format == DownloadFormat.Mp4 && height <= 1080)
 
     companion object {
+        /** What the settings ask for, for downloads that start without a question. */
+        fun usual(s: AppSettings) = DownloadPlan(
+            if (s.dlAudioOnly) DownloadFormat.M4a else DownloadFormat.of(s.dlFormat), s.dlQuality, s.dlSubtitles, s.dlCutSponsors,
+        )
+
         fun decode(text: String): DownloadPlan? {
             val p = text.split('|')
             if (p.size != 5) return null

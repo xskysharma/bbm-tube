@@ -27,10 +27,10 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.WatchLater
-import androidx.compose.material3.AlertDialog
+import com.streamtube.app.ui.components.GlassDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.streamtube.app.ui.components.GlassSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -71,7 +71,7 @@ fun VideoMenuSheet(
     val actions = LocalActions.current
     // Actions run on the app scope (c.scope): each item closes the menu, which would cancel a scope of its own first.
     val playing = c.player.state.collectAsState().value.current != null
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    GlassSheet(onDismissRequest = onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             VideoThumbnail(video, Modifier.width(112.dp), shape = RoundedCornerShape(8.dp), showBadges = false)
             Spacer(Modifier.width(12.dp))
@@ -168,7 +168,7 @@ fun SaveToPlaylistSheet(video: VideoItem, onDismiss: () -> Unit) {
     var member by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var creating by remember { mutableStateOf(false) }
     LaunchedEffect(video.id) { member = c.library.playlistsContaining(video.id) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    GlassSheet(onDismissRequest = onDismiss) {
         Text("Save video to...", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         LazyColumn(Modifier.navigationBarsPadding()) {
             items(playlists.filter { it.id != AppDatabase.LIKED }, key = { it.id }) { p ->
@@ -206,7 +206,7 @@ fun SaveToPlaylistSheet(video: VideoItem, onDismiss: () -> Unit) {
 @Composable
 fun NameDialog(title: String, initial: String, confirm: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var text by remember { mutableStateOf(initial) }
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("Name") }, modifier = Modifier.fillMaxWidth()) },

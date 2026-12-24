@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="56dp" android:layout_gravity="center"
+    android:background="@drawable/widget_background" android:gravity="center_vertical"
+    android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="8dp">
+    <TextView
+        android:id="@+id/widget_search"
+        android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:drawableStart="@drawable/ic_widget_search" android:drawablePadding="12dp"
+        android:gravity="center_vertical" android:maxLines="1" android:ellipsize="end"
+        android:text="@string/shortcut_search" android:textColor="#F1F1F1" android:textSize="16sp" />
+    <ImageView
+        android:id="@+id/widget_downloads"
+        android:layout_width="48dp" android:layout_height="48dp" android:padding="12dp"
+        android:contentDescription="@string/shortcut_downloads" android:src="@drawable/ic_widget_downloads" />
+    <ImageView
+        android:id="@+id/widget_history"
+        android:layout_width="48dp" android:layout_height="48dp" android:padding="12dp"
+        android:contentDescription="@string/shortcut_history" android:src="@drawable/ic_widget_history" />
+</LinearLayout>

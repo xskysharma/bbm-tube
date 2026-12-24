@@ -355,6 +355,9 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads WHERE videoId = :vid AND status = 'done' LIMIT 1")
     suspend fun completedFor(vid: String): DownloadEntity?
 
+    @Query("SELECT * FROM downloads WHERE videoId = :vid ORDER BY id DESC LIMIT 1")
+    suspend fun latest(vid: String): DownloadEntity?
+
     @Query("SELECT * FROM downloads WHERE status = 'waiting' ORDER BY id LIMIT 1")
     suspend fun nextWaiting(): DownloadEntity?
 

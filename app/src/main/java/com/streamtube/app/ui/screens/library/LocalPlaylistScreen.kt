@@ -31,9 +31,9 @@ import androidx.compose.material.icons.outlined.PlaylistRemove
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material.icons.outlined.VideoLibrary
-import androidx.compose.material3.AlertDialog
+import com.streamtube.app.ui.components.GlassDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
+import com.streamtube.app.ui.components.GlassMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -139,7 +139,7 @@ fun LocalPlaylistScreen(id: Long) {
         BackTopBar("") {
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
-                DropdownMenu(menu, { menu = false }) {
+                GlassMenu(menu, { menu = false }) {
                     if (!system) DropdownMenuItem({ Text("Rename") }, { menu = false; renaming = true }, leadingIcon = { Icon(Icons.Outlined.Edit, null) })
                     if (items.isNotEmpty()) DropdownMenuItem({ Text("Download all") }, { menu = false; downloading = true }, leadingIcon = { Icon(Icons.Outlined.Download, null) })
                     DropdownMenuItem({ Text("Share as YouTube link") }, {
@@ -216,7 +216,7 @@ fun LocalPlaylistScreen(id: Long) {
         renaming = false
         scope.launch { c.library.renamePlaylist(id, n) }
     }
-    if (deleting) AlertDialog(
+    if (deleting) GlassDialog(
         onDismissRequest = { deleting = false },
         title = { Text(if (system) "Remove all videos?" else "Delete \"$name\"?") },
         text = { Text(if (system) "Every video will be removed from $name." else "The playlist and its list of videos will be deleted. This can't be undone.") },

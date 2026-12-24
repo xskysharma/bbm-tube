@@ -166,6 +166,9 @@ private val ACCENTS = listOf(
     0xFFAB47BC to R.string.settings_accent_purple,
     0xFF00BFA5 to R.string.settings_accent_teal,
     0xFFF0307E to R.string.settings_accent_pink,
+    0xFFFF6D3A to R.string.settings_accent_coral,
+    0xFF7C83FF to R.string.settings_accent_indigo,
+    0xFFA4D65E to R.string.settings_accent_lime,
 )
 
 private val QUALITIES = listOf(0 to "Auto", 2160 to "2160p (4K)", 1440 to "1440p", 1080 to "1080p", 720 to "720p", 480 to "480p", 360 to "360p", 240 to "240p", 144 to "144p")
@@ -278,6 +281,7 @@ private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
             s.showNavLabels, icon = Icons.AutoMirrored.Outlined.Label,
         ) { e.set(K.showNavLabels, it) },
         PrefItem.Toggle("Glass navigation bar", "The bar floats over the page as frosted glass", "The bar has its own solid row", s.glassBar, icon = Icons.Outlined.BlurOn) { e.set(K.glassBar, it) },
+        PrefItem.Toggle("Glass theme", "Menus, sheets and dialogs are frosted glass over the page", "Menus, sheets and dialogs are solid", s.glassTheme, icon = Icons.Outlined.BlurOn) { e.set(K.glassTheme, it) },
         PrefItem.Toggle("Coloured pages", "Channel and playlist pages take on the colour of their picture", "Pages keep the plain background", s.pageTint, icon = Icons.Outlined.Palette) { e.set(K.pageTint, it) },
         PrefItem.Toggle("Highest refresh rate", "Asks the screen for its fastest mode (120 Hz on the Find X9 Pro)", "Android picks the refresh rate", s.highRefresh, icon = Icons.Outlined.Speed) { e.set(K.highRefresh, it) },
         PrefItem.Group(context.getString(R.string.settings_language_group)),
@@ -501,10 +505,14 @@ private fun downloadItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = list
     PrefItem.Toggle("Audio only by default", "Downloads save just the audio (M4A)", "Downloads save video with audio", s.dlAudioOnly) { e.set(K.dlAudioOnly, it) },
     PrefItem.Toggle("Put subtitles in videos", "English and the original language, when there are any", "Videos are saved without subtitles", s.dlSubtitles) { e.set(K.dlSubtitles, it) },
     PrefItem.Toggle("Cut out sponsors", "Sponsored parts are removed from the file", "Downloads keep the whole video", s.dlCutSponsors) { e.set(K.dlCutSponsors, it) },
+    PrefItem.Custom("Download folder", "sd card storage save usb location") { com.streamtube.app.ui.components.FolderRow(Modifier.padding(horizontal = 20.dp)) },
+    PrefItem.Toggle("Download buttons", "Videos and Shorts have their own download button", "Download is in the ⋮ menu and under the player", s.dlButtons) { e.set(K.dlButtons, it) },
+    PrefItem.Toggle("One-tap downloads", "The button starts at once, with the choices on this page", "The button asks for format and quality first", s.dlOneTap) { e.set(K.dlOneTap, it) },
+    PrefItem.Toggle("Save new uploads by itself", "New videos from channels whose bell is on are downloaded, about once an hour", "New uploads only bring a notification", s.dlNewUploads) { e.set(K.dlNewUploads, it) },
     PrefItem.Toggle("Download on Wi-Fi only", "Downloads wait for an unmetered network", "Downloads use any network", s.dlWifiOnly) { e.set(K.dlWifiOnly, it) },
     PrefItem.Toggle(
         "Save to Downloads folder", "Files go to Download/BBM-Tube, visible to other apps", "Files stay private to BBM-Tube",
-        s.dlPublicFolder, enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
+        s.dlPublicFolder, enabled = s.dlFolder.isEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
     ) { e.set(K.dlPublicFolder, it) },
     PrefItem.Action("Open downloads", null, Icons.AutoMirrored.Outlined.ArrowForward) { e.actions.openDownloads() },
 )

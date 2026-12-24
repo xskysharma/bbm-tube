@@ -1,6 +1,13 @@
 package com.streamtube.app.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,7 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.streamtube.app.ui.components.GlassSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -53,6 +60,8 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
     var quality by remember { mutableIntStateOf(s.dlQuality) }
     var subtitles by remember { mutableStateOf(s.dlSubtitles) }
     var cut by remember { mutableStateOf(s.dlCutSponsors) }
+    var picked by remember { mutableStateOf(batch.map { it.id }.toSet()) }
+    var picking by remember { mutableStateOf(false) }
     // What yt-dlp says about another site's link; a link it can't read still can be tried.
     val found by produceState(video, video.id) {
         if (otherSite) runCatching { c.ytdlp.info(video.id) }.onSuccess { j ->
@@ -62,11 +71,30 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
             )
         }.onFailure { value = video.copy(channelName = it.message ?: "yt-dlp can't read this link") }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    GlassSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
-            Text(if (batch.isEmpty()) "Download" else "Download ${batch.size} videos", style = MaterialTheme.typography.titleLarge)
+            Text(if (batch.isEmpty()) "Download" else "Download ${picked.size} of ${batch.size} videos", style = MaterialTheme.typography.titleLarge)
             Text(found.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (otherSite) Text(found.channelName.ifBlank { "Looking up this link…" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (batch.isNotEmpty()) {
+                Row {
+                    TextButton(onClick = { picking = !picking }) { Text(if (picking) "Hide the list" else "Choose videos") }
+                    if (picking) TextButton(onClick = { picked = if (picked.isEmpty()) batch.map { it.id }.toSet() else emptySet() }) { Text(if (picked.isEmpty()) "Select all" else "Select none") }
+                }
+                // The list has a height of its own, so it can scroll inside the sheet.
+                if (picking) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
+                    items(batch) { v ->
+                        val on = v.id in picked
+                        Row(
+                            Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox) { picked = if (on) picked - v.id else picked + v.id },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(on, null, Modifier.padding(12.dp))
+                            Text(v.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(8.dp))
             DownloadFormat.entries.forEach { f ->
                 Row(Modifier.fillMaxWidth().clickable { format = f }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -85,18 +113,20 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
                 Option("Put subtitles in the file", "English and the original language, when there are any", subtitles) { subtitles = it }
             }
             if (!otherSite) Option("Cut out sponsors", "Removes the parts SponsorBlock users marked", cut) { cut = it }
+            FolderRow()
             Spacer(Modifier.height(12.dp))
-            Button(onClick = {
+            Button(enabled = batch.isEmpty() || picked.isNotEmpty(), onClick = {
                 val plan = DownloadPlan(format, quality, subtitles && !format.audio, cut && !otherSite)
                 val item = found
+                val chosen = batch.filter { it.id in picked }
                 // The app scope: closing the sheet would cancel a scope of its own before the download is queued.
                 c.scope.launch {
                     c.settings.set(K.dlFormat, format.key)
                     c.settings.set(K.dlSubtitles, subtitles)
                     c.settings.set(K.dlCutSponsors, cut)
-                    if (batch.isEmpty()) c.downloads.enqueue(item, plan) else c.downloads.enqueueAll(batch, plan)
+                    if (batch.isEmpty()) c.downloads.enqueue(item, plan) else c.downloads.enqueueAll(chosen, plan)
                 }
-                actions.toast(if (batch.isEmpty()) "Download started" else "${batch.size} downloads queued", "View") { actions.openDownloads() }
+                actions.toast(if (batch.isEmpty()) "Download started" else "${chosen.size} downloads queued", "View") { actions.openDownloads() }
                 onDismiss()
             }, modifier = Modifier.fillMaxWidth()) { Text("Download") }
         }

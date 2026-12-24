@@ -34,16 +34,16 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.bbm.tube"
+        applicationId = "app.bbmtube.player"
         minSdk = 26
         targetSdk = 36
-        versionCode = 102
-        versionName = "1.0.2"
+        versionCode = 103
+        versionName = "1.0.3"
         // Where in-app updates come from, as owner/name; it can also be set in the app (Settings › About).
         buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("xskysharma/bbm-tube")}\"")
         vectorDrawables { useSupportLibrary = true }
-        // yt-dlp's Python and FFmpeg are big: only the phone's own kind is packed.
-        ndk { abiFilters += providers.gradleProperty("abi").getOrElse("arm64-v8a") }
+        // 64-bit phones and older 32-bit ones, in one file. -Pabi=x86_64 makes one for the emulator.
+        ndk { abiFilters += providers.gradleProperty("abi").getOrElse("arm64-v8a,armeabi-v7a").split(',') }
     }
 
     signingConfigs {

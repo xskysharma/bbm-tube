@@ -86,6 +86,7 @@ import com.streamtube.app.data.ResolvedLink
 import com.streamtube.app.data.model.VideoItem
 import com.streamtube.app.player.PlayerEvent
 import com.streamtube.app.ui.components.DownloadDialog
+import com.streamtube.app.ui.components.LocalGlass
 import com.streamtube.app.ui.components.SaveToPlaylistSheet
 import com.streamtube.app.ui.components.VideoMenuSheet
 import com.streamtube.app.ui.focusRing
@@ -175,6 +176,20 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 override fun openDownloads() { collapsePlayer(); nav.navigate(DownloadsRoute) }
                 override fun openSubscriptionsManager() { nav.navigate(ChannelsRoute) }
                 override fun showVideoMenu(video: VideoItem, playlistId: Long?, fromHistory: Boolean) { menuFor = MenuTarget(video, playlistId, fromHistory) }
+                override fun download(video: VideoItem) {
+                    val s = container.settings.current
+                    if (!s.dlOneTap) { downloadFor = video; return }
+                    // The app scope: the page may be gone before the row is written.
+                    container.scope.launch {
+                        val had = container.db.downloads().latest(video.id)
+                        val message = when (had?.status) {
+                            null, com.streamtube.app.data.db.DownloadEntity.FAILED -> { container.downloads.enqueueAll(listOf(video), com.streamtube.app.data.ytdlp.DownloadPlan.usual(s)); "Download started" }
+                            com.streamtube.app.data.db.DownloadEntity.DONE -> "Already downloaded"
+                            else -> "Already downloading"
+                        }
+                        toast(message, "View") { openDownloads() }
+                    }
+                }
                 override fun share(title: String, url: String) {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url).putExtra(Intent.EXTRA_SUBJECT, title)
                     context.startActivity(Intent.createChooser(send, "Share").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -312,7 +327,9 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             }
             val currentTab = activeTab ?: start::class.qualifiedName
 
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            val behindGlass = dev.chrisbanes.haze.rememberHazeState()
+            CompositionLocalProvider(LocalGlass provides if (settings.glassTheme) behindGlass else null) {
+            Box(Modifier.fillMaxSize().then(if (settings.glassTheme) Modifier.hazeSource(behindGlass) else Modifier).background(MaterialTheme.colorScheme.background)) {
                 // With the glass bar each page ends at the screen's edge: lists leave room at their end
                 // (LocalBarInset), and pages that aren't lists stop above the bar.
                 @Composable fun Above(height: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) =
@@ -436,6 +453,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             saveFor?.let { v -> SaveToPlaylistSheet(v) { saveFor = null } }
             com.streamtube.app.ui.components.UpdateDialog(container.updater)
             downloadFor?.let { v -> DownloadDialog(v) { downloadFor = null } }
+            }
         }
     }
 }

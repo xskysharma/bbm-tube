@@ -35,7 +35,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Tv
-import androidx.compose.material3.AlertDialog
+import com.streamtube.app.ui.components.GlassDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -125,7 +125,7 @@ fun AccountScreen(onWebSignIn: () -> Unit) {
         }
     }
     if (confirmSignOut) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { confirmSignOut = false },
             title = { Text("Sign out?") },
             text = { Text("BBM-Tube forgets your account on this device and asks Google to revoke its access. Your local subscriptions, playlists and history stay.") },

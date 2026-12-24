@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material3.Icon
@@ -211,6 +212,9 @@ fun VideoCard(
                     )
                 }
             }
+            if (s.dlButtons && !video.isLive) IconButton(onClick = { actions.download(video) }, modifier = Modifier.offset(x = 6.dp, y = (-8).dp)) {
+                Icon(Icons.Outlined.Download, "Download", Modifier.size(20.dp))
+            }
             IconButton(onClick = { actions.showVideoMenu(video) }, modifier = Modifier.offset(y = (-8).dp)) {
                 Icon(Icons.Filled.MoreVert, "More", Modifier.size(20.dp))
             }
@@ -267,8 +271,13 @@ fun VideoRow(
             val meta = metaLine(video, s.hideViewCounts, includeChannel = false)
             if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
-        IconButton(onClick = { actions.showVideoMenu(video, playlistId, fromHistory) }, modifier = Modifier.offset(y = (-6).dp)) {
-            Icon(Icons.Filled.MoreVert, "More", Modifier.size(20.dp))
+        Column {
+            IconButton(onClick = { actions.showVideoMenu(video, playlistId, fromHistory) }, modifier = Modifier.offset(y = (-6).dp)) {
+                Icon(Icons.Filled.MoreVert, "More", Modifier.size(20.dp))
+            }
+            if (s.dlButtons && !video.isLive) IconButton(onClick = { actions.download(video) }, modifier = Modifier.offset(y = (-6).dp)) {
+                Icon(Icons.Outlined.Download, "Download", Modifier.size(20.dp))
+            }
         }
     }
 }
