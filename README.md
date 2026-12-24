@@ -14,7 +14,7 @@ An ad-free YouTube app for personal use on 64-bit ARM phones with Android 8 or n
 
 ## Install
 
-1. Download the APK from the [latest release](https://github.com/skyy666/bbm-tube/releases/latest) on your phone.
+1. Download the APK from the [latest release](https://github.com/xskysharma/bbm-tube/releases/latest) on your phone.
 2. Open it and allow installation from that source.
 
 New versions then arrive in the app: it looks for them here once a day and asks before installing. You can also check by hand under Settings, About.
