@@ -138,6 +138,12 @@ fun DownloadsScreen() {
     val context = LocalContext.current
     val list by c.downloads.downloads.collectAsState(null)
     val pace by c.downloads.pace.collectAsState()
+    val meterNow by produceState(System.nanoTime() / 1_000_000L, pace.isNotEmpty()) {
+        while (pace.isNotEmpty()) {
+            value = System.nanoTime() / 1_000_000L
+            kotlinx.coroutines.delay(1000)
+        }
+    }
     var filter by rememberSaveable { mutableStateOf(DownloadFilter.All) }
     var sort by rememberSaveable { mutableStateOf(DownloadSort.Newest) }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -228,7 +234,7 @@ fun DownloadsScreen() {
             if (groups.active.isNotEmpty()) {
                 wide("active-header") {
                     val running = groups.active.any { it.status != DownloadEntity.PAUSED && it.status != DownloadEntity.MERGING }
-                    val total = pace.values.sumOf { it.bytesPerSec }
+                    val total = groups.active.filter { it.status == DownloadEntity.RUNNING }.sumOf { pace[it.id]?.takeIf { meterNow - it.sampledAt < 5000L }?.bytesPerSec ?: 0L }
                     Header("In progress", listOfNotNull("${groups.active.size}", if (total > 0) "${Format.bytes(total)}/s" else null).joinToString(" • ")) {
                         // The waiting ones first: pausing a running one would start them.
                         if (running) SmallAction(Icons.Rounded.Pause, "Pause all") { work { groups.active.sortedBy { if (it.status == DownloadEntity.WAITING) 0 else 1 }.forEach { c.downloads.pause(it) } } }
@@ -237,7 +243,7 @@ fun DownloadsScreen() {
                 }
                 items(groups.active, key = { it.id }) { d ->
                     ActiveCard(
-                        d, pace[d.id], Modifier.animateItem(),
+                        d, pace[d.id]?.let { if (meterNow - it.sampledAt >= 5000L) it.copy(bytesPerSec = 0, secondsLeft = -1) else it }, Modifier.animateItem(),
                         onPause = { work { if (d.status == DownloadEntity.PAUSED) c.downloads.resume(d) else c.downloads.pause(d) } }, onCancel = { deleting = listOf(d) },
                     )
                 }
@@ -432,8 +438,10 @@ private fun ActiveCard(d: DownloadEntity, pace: Pace?, modifier: Modifier, onPau
     val paused = d.status == DownloadEntity.PAUSED
     Column(modifier.fillMaxWidth().clip(CardShape).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Picture(d, Modifier.width(104.dp), badge = false)
-            Spacer(Modifier.width(12.dp))
+            if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 360) {
+                Picture(d, Modifier.width(76.dp), badge = false)
+                Spacer(Modifier.width(10.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(d.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(Format.meta(d.qualityLabel, d.channelName.ifBlank { null }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -442,11 +450,30 @@ private fun ActiveCard(d: DownloadEntity, pace: Pace?, modifier: Modifier, onPau
             RoundAction(Icons.Rounded.Close, "Cancel", onCancel, quiet = true)
         }
         Spacer(Modifier.height(12.dp))
-        FlowBar(d)
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(statusText(d, pace), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (!paused) Text(percent(d), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        val running = d.status == DownloadEntity.RUNNING
+        if (running && d.progress <= 0f) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        else FlowBar(d)
+        Spacer(Modifier.height(10.dp))
+        val label = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+        val speed = pace?.bytesPerSec ?: 0L
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (!running) statusText(d) else if (speed > 0) Format.bytes(speed) + "/s" else "Measuring speed…",
+                style = label, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+            if (running && d.progress > 0) Text(percent(d), style = label, fontWeight = FontWeight.Bold)
+        }
+        if (running || paused) {
+            val total = pace?.total?.takeIf { it > 0 } ?: d.totalBytes
+            val received = pace?.received?.takeIf { it >= 0 } ?: if (d.totalBytes > 0) (d.progress / 0.97f * d.totalBytes).toLong().coerceIn(0L, d.totalBytes) else -1L
+            val sizes = when {
+                total > 0 && received >= 0 -> Format.bytes(received) + " / " + Format.bytes(total)
+                received >= 0 -> Format.bytes(received) + " received"
+                total > 0 -> Format.bytes(total)
+                else -> "Size unknown"
+            }
+            val prefix = if (pace?.part == true && total > 0) "Current part ≈ " else ""
+            val eta = pace?.takeIf { running && speed > 0 && it.secondsLeft > 0 }?.let { timeLeft(it.secondsLeft) }
+            Text(Format.meta(prefix + sizes, eta), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp))
         }
     }
 }
