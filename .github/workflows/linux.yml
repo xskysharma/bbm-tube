@@ -15,7 +15,8 @@ permissions:
 
 concurrency:
   group: linux-${{ github.ref }}
-  cancel-in-progress: true
+  # the engine takes long to build, and is kept for later runs once it is done
+  cancel-in-progress: false
 
 jobs:
   program:
