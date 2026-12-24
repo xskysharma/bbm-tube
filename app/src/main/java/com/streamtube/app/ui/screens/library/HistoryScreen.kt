@@ -29,8 +29,8 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
+import com.streamtube.app.ui.components.GlassDialog
+import com.streamtube.app.ui.components.GlassMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -104,7 +104,7 @@ fun HistoryScreen() {
             IconButton(onClick = { searching = !searching; if (!searching) query = "" }) { Icon(if (searching) Icons.Outlined.Close else Icons.Outlined.Search, "Search history") }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.DeleteSweep, "History options") }
-                DropdownMenu(menu, { menu = false }) {
+                GlassMenu(menu, { menu = false }) {
                     DropdownMenuItem(
                         text = { Text("Clear all watch history") },
                         leadingIcon = { Icon(Icons.Outlined.Delete, null) },
@@ -179,7 +179,7 @@ fun HistoryScreen() {
             }
         }
     }
-    if (confirmClear) AlertDialog(
+    if (confirmClear) GlassDialog(
         onDismissRequest = { confirmClear = false },
         title = { Text("Clear watch history?") },
         text = { Text("All videos you've watched and their resume positions will be removed. This can't be undone.") },

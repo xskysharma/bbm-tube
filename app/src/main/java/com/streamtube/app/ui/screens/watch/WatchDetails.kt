@@ -62,6 +62,7 @@ import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.Share
@@ -122,7 +123,7 @@ import com.streamtube.app.ui.components.shimmer
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import com.streamtube.app.util.Format
 
-enum class WatchPanel { Description, Comments, Chapters, Queue, LiveChat, Transcript }
+enum class WatchPanel { Description, Comments, Chapters, Queue, LiveChat, Transcript, Lyrics }
 
 /** Returns a handler for links in descriptions and comments. */
 @Composable
@@ -238,6 +239,7 @@ fun WatchDetails(
                     }
                 }
                 if (d?.captions?.isNotEmpty() == true) item { ActionPill(Icons.Outlined.Subtitles, "Transcript") { onPanel(WatchPanel.Transcript) } }
+                if (d != null && !v.isLive && (d.category.equals("Music", ignoreCase = true) || d.channelName.endsWith(" - Topic"))) item { ActionPill(Icons.Outlined.Lyrics, "Lyrics") { onPanel(WatchPanel.Lyrics) } }
                 if (!v.isLive) item {
                     ActionPill(Icons.Outlined.Headphones, if (state.audioOnly) "Audio only: on" else "Audio only", selected = state.audioOnly) { manager.setAudioOnly(!state.audioOnly) }
                 }

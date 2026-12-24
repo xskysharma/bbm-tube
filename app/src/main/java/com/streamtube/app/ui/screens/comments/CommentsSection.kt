@@ -57,9 +57,9 @@ import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material3.AlertDialog
+import com.streamtube.app.ui.components.GlassDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import com.streamtube.app.ui.components.GlassMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -222,7 +222,7 @@ fun CommentsSection(
     LaunchedEffect(draft) { if (draft !is Draft.New) runCatching { focus.requestFocus() } }
 
     deleting?.let { c ->
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Delete comment?") },
             text = { Text("Delete your comment permanently?") },
@@ -392,7 +392,7 @@ private fun CommentRow(c: WebComment, row: CommentRowActions, small: Boolean = f
         }
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Comment actions", Modifier.size(18.dp)) }
-            DropdownMenu(menu, { menu = false }) {
+            GlassMenu(menu, { menu = false }) {
                 DropdownMenuItem({ Text("Reply") }, leadingIcon = { Icon(Icons.Outlined.ChatBubbleOutline, null) }, onClick = { menu = false; row.onReply(c) })
                 if (mine && c.edit != null) DropdownMenuItem({ Text("Edit") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; row.onEdit(c) })
                 if (mine && c.deleteActions.isNotEmpty()) DropdownMenuItem({ Text("Delete") }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { menu = false; row.onDelete(c) })

@@ -31,8 +31,8 @@ import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
+import com.streamtube.app.ui.components.GlassDialog
+import com.streamtube.app.ui.components.GlassMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -142,7 +142,7 @@ fun DownloadsScreen() {
         }
     }
     confirmDelete?.let { d ->
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text(if (d.status == DownloadEntity.DONE) "Delete download?" else "Cancel download?") },
             text = { Text("\"${d.title}\" will be removed from this device.") },
@@ -203,7 +203,7 @@ private fun DownloadRow(
         }
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More", Modifier.size(20.dp)) }
-            DropdownMenu(menu, { menu = false }) {
+            GlassMenu(menu, { menu = false }) {
                 if (done) {
                     DropdownMenuItem({ Text("Play") }, { menu = false; onOpen() }, leadingIcon = { Icon(Icons.Outlined.PlayArrow, null) })
                     DropdownMenuItem({ Text("Open with…") }, { menu = false; onOpenExternally() }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null) })

@@ -2,15 +2,15 @@
 <!-- What a long press on the app's icon offers. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut android:shortcutId="search" android:icon="@drawable/ic_shortcut_search" android:shortcutShortLabel="@string/shortcut_search">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.bbm.tube" android:targetClass="com.streamtube.app.MainActivity" android:data="streamtube://open/search" />
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.bbmtube.player" android:targetClass="com.streamtube.app.MainActivity" android:data="streamtube://open/search" />
     </shortcut>
     <shortcut android:shortcutId="downloads" android:icon="@drawable/ic_shortcut_downloads" android:shortcutShortLabel="@string/shortcut_downloads">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.bbm.tube" android:targetClass="com.streamtube.app.MainActivity" android:data="streamtube://open/downloads" />
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.bbmtube.player" android:targetClass="com.streamtube.app.MainActivity" android:data="streamtube://open/downloads" />
     </shortcut>
     <shortcut android:shortcutId="history" android:icon="@drawable/ic_shortcut_history" android:shortcutShortLabel="@string/shortcut_history">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.bbm.tube" android:targetClass="com.streamtube.app.MainActivity" android:data="streamtube://open/history" />
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.bbmtube.player" android:targetClass="com.streamtube.app.MainActivity" android:data="streamtube://open/history" />
     </shortcut>
     <shortcut android:shortcutId="incognito" android:icon="@drawable/ic_shortcut_incognito" android:shortcutShortLabel="@string/shortcut_incognito">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.bbm.tube" android:targetClass="com.streamtube.app.MainActivity" android:data="streamtube://open/incognito" />
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.bbmtube.player" android:targetClass="com.streamtube.app.MainActivity" android:data="streamtube://open/incognito" />
     </shortcut>
 </shortcuts>

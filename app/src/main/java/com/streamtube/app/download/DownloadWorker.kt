@@ -62,7 +62,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             val row = dao.get(id)
             if (row == null) { // removed from the list while it was being saved
                 path?.let { File(it).delete() }
-                uri?.let { applicationContext.contentResolver.delete(android.net.Uri.parse(it), null, null) }
+                uri?.let { runCatching { Folders.delete(applicationContext, android.net.Uri.parse(it)) } }
                 return Result.success()
             }
             dao.update(row.copy(status = DownloadEntity.DONE, progress = 1f, totalBytes = made.file.length(), title = made.title ?: row.title,
@@ -211,20 +211,19 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             ?: h264.minByOrNull { q(it) }
     }
 
-    /** Fetches in 8 MiB ranges: YouTube throttles or cuts off long single requests. */
+    /** Several connections when the length is known; otherwise one, range after range. */
     private suspend fun fetch(s: MediaStream, out: File, onProgress: suspend (Long) -> Unit) = withContext(Dispatchers.IO) {
-        val chunk = 8L * 1024 * 1024
+        if (s.contentLength > 0) return@withContext RangeFetch.fetch(Http.mediaClient, s.url, s.contentLength, out, onProgress = onProgress)
+        val chunk = RangeFetch.CHUNK
         var pos = 0L
-        val length = s.contentLength
         FileOutputStream(out).use { fos ->
             val buf = ByteArray(64 * 1024)
-            while (length <= 0 || pos < length) {
+            while (true) {
                 coroutineContext.ensureActive()
-                val end = if (length > 0) minOf(pos + chunk, length) - 1 else pos + chunk - 1
-                val req = Request.Builder().url(s.url).header("Range", "bytes=$pos-$end").header("User-Agent", Http.BROWSER_UA).build()
+                val req = Request.Builder().url(s.url).header("Range", "bytes=$pos-${pos + chunk - 1}").header("User-Agent", Http.BROWSER_UA).build()
                 var got = 0L
                 Http.mediaClient.newCall(req).execute().use { r ->
-                    if (r.code == 416 && length <= 0 && pos > 0) return@withContext
+                    if (r.code == 416 && pos > 0) return@withContext
                     if (!r.isSuccessful) throw IOException("Server answered HTTP ${r.code}")
                     r.body.byteStream().use { input ->
                         while (true) {
@@ -237,8 +236,8 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                         }
                     }
                 }
-                if (got == 0L && (length > 0 || pos == 0L)) throw IOException("The download stopped before it was complete")
-                if (length <= 0 && got < chunk) break
+                if (got == 0L && pos == 0L) throw IOException("The download stopped before it was complete")
+                if (got < chunk) break
             }
         }
     }
@@ -279,9 +278,18 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         }
     }
 
-    /** Moves the finished file to Downloads/BBM-Tube, or the app's own folder before Android 10. */
+    /** Moves the finished file to the chosen folder or Downloads/BBM-Tube, or the app's own folder before Android 10. */
     private fun publish(file: File, name: String, mime: String): Pair<String?, String?> {
         val ctx = applicationContext
+        val folder = container.settings.current.dlFolder
+        if (folder.isNotEmpty()) try {
+            if (!Folders.usable(ctx, folder)) throw IOException("The chosen folder can't be reached")
+            return null to Folders.save(ctx, folder, file, name, mime).toString()
+        } catch (e: Exception) {
+            // A removed SD card or a full one is no reason to lose the file: it goes to the usual place.
+            android.util.Log.w("DownloadWorker", "couldn't save to the chosen folder", e)
+            misplaced = true
+        }
         if (container.settings.current.dlPublicFolder && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val uri = DownloadRepository.publicOutput(ctx, name, mime)
             if (uri != null) {
@@ -301,6 +309,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         file.copyTo(dest, overwrite = true)
         return dest.absolutePath to null
     }
+
+    /** Whether the file went to the usual place because the chosen folder couldn't take it. */
+    private var misplaced = false
 
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && notifications.getNotificationChannel(CHANNEL) == null) {
@@ -338,7 +349,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val n = NotificationCompat.Builder(applicationContext, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(e.title)
-            .setContentText(if (ok) "Download complete" else "Download failed${error?.let { ": $it" } ?: ""}")
+            .setContentText(if (ok) (if (misplaced) "Saved to Download/BBM-Tube: the chosen folder couldn't be used" else "Download complete") else "Download failed${error?.let { ": $it" } ?: ""}")
             .setAutoCancel(true)
             .setContentIntent(openApp())
             .build()

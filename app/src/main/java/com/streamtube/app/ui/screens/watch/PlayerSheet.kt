@@ -655,6 +655,7 @@ private fun PanelContent(
         WatchPanel.Chapters -> if (d != null) ChaptersPanel(manager, d, close)
         WatchPanel.Queue -> QueuePanel(manager, state, close)
         WatchPanel.LiveChat -> LiveChatPanel(vm, close)
+        WatchPanel.Lyrics -> if (d != null) LyricsPanel(manager, d, close)
         WatchPanel.Transcript -> if (d != null) TranscriptPanel(manager, d, close)
     }
 }

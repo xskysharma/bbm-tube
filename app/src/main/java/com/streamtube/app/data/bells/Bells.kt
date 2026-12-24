@@ -31,6 +31,7 @@ import com.streamtube.app.data.YouTubeRepository
 import com.streamtube.app.data.db.AppDatabase
 import com.streamtube.app.data.db.Bell
 import com.streamtube.app.data.model.VideoItem
+import com.streamtube.app.data.ytdlp.DownloadPlan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -61,20 +62,20 @@ class Bells(private val context: Context, private val db: AppDatabase, private v
     }
 
     /** Asks every belled channel's feed for uploads newer than the last one notified. */
-    suspend fun check() = coroutineScope {
+    suspend fun check(): List<VideoItem> = coroutineScope {
         val gate = Semaphore(4)
         db.bells().list().map { bell ->
             async {
                 gate.withPermit {
-                    val feed = try { yt.channelFeed(bell.channelUrl) } catch (e: CancellationException) { throw e } catch (_: Exception) { return@withPermit }
+                    val feed = try { yt.channelFeed(bell.channelUrl) } catch (e: CancellationException) { throw e } catch (_: Exception) { return@withPermit emptyList() }
                     val fresh = newUploads(feed, bell.lastUploadAt)
-                    if (fresh.isEmpty()) return@withPermit
+                    if (fresh.isEmpty()) return@withPermit fresh
                     db.bells().setLast(bell.channelUrl, fresh.maxOf { it.uploadedAt ?: 0 })
                     fresh.forEach { notify(it, bell) }
+                    fresh
                 }
             }
-        }.awaitAll()
-        Unit
+        }.awaitAll().flatten()
     }
 
     private suspend fun notify(v: VideoItem, bell: Bell) {
@@ -123,7 +124,10 @@ class Bells(private val context: Context, private val db: AppDatabase, private v
 
 class BellWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        (applicationContext as StreamTubeApp).container.bells.check()
+        val c = (applicationContext as StreamTubeApp).container
+        val fresh = c.bells.check()
+        val s = c.settings.current
+        if (s.dlNewUploads) c.downloads.enqueueAll(fresh.filter { !it.isLive }, DownloadPlan.usual(s))
         return Result.success()
     }
 }

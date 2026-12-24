@@ -82,7 +82,7 @@ class DownloadRepository(
 
     suspend fun delete(d: DownloadEntity) = withContext(Dispatchers.IO) {
         WorkManager.getInstance(context).cancelUniqueWork("download-${d.id}")
-        d.contentUri?.let { runCatching { context.contentResolver.delete(Uri.parse(it), null, null) } }
+        d.contentUri?.let { runCatching { Folders.delete(context, Uri.parse(it)) } }
         d.filePath?.let { runCatching { File(it).delete() } }
         db.downloads().delete(d.id)
         pump()

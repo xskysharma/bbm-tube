@@ -2,12 +2,14 @@
 
 # BBM-Tube
 
-An ad-free YouTube app for personal use, on Android (64-bit ARM, Android 8 or newer) and on Linux (64-bit Intel or AMD).
+An ad-free YouTube app for personal use, on Android (ARM phones, Android 8 or newer) and on Linux (64-bit Intel or AMD).
 
 * **Live rewind:** up to four hours back where the channel allows it; tap LIVE to return.
 * **Two engines:** a built-in extractor and yt-dlp with its own Python, FFmpeg and QuickJS. yt-dlp steps in when the first fails and updates itself from its GitHub releases.
-* **Downloads:** MP4, best quality, M4A, MP3 and Opus, with subtitles, chapters and SponsorBlock cuts; also from other sites yt-dlp supports.
+* **Downloads:** MP4, best quality, M4A, MP3 and Opus, with subtitles, chapters and SponsorBlock cuts; also from other sites yt-dlp supports. Files go to a folder you pick, on the phone, an SD card or a USB drive. Videos and Shorts have a download button, playlists let you choose videos, and new uploads can be saved by themselves.
 * **Watching:** background play, picture-in-picture, SponsorBlock, searchable transcripts, on-device caption translation, upload bells, screenshots, frame stepping, volume boost, equaliser, screen lock, incognito.
+* **Music:** lyrics from LRCLIB that follow the song, where it has them.
+* **Look:** ten accent colours, a frosted glass theme, and a search widget for the home screen.
 * **Your library:** subscription groups, blocked words and patterns (`/part \d+/`), automatic backups, whole playlists as downloads.
 * **In-app updates** from the GitHub releases of a repository you choose (below).
 * **No account needed.** Signing in is only for things that belong to an account, such as posting comments.
@@ -37,6 +39,8 @@ Your data is in `~/.local/share/BBM-Tube`, and backups are in `Documents/BBM-Tub
 
 1. Download the APK from the [latest release](https://github.com/xskysharma/bbm-tube/releases/latest) on your phone.
 2. Open it and allow installation from that source.
+
+If Android says the app was not installed, remove any BBM-Tube already on the phone, also from a cloned-apps or second-user space, and try again. From version 1.0.3 the app has a new package name, so it installs next to an older copy; move your data with Settings, Backup in both.
 
 New versions then arrive in the app: it looks for them here once a day and asks before installing. You can also check by hand under Settings, About.
 

@@ -101,6 +101,9 @@
     <string name="settings_accent_purple">Purple</string>
     <string name="settings_accent_teal">Teal</string>
     <string name="settings_accent_pink">Pink</string>
+    <string name="settings_accent_coral">Coral</string>
+    <string name="settings_accent_indigo">Indigo</string>
+    <string name="settings_accent_lime">Lime</string>
     <plurals name="settings_column_count">
         <item quantity="one">%1$d column</item>
         <item quantity="other">%1$d columns</item>

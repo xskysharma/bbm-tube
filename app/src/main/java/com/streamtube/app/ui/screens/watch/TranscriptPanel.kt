@@ -29,7 +29,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import com.streamtube.app.ui.components.GlassMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -95,7 +95,7 @@ fun TranscriptPanel(manager: PlayerManager, d: VideoDetails, onClose: () -> Unit
                 }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Transcript options") }
-                    DropdownMenu(menu, { menu = false }) {
+                    GlassMenu(menu, { menu = false }) {
                         DropdownMenuItem({ Text("Copy all text") }, {
                             menu = false
                             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Transcript", Transcript.toText(cues)))
@@ -126,7 +126,7 @@ fun TranscriptPanel(manager: PlayerManager, d: VideoDetails, onClose: () -> Unit
 }
 
 @Composable
-private fun CueList(manager: PlayerManager, cues: List<Cue>, query: String, follow: Boolean) {
+internal fun CueList(manager: PlayerManager, cues: List<Cue>, query: String, follow: Boolean) {
     val progress by manager.progress.collectAsState()
     val current by remember(cues) { derivedStateOf { Transcript.indexAt(cues, progress.positionMs) } }
     val list = rememberLazyListState(initialFirstVisibleItemIndex = remember(cues) { (Transcript.indexAt(cues, manager.progress.value.positionMs) - 2).coerceAtLeast(0) })
