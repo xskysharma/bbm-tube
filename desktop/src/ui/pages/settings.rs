@@ -1499,7 +1499,7 @@ impl SettingsPage {
                     ))
                     .child(row("Export full backup", "", export_button("exp-all", "bbm-tube-backup.json", ExportKind::Backup, cx), cx))
                     .child({
-                        let days = s.auto_backup_days;
+                        let days = store::settings_snapshot().auto_backup_days;
                         let mut choices = div().flex().gap_2();
                         for (n, label) in [(0u32, "Off"), (1, "Daily"), (7, "Weekly"), (30, "Monthly")] {
                             choices = choices.child(chip(SharedString::from(format!("auto-backup-{n}")), t(label), days == n, cx).on_click(cx.listener(move |_, _, _, cx| {

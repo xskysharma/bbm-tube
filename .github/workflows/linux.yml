@@ -65,7 +65,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake nasm ninja-build pkg-config python3-pip python3-jinja2 file \
             libssl-dev libass-dev libharfbuzz-dev libfontconfig1-dev libfreetype-dev \
-            libpulse-dev libasound2-dev libva-dev libvdpau-dev
+            libpulse-dev libasound2-dev libva-dev libvdpau-dev libvulkan-dev
           rustup toolchain install stable --profile minimal && rustup default stable
           bash desktop/packaging/linux/build-engine.sh "$PWD/engine"
           tar -C engine -cf engine.tar .
