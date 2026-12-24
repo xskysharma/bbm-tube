@@ -36,6 +36,8 @@ import com.streamtube.app.ui.ActivityHooks
 import com.streamtube.app.ui.RotationExit
 import com.streamtube.app.ui.StreamTubeRoot
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -43,8 +45,11 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity(), ActivityHooks {
     private val container get() = (application as StreamTubeApp).container
     private val links = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 4)
-    private val openPlayer = MutableSharedFlow<Unit>(extraBufferCapacity = 2)
-    private val openDownloads = MutableSharedFlow<Unit>(extraBufferCapacity = 2)
+    private val openPlayer = Channel<Unit>(Channel.CONFLATED)
+    private val playerRequests = openPlayer.receiveAsFlow()
+    private val openDownloads = Channel<Unit>(Channel.CONFLATED)
+    private val downloadRequests = openDownloads.receiveAsFlow()
+    private lateinit var playerListener: Player.Listener
     private var pip by mutableStateOf(false)
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var orientationListener: OrientationEventListener? = null
@@ -71,15 +76,16 @@ class MainActivity : ComponentActivity(), ActivityHooks {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
-            StreamTubeRoot(container, this, links, openPlayer, openDownloads)
+            StreamTubeRoot(container, this, links, playerRequests, downloadRequests)
         }
-        container.player.player.addListener(object : Player.Listener {
+        playerListener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 updatePipParams()
                 updateKeepScreenOn()
             }
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) = updatePipParams()
-        })
+        }
+        container.player.player.addListener(playerListener)
         lifecycleScope.launch {
             container.player.state.collect {
                 updatePipParams()
@@ -111,8 +117,8 @@ class MainActivity : ComponentActivity(), ActivityHooks {
             else -> null
         }
         if (!link.isNullOrBlank()) lifecycleScope.launch { links.emit(link) }
-        if (intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) lifecycleScope.launch { openPlayer.emit(Unit) }
-        if (intent.getBooleanExtra(EXTRA_OPEN_DOWNLOADS, false)) lifecycleScope.launch { openDownloads.emit(Unit) }
+        if (intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) openPlayer.trySend(Unit)
+        if (intent.getBooleanExtra(EXTRA_OPEN_DOWNLOADS, false)) openDownloads.trySend(Unit)
     }
 
     /** Asks for the screen's fastest mode at its current resolution; phones often hold unknown apps at 60 Hz. */
@@ -205,7 +211,7 @@ class MainActivity : ComponentActivity(), ActivityHooks {
     private fun pipAllowed(): Boolean {
         val s = container.settings.current
         val st = container.player.state.value
-        return s.autoPip && st.current != null && !st.audioOnly && container.player.player.isPlaying  && hasPip
+        return !container.player.keepInBackground && s.autoPip && st.current != null && !st.audioOnly && container.player.player.isPlaying  && hasPip
     }
 
     override fun setPipSourceRect(rect: android.graphics.Rect?) {
@@ -274,6 +280,24 @@ class MainActivity : ComponentActivity(), ActivityHooks {
         updateKeepScreenOn()
     }
 
+    internal fun listenInBackground() {
+        val manager = container.player
+        if (manager.state.value.current == null) return
+        ensureMediaSession()
+        manager.keepInBackground = true
+        updatePipParams()
+        if (!manager.player.playWhenReady) manager.player.play()
+        // Finish only the visible PiP activity. Playback belongs to the app's media service.
+        if (isInPictureInPictureMode) {
+            manager.inPictureInPicture = false
+            finish()
+        }
+        else if (!moveTaskToBack(true)) {
+            manager.keepInBackground = false
+            updatePipParams()
+        }
+    }
+
     private val pipReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val m = container.player
@@ -283,10 +307,7 @@ class MainActivity : ComponentActivity(), ActivityHooks {
                 3 -> m.seekBy(10_000)
                 4 -> {
                     // Closes the little window; the sound goes on, with its controls in the notifications.
-                    ensureMediaSession()
-                    m.keepInBackground = true
-                    if (!m.player.isPlaying) m.player.play()
-                    if (!moveTaskToBack(true)) m.keepInBackground = false
+                    if (isInPictureInPictureMode) listenInBackground()
                     return
                 }
             }
@@ -304,6 +325,10 @@ class MainActivity : ComponentActivity(), ActivityHooks {
 
     override fun onResume() {
         super.onResume()
+        if (!isInPictureInPictureMode) {
+            container.player.keepInBackground = false
+            updatePipParams()
+        }
         if (fullscreen) exitListener?.enable()
     }
 
@@ -320,6 +345,8 @@ class MainActivity : ComponentActivity(), ActivityHooks {
     }
 
     override fun onDestroy() {
+        container.player.player.removeListener(playerListener)
+        if (isFinishing && container.player.keepInBackground) container.player.inPictureInPicture = false
         runCatching { unregisterReceiver(pipReceiver) }
         orientationListener?.disable()
         exitListener?.disable()
