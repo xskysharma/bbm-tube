@@ -278,7 +278,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         }
     }
 
-    /** Moves the finished file to Downloads/Lumen Tube, or the app's own folder before Android 10. */
+    /** Moves the finished file to Downloads/BBM-Tube, or the app's own folder before Android 10. */
     private fun publish(file: File, name: String, mime: String): Pair<String?, String?> {
         val ctx = applicationContext
         if (container.settings.current.dlPublicFolder && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -295,7 +295,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 return null to uri.toString()
             }
         }
-        val dir = File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: ctx.filesDir, "Lumen Tube").apply { mkdirs() }
+        val dir = File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: ctx.filesDir, "BBM-Tube").apply { mkdirs() }
         val dest = File(dir, name)
         file.copyTo(dest, overwrite = true)
         return dest.absolutePath to null

@@ -1,6 +1,7 @@
 package com.streamtube.app
 
 import android.app.Application
+import androidx.work.Configuration
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -13,9 +14,12 @@ import com.streamtube.app.data.net.Http
 import com.streamtube.app.data.net.NewPipeDownloader
 import org.schabi.newpipe.extractor.NewPipe
 
-class StreamTubeApp : Application(), SingletonImageLoader.Factory {
+class StreamTubeApp : Application(), SingletonImageLoader.Factory, Configuration.Provider {
     lateinit var container: AppContainer
         private set
+
+    /** WorkManager starts when first asked for, not before the app itself. */
+    override val workManagerConfiguration: Configuration get() = Configuration.Builder().build()
 
     override fun onCreate() {
         super.onCreate()

@@ -444,7 +444,7 @@ fun PlayerControls(
 
                 // Center row
                 Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (fullscreen) 56.dp else 36.dp)) {
-                    CircleButton(Icons.Rounded.SkipPrevious, "Previous", 52.dp, enabled = state.hasPrevious || progress.positionMs > 3000) { manager.previous(); interaction++ }
+                    CircleButton(Icons.Rounded.SkipPrevious, "Previous", 52.dp, enabled = state.hasPrevious || (!progress.live && progress.positionMs > 3000)) { manager.previous(); interaction++ }
                     Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
                         if (state.buffering || state.loading) {
                             CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(52.dp))
@@ -470,7 +470,7 @@ fun PlayerControls(
                 // Bottom row: time, chapter, fullscreen (fullscreen icon pinned to the right)
                 val bottomPadding = when {
                     fullscreen -> 16.dp
-                    state.current?.isLive == true -> 10.dp
+                    state.current?.isLive == true && !progress.canRewindLive -> 10.dp
                     else -> SeekbarHeight
                 }
                 Column(fsPad.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = bottomPadding)) {
@@ -478,9 +478,8 @@ fun PlayerControls(
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                             val live = state.current?.isLive == true
                             if (live) {
-                                Box(Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFFCC0000)).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                    Text("LIVE", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
+                                val shownBehind = scrubMs?.let { progress.durationMs - it } ?: progress.behindMs
+                                LiveBadge(shownBehind, atEdge = scrubMs == null && progress.atLiveEdge) { interaction++; manager.goLive() }
                             } else {
                                 Text(
                                     Format.position(scrubMs ?: progress.positionMs) + " / " + Format.position(progress.durationMs),
@@ -515,7 +514,7 @@ fun PlayerControls(
                             CircleButton(if (fullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, "Fullscreen", 40.dp) { interaction++; onToggleFullscreen() }
                         }
                     }
-                    if (fullscreen && state.current?.isLive != true) {
+                    if (fullscreen && (state.current?.isLive != true || progress.canRewindLive)) {
                         Seekbar(
                             positionMs = progress.positionMs, bufferedMs = progress.bufferedMs, durationMs = progress.durationMs,
                             segments = if (settings.sbEnabled) state.segments else emptyList(),
@@ -535,7 +534,7 @@ fun PlayerControls(
 
         // Keep the entire inline seek target inside the video.
         val seekable = visible || scrubMs != null
-        if (!fullscreen && state.current?.isLive != true && (seekable || settings.progressWhenHidden)) {
+        if (!fullscreen && (state.current?.isLive != true || progress.canRewindLive) && (seekable || settings.progressWhenHidden)) {
             Seekbar(
                 positionMs = progress.positionMs, bufferedMs = progress.bufferedMs, durationMs = progress.durationMs,
                 segments = if (settings.sbEnabled) state.segments else emptyList(),
@@ -554,7 +553,7 @@ fun PlayerControls(
                 val previewW = 170.dp
                 val x = (maxWidth * frac - previewW / 2).coerceIn(8.dp, maxWidth - previewW - 8.dp)
                 ScrubPreview(
-                    ms, progress.durationMs, state.details?.storyboards.orEmpty(), state.details?.chapters.orEmpty(),
+                    ms, progress.durationMs, state.details?.storyboards.orEmpty(), state.details?.chapters.orEmpty(), live = progress.live,
                     showThumbnail = settings.seekbarThumbnails,
                     modifier = Modifier.align(Alignment.BottomStart).offset(x = x, y = (if (fullscreen) (-130).dp else (-30).dp) - (if (state.heatmap.isEmpty()) 0.dp else 22.dp)).width(previewW),
                 )
@@ -645,7 +644,7 @@ internal fun saveScreenshot(scope: kotlinx.coroutines.CoroutineScope, context: C
     val size = manager.player.videoSize
     scope.launch {
         val ok = com.streamtube.app.player.VideoFrames.saveScreenshot(context.applicationContext, title, size.width, size.height)
-        actions.toast(if (ok) "Screenshot saved to Pictures/Lumen Tube" else "Couldn't take a screenshot")
+        actions.toast(if (ok) "Screenshot saved to Pictures/BBM-Tube" else "Couldn't take a screenshot")
     }
 }
 
@@ -665,3 +664,19 @@ private fun setBrightness(context: Context, value: Float) {
     activity.window.attributes = lp
 }
 
+
+/** Red at the newest moment; otherwise how far behind it is, and a tap goes back to live. */
+@Composable
+internal fun LiveBadge(behindMs: Long, atEdge: Boolean, onGoLive: () -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(14.dp)).background(ControlBg)
+            .clickable(enabled = !atEdge, onClickLabel = "Go to live", onClick = onGoLive)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(if (atEdge) Color(0xFFFF3B30) else Color(0xFFAAAAAA)))
+        Spacer(Modifier.width(6.dp))
+        Text("LIVE", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        if (!atEdge) Text("  -" + Format.position(behindMs), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}

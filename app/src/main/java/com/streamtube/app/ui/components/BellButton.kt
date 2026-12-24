@@ -31,7 +31,7 @@ fun BellButton(channelUrl: String, name: String, modifier: Modifier = Modifier) 
     val context = LocalContext.current
     val on by remember(channelUrl) { c.bells.isOn(channelUrl) }.collectAsState(false)
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (!granted) actions.toast("Allow notifications for Lumen Tube in Android's settings to hear about new videos")
+        if (!granted) actions.toast("Allow notifications for BBM-Tube in Android's settings to hear about new videos")
     }
     IconButton(onClick = {
         val turnOn = !on

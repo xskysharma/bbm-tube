@@ -31,6 +31,7 @@ object YtDlpDetails {
         fun vcodec(f: JsonElement) = J.str(f["vcodec"])?.takeIf { it != "none" }
         fun acodec(f: JsonElement) = J.str(f["acodec"])?.takeIf { it != "none" }
         val live = J.str(r["live_status"]) == "is_live"
+        fun manifests(protocol: String) = formats.filter { J.str(it["protocol"])?.startsWith(protocol) == true }.mapNotNull { J.str(it["manifest_url"]) }.distinct()
         return VideoDetails(
             id = id,
             title = J.str(r["title"]).orEmpty(),
@@ -49,9 +50,8 @@ object YtDlpDetails {
             thumbnail = J.str(r["thumbnail"]) ?: VideoItem.thumbnailFor(id),
             isLive = live,
             isShort = false,
-            hlsUrl = J.str(r["manifest_url"])?.takeIf { live }
-                ?: formats.lastOrNull { J.str(it["protocol"])?.startsWith("m3u8") == true }?.let { J.str(it["manifest_url"]) },
-            dashUrl = null,
+            hlsUrl = furthestBack(manifests("m3u8")),
+            dashUrl = manifests("http_dash_segments").firstOrNull().takeIf { live },
             // Only MP4: its index is easy to find, and it carries H.264 up to 1080p and AV1 above.
             videoStreams = direct.filter { vcodec(it) != null && acodec(it) == null && J.str(it["ext"]) == "mp4" }.mapNotNull(::stream),
             audioStreams = direct.filter { vcodec(it) == null && acodec(it) != null && J.str(it["ext"]) == "m4a" }.mapNotNull(::stream),
@@ -68,6 +68,10 @@ object YtDlpDetails {
             ageLimit = J.long(r["age_limit"])?.toInt() ?: 0,
         )
     }
+
+    /** YouTube hands out HLS playlists that keep 30 seconds and ones that keep an hour. */
+    internal fun furthestBack(urls: List<String>): String? =
+        urls.maxByOrNull { Regex("/playlist_duration/(\\d+)").find(it)?.groupValues?.get(1)?.toLongOrNull() ?: 0 }
 
     private fun stream(f: JsonElement): MediaStream? {
         val url = J.str(f["url"]) ?: return null

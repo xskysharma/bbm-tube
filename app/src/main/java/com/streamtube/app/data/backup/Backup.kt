@@ -34,7 +34,7 @@ object SubscriptionFormats {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val channelIdRegex = Regex("UC[0-9A-Za-z_-]{22}")
 
-    enum class Format(val label: String) { NewPipe("NewPipe"), Takeout("YouTube (Google Takeout)"), Opml("OPML"), FreeTube("FreeTube"), StreamTube("Lumen Tube backup") }
+    enum class Format(val label: String) { NewPipe("NewPipe"), Takeout("YouTube (Google Takeout)"), Opml("OPML"), FreeTube("FreeTube"), StreamTube("BBM-Tube backup") }
 
     fun channelUrl(id: String) = "https://www.youtube.com/channel/$id"
 
@@ -150,7 +150,7 @@ object SubscriptionFormats {
     }.toString()
 
     fun toOpml(subs: List<Subscription>): String = buildString {
-        append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"1.1\">\n<head><title>Lumen Tube subscriptions</title></head>\n<body>\n")
+        append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"1.1\">\n<head><title>BBM-Tube subscriptions</title></head>\n<body>\n")
         append("<outline text=\"YouTube Subscriptions\" title=\"YouTube Subscriptions\">\n")
         for (s in subs) {
             val n = escapeXml(s.name)

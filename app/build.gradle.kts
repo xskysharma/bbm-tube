@@ -34,7 +34,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.lumen.tube"
+        applicationId = "app.bbm.tube"
         minSdk = 26
         targetSdk = 36
         versionCode = 100

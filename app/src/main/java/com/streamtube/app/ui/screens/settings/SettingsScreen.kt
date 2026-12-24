@@ -202,7 +202,7 @@ enum class ExportKind(val fileName: String, val mime: String) {
     NewPipe("newpipe_subscriptions.json", "application/json"),
     Opml("subscriptions.opml", "text/x-opml"),
     Takeout("subscriptions.csv", "text/csv"),
-    Full("lumen_tube_backup.json", "application/json"),
+    Full("bbm_tube_backup.json", "application/json"),
 }
 
 private fun qualityIndex(list: List<Pair<Int, String>>, v: Int) = list.indexOfFirst { it.first == v }.coerceAtLeast(0)
@@ -498,7 +498,7 @@ private fun downloadItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = list
     PrefItem.Toggle("Cut out sponsors", "Sponsored parts are removed from the file", "Downloads keep the whole video", s.dlCutSponsors) { e.set(K.dlCutSponsors, it) },
     PrefItem.Toggle("Download on Wi-Fi only", "Downloads wait for an unmetered network", "Downloads use any network", s.dlWifiOnly) { e.set(K.dlWifiOnly, it) },
     PrefItem.Toggle(
-        "Save to Downloads folder", "Files go to Download/Lumen Tube, visible to other apps", "Files stay private to Lumen Tube",
+        "Save to Downloads folder", "Files go to Download/BBM-Tube, visible to other apps", "Files stay private to BBM-Tube",
         s.dlPublicFolder, enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
     ) { e.set(K.dlPublicFolder, it) },
     PrefItem.Action("Open downloads", null, Icons.AutoMirrored.Outlined.ArrowForward) { e.actions.openDownloads() },
@@ -511,7 +511,7 @@ private fun engineItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf
     PrefItem.Toggle("Nightly versions", "Fixes arrive sooner, with a small risk of new faults", "Stable versions only", s.ytdlpNightly) { e.set(K.ytdlpNightly, it) },
     PrefItem.Custom("About yt-dlp", "cookies age") {
         Text(
-            "yt-dlp also makes the 4K, Opus and MP3 downloads, and downloads from other sites: share a link to Lumen Tube. When you signed in with the browser, YouTube requests go out as you, which age-limited videos need.",
+            "yt-dlp also makes the 4K, Opus and MP3 downloads, and downloads from other sites: share a link to BBM-Tube. When you signed in with the browser, YouTube requests go out as you, which age-limited videos need.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
         )
     },
@@ -531,7 +531,7 @@ private fun privacyItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listO
     },
     PrefItem.Custom("Privacy", "account google") {
         Text(
-            "Lumen Tube has no account of its own. Everything (subscriptions, history, playlists) stays on this device. Video pages are fetched straight from YouTube; SponsorBlock and DeArrow use hash prefixes so they don't learn what you watch.",
+            "BBM-Tube has no account of its own. Everything (subscriptions, history, playlists) stays on this device. Video pages are fetched straight from YouTube; SponsorBlock and DeArrow use hash prefixes so they don't learn what you watch.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
         )
@@ -540,13 +540,13 @@ private fun privacyItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listO
 
 private fun backupItems(e: SettingsEnv): List<PrefItem> = listOf(
     PrefItem.Group(e.context.getString(R.string.settings_group_import)),
-    PrefItem.Action("Import subscriptions", "Google Takeout CSV, NewPipe JSON, FreeTube, OPML or a Lumen Tube backup", Icons.Outlined.FileDownload) { e.pickImport() },
+    PrefItem.Action("Import subscriptions", "Google Takeout CSV, NewPipe JSON, FreeTube, OPML or a BBM-Tube backup", Icons.Outlined.FileDownload) { e.pickImport() },
     PrefItem.Action("Restore full backup", "Subscriptions, history, playlists and settings", Icons.Outlined.RestartAlt) { e.pickRestore() },
     PrefItem.Group(e.context.getString(R.string.settings_group_export)),
     PrefItem.Action("Export subscriptions (NewPipe JSON)", "Works with NewPipe, LibreTube, Tubular and others", Icons.Outlined.FileUpload) { e.export(ExportKind.NewPipe) },
     PrefItem.Action("Export subscriptions (OPML)", "For RSS readers", Icons.Outlined.FileUpload) { e.export(ExportKind.Opml) },
     PrefItem.Action("Export subscriptions (YouTube CSV)", "The format of Google Takeout", Icons.Outlined.FileUpload) { e.export(ExportKind.Takeout) },
-    PrefItem.Action("Export full backup", "Everything Lumen Tube stores, in one file", Icons.Outlined.FileUpload) { e.export(ExportKind.Full) },
+    PrefItem.Action("Export full backup", "Everything BBM-Tube stores, in one file", Icons.Outlined.FileUpload) { e.export(ExportKind.Full) },
 )
 
 private fun networkItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
@@ -563,11 +563,11 @@ private fun networkItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
 }
 
 private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
-    PrefItem.Custom("Lumen Tube", "version") { AboutHeader() },
+    PrefItem.Custom("BBM-Tube", "version") { AboutHeader() },
     PrefItem.Action("Share the last crash report", if (com.streamtube.app.CrashLog.read(e.context) == null) "The app hasn't crashed" else "Only you see it until you share it", Icons.Outlined.BugReport) {
         val report = com.streamtube.app.CrashLog.read(e.context)
         if (report == null) e.actions.toast("There is no crash to report") else {
-            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Lumen Tube crash report").putExtra(Intent.EXTRA_TEXT, report)
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "BBM-Tube crash report").putExtra(Intent.EXTRA_TEXT, report)
             e.context.startActivity(Intent.createChooser(send, "Share crash report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     },
@@ -778,7 +778,7 @@ fun SettingsScreen(category: String?) {
             busy = "Restoring…"
             val msg = runCatching {
                 val text = readText(context, uri)
-                if (SubscriptionFormats.detect(text) != SubscriptionFormats.Format.StreamTube) error("This isn't a Lumen Tube backup")
+                if (SubscriptionFormats.detect(text) != SubscriptionFormats.Format.StreamTube) error("This isn't a BBM-Tube backup")
                 val r = FullBackup.restore(text, c.db, c.settings)
                 "Restored ${r.subscriptions} new subscriptions, ${r.history} history entries and ${r.playlists} playlists"
             }.getOrElse { "Restore failed: ${it.message ?: it::class.java.simpleName}" }

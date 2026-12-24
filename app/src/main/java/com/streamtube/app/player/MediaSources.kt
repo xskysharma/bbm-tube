@@ -35,16 +35,20 @@ object MediaSources {
         .setMediaType(if (d.isLive) MediaMetadata.MEDIA_TYPE_VIDEO else MediaMetadata.MEDIA_TYPE_VIDEO)
         .build()
 
-    fun build(d: VideoDetails, audioOnly: Boolean): MediaSource {
+    fun build(d: VideoDetails, audioOnly: Boolean, preferHls: Boolean = false): MediaSource {
         val base = MediaItem.Builder().setMediaId(d.id).setMediaMetadata(metadata(d))
 
         if (d.isLive) {
-            val hls = d.hlsUrl ?: d.dashUrl ?: throw IllegalStateException("This live stream has no playable source")
-            val item = base.setUri(hls)
-                .setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(8_000).build())
-                .build()
-            return if (d.hlsUrl != null) HlsMediaSource.Factory(dataSourceFactory).createMediaSource(item)
-            else DashMediaSource.Factory(dataSourceFactory).createMediaSource(item)
+            // The far-reaching source first; HLS when it fails. The playback speed is left alone:
+            // chasing the live edge at 1.03x is audible in music.
+            val live = MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build()
+            val dash = d.dashUrl?.takeIf { !preferHls || d.hlsUrl == null }
+            if (dash != null) {
+                return DashMediaSource.Factory(dataSourceFactory).setManifestParser(LiveManifestParser())
+                    .createMediaSource(base.setUri(LiveManifestParser.url(dash)).setMimeType(MimeTypes.APPLICATION_MPD).setLiveConfiguration(live).build())
+            }
+            val hls = d.hlsUrl ?: throw IllegalStateException("This live stream has no playable source")
+            return HlsMediaSource.Factory(dataSourceFactory).createMediaSource(base.setUri(hls).setLiveConfiguration(live).build())
         }
 
         MediaCache.register(d)

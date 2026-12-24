@@ -147,7 +147,7 @@ data class AppSettings(
     val proxyType: String = "none",
     val proxyHost: String = "",
     val proxyPort: Int = 0,
-    // Lumen
+    // Added by BBM-Tube
     /** Player: videos start zoomed to fill the screen in fullscreen. */
     val zoomToFill: Boolean = false,
     /** Music always plays at 1x, whatever the default or channel speed. */

@@ -35,14 +35,18 @@ private object SettingsDns : Dns {
 }
 
 private object SettingsProxySelector : ProxySelector() {
+    /** With no proxy of its own the app follows the network's, such as one set for the Wi-Fi. */
+    private fun system(uri: URI?): List<Proxy> =
+        uri?.let { runCatching { getDefault()?.select(it) }.getOrNull() }?.takeIf { it.isNotEmpty() } ?: listOf(Proxy.NO_PROXY)
+
     override fun select(uri: URI?): List<Proxy> {
         val host = NetworkOptions.proxyHost
         val port = NetworkOptions.proxyPort
-        if (host.isBlank() || port !in 1..65535) return listOf(Proxy.NO_PROXY)
+        if (host.isBlank() || port !in 1..65535) return system(uri)
         val type = when (NetworkOptions.proxyType) {
             "http" -> Proxy.Type.HTTP
             "socks" -> Proxy.Type.SOCKS
-            else -> return listOf(Proxy.NO_PROXY)
+            else -> return system(uri)
         }
         return listOf(Proxy(type, InetSocketAddress.createUnresolved(host, port)))
     }

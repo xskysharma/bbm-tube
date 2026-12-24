@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Only finished downloads are ever shared with other apps ("Open with…", "Share"). -->
 <paths>
-    <external-files-path name="downloads" path="Download/Lumen Tube/" />
-    <files-path name="downloads_internal" path="Lumen Tube/" />
+    <external-files-path name="downloads" path="Download/BBM-Tube/" />
+    <files-path name="downloads_internal" path="BBM-Tube/" />
     <cache-path name="shared" path="shared/" />
 </paths>

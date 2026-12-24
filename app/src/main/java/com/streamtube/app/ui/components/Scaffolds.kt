@@ -117,17 +117,11 @@ fun HideOnScrollScaffold(
 @Composable
 fun AppLogo(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFFFFB347), Color(0xFFFF4D6D), Color(0xFF5B2BE0)))),
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(painterResource(R.drawable.ic_logo_mark), null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(Color.White))
-        }
+        Image(painterResource(R.drawable.ic_logo_badge), null, Modifier.size(32.dp))
         Spacer(Modifier.width(6.dp))
         Text(
             buildAnnotatedString {
-                withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) { append("Lumen ") }
+                withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) { append("BBM-") }
                 withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("Tube") }
             },
             fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp,

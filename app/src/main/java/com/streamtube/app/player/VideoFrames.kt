@@ -21,7 +21,7 @@ object VideoFrames {
     fun grab(width: Int, height: Int): Bitmap? =
         view.get()?.takeIf { it.isAvailable && width > 0 && height > 0 }?.let { runCatching { it.getBitmap(width, height) }.getOrNull() }
 
-    /** Saves the current frame, at the video's own size, to Pictures/Lumen Tube. */
+    /** Saves the current frame, at the video's own size, to Pictures/BBM-Tube. */
     suspend fun saveScreenshot(context: Context, title: String, width: Int, height: Int): Boolean {
         val frame = grab(width, height) ?: return false
         return withContext(Dispatchers.IO) {
@@ -29,7 +29,7 @@ object VideoFrames {
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, "$name ${System.currentTimeMillis()}.png")
                 put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Lumen Tube")
+                if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/BBM-Tube")
             }
             val resolver = context.contentResolver
             val uri = runCatching { resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) }.getOrNull() ?: return@withContext false

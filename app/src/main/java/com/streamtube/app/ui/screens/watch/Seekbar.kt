@@ -166,6 +166,7 @@ fun ScrubPreview(
     chapters: List<Chapter>,
     showThumbnail: Boolean,
     modifier: Modifier = Modifier,
+    live: Boolean = false,
 ) {
     val board = remember(storyboards) { storyboards.filter { it.frameWidth > 0 }.minByOrNull { kotlin.math.abs(it.frameWidth - 200) } }
     val chapter = chapters.lastOrNull { it.startSec * 1000 <= scrubMs }
@@ -180,7 +181,7 @@ fun ScrubPreview(
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp),
             )
         }
-        Text(Format.position(scrubMs), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(if (live) "-" + Format.position((durationMs - scrubMs).coerceAtLeast(0)) else Format.position(scrubMs), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

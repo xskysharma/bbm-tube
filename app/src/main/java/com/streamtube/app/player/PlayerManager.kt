@@ -105,7 +105,18 @@ data class PlayerState(
 }
 
 @Immutable
-data class Progress(val positionMs: Long = 0, val durationMs: Long = 0, val bufferedMs: Long = 0)
+data class Progress(val positionMs: Long = 0, val durationMs: Long = 0, val bufferedMs: Long = 0, val live: Boolean = false) {
+    /** How far behind the newest moment a live stream is playing. */
+    val behindMs: Long get() = if (live) (durationMs - positionMs).coerceAtLeast(0) else 0
+    val atLiveEdge: Boolean get() = behindMs <= LIVE_EDGE_MS
+    /** Whether there is enough of a live stream to go back in. */
+    val canRewindLive: Boolean get() = live && durationMs > 2 * LIVE_EDGE_MS
+
+    companion object {
+        /** Playback runs about 15 s before the last segment and playlists refresh every few seconds. */
+        const val LIVE_EDGE_MS = 30_000L
+    }
+}
 
 sealed interface PlayerEvent {
     data class Skipped(val segment: Segment, val fromMs: Long) : PlayerEvent
@@ -171,6 +182,8 @@ class PlayerManager(
     /** Reloads after an error for this video, so one that keeps failing stops instead of looping. */
     private var recoveries = 0
     private var engineTried = false
+    /** This live stream's DASH source failed: play HLS, which reaches back less far. */
+    private var liveHls = false
     private var prefetched: String? = null
     private var loudness: android.media.audiofx.LoudnessEnhancer? = null
     private var pendingQualityApply = false
@@ -378,6 +391,7 @@ class PlayerManager(
         pendingQualityApply = true
         recoveries = 0
         engineTried = false
+        liveHls = false
         retriedAfterError = false
         val s = settings.current
         _state.update {
@@ -464,8 +478,9 @@ class PlayerManager(
     )
 
     private fun prepare(details: VideoDetails, startMs: Long) {
-        val source = MediaSources.build(details, _state.value.audioOnly)
-        player.setMediaSource(source, startMs)
+        val source = MediaSources.build(details, _state.value.audioOnly, liveHls)
+        // A live stream starts at its newest moment, not hours back at the start of what is kept.
+        if (details.isLive && startMs <= 0) player.setMediaSource(source) else player.setMediaSource(source, startMs)
         applyRepeat()
         player.prepare()
         player.playWhenReady = true
@@ -502,13 +517,23 @@ class PlayerManager(
 
     private fun handleError(error: PlaybackException) {
         val d = _state.value.details
+        // Paused for longer than YouTube keeps the stream: carry on from now.
+        if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+            player.seekToDefaultPosition()
+            player.prepare()
+            return
+        }
+        val atEdge = _progress.value.atLiveEdge
+        // Second live failure: the other kind of playlist, before asking yt-dlp.
+        val switchToHls = d != null && d.isLive && retriedAfterError && !liveHls && d.dashUrl != null && d.hlsUrl != null
+        if (switchToHls) liveHls = true
         // Stream URLs expire, and YouTube sometimes rejects one: refetch once and continue.
         val again = !retriedAfterError
-        val useEngine = retriedAfterError && !engineTried && engine != null && settings.current.ytdlpFallback
-        if (d != null && (again || useEngine) && recoveries < MAX_RECOVERIES && !_state.value.offline) {
+        val useEngine = retriedAfterError && !switchToHls && !engineTried && engine != null && settings.current.ytdlpFallback
+        if (d != null && (again || switchToHls || useEngine) && recoveries < MAX_RECOVERIES && !_state.value.offline) {
             retriedAfterError = true
             recoveries++
-            val pos = player.currentPosition
+            val pos = if (d.isLive && (atEdge || switchToHls || useEngine)) 0L else player.currentPosition
             val id = loadId
             scope.launch {
                 try {
@@ -550,8 +575,18 @@ class PlayerManager(
         }
     }
 
+    /** Jumps to the newest moment of a live stream. */
+    fun goLive() {
+        player.seekToDefaultPosition()
+        player.play()
+        updateProgress()
+    }
+
     fun seekTo(ms: Long) {
         cancelAutoplay()
+        // The last seconds of a live stream are still arriving: that far means "live".
+        val live = _progress.value
+        if (live.live && live.durationMs - ms < LiveManifestParser.MARGIN_MS) { goLive(); return }
         if (ms <= 0) skippedThisView.clear() // from the start again: segments skip again too
         player.seekTo(ms.coerceAtLeast(0))
         updateProgress()
@@ -572,7 +607,9 @@ class PlayerManager(
     }
 
     fun previous() {
-        if (player.currentPosition > 3_000 || _state.value.queueIndex == 0) { seekTo(0); return }
+        // "From the start" means nothing in a live stream, where it would go hours back.
+        if (_progress.value.live && _state.value.queueIndex == 0) return
+        if (!_progress.value.live && (player.currentPosition > 3_000 || _state.value.queueIndex == 0)) { seekTo(0); return }
         playQueueIndex(_state.value.queueIndex - 1)
     }
 
@@ -895,7 +932,7 @@ class PlayerManager(
 
     fun updateProgress() {
         val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: ((_state.value.details?.durationSec ?: 0) * 1000)
-        _progress.value = Progress(player.currentPosition.coerceAtLeast(0), dur, player.bufferedPosition)
+        _progress.value = Progress(player.currentPosition.coerceAtLeast(0), dur, player.bufferedPosition, live = player.isCurrentMediaItemLive)
     }
 
     private fun seconds(ms: Long) = ms.coerceAtLeast(0) / 1000.0

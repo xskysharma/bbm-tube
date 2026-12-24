@@ -395,7 +395,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun build(context: Context, inMemory: Boolean = false): AppDatabase {
             val b = if (inMemory) Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            else Room.databaseBuilder(context, AppDatabase::class.java, "lumen.db")
+            else Room.databaseBuilder(context, AppDatabase::class.java, "bbm.db")
             return b.addCallback(seed).build()
         }
     }

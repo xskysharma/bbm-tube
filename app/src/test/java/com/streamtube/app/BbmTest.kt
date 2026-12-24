@@ -30,9 +30,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.nio.ByteBuffer
 
-/** The parts Lumen Tube adds: transcripts, yt-dlp, downloads, bells, the replay curve and the cache. */
+/** The parts BBM-Tube adds: transcripts, yt-dlp, downloads, bells, the replay curve and the cache. */
 @RunWith(RobolectricTestRunner::class)
-class LumenTest {
+class BbmTest {
     private val rolling = """
         WEBVTT
         Kind: captions

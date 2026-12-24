@@ -16,7 +16,7 @@ object CrashLog {
             runCatching {
                 val trace = StringWriter().also { error.printStackTrace(PrintWriter(it)) }
                 file(context).writeText(
-                    "Lumen Tube ${BuildConfig.VERSION_NAME}\n${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
+                    "BBM-Tube ${BuildConfig.VERSION_NAME}\n${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
                         "${java.util.Date()}\nThread: ${thread.name}\n\n${trace.toString().take(60_000)}"
                 )
             }
