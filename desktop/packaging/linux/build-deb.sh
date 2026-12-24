@@ -50,6 +50,14 @@ if [ -n "$libs" ]; then
 fi
 depends="$(cd "$work" && dpkg-shlibdeps -O --ignore-missing-info -l"$home/lib" "$@" 2>"$work/shlibs.log" | sed -n 's/^shlibs:Depends=//p')"
 [ -n "$depends" ] || { cat "$work/shlibs.log" >&2; exit 1; }
+# dpkg-shlibdeps also names the packages of libraries carried here, and later releases
+# no longer have some of those: keep only what is really taken from the system
+objdump -p "$@" | sed -n 's/^ *NEEDED *//p' | sort -u | while read -r lib; do
+    [ -e "$home/lib/$lib" ] || dpkg -S "*/$lib" 2>/dev/null | cut -d: -f1
+done | sort -u > "$work/used"
+depends="$(echo "$depends" | tr ',' '\n' | sed 's/^ *//' | while read -r d; do
+    if grep -qxF "${d%% *}" "$work/used"; then printf '%s, ' "$d"; fi
+done | sed 's/, $//')"
 # opened at run time, so not seen above: the window (Wayland, X11, Vulkan or OpenGL)
 depends="$depends, libwayland-client0, libxkbcommon0, libxkbcommon-x11-0, libvulkan1, libegl1, libgl1, fontconfig, ca-certificates"
 [ -z "$engine" ] || depends="$depends, $engine"

@@ -15,7 +15,7 @@ case "$1" in
         ;;
     appimage)
         if command -v dnf >/dev/null; then
-            dnf install -yq xorg-x11-server-Xvfb ImageMagick xwd xdotool dbus-daemon mesa-vulkan-drivers mesa-libGL mesa-libEGL libxkbcommon-x11 vulkan-loader fontconfig dejavu-sans-fonts >/dev/null
+            dnf install -yq xorg-x11-server-Xvfb ImageMagick xwd xdotool dbus-daemon mesa-vulkan-drivers mesa-libGL mesa-libEGL libxkbcommon-x11 vulkan-loader fontconfig dejavu-sans-fonts alsa-lib pulseaudio-libs >/dev/null
         elif command -v pacman >/dev/null; then
             pacman -Syu --noconfirm --needed xorg-server-xvfb imagemagick xorg-xwd xdotool dbus vulkan-swrast mesa libxkbcommon-x11 vulkan-icd-loader fontconfig ttf-dejavu alsa-lib libpulse >/dev/null
         else
