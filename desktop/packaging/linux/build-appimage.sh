@@ -7,7 +7,7 @@ here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
 top="$here/../.."
 program="$1"; engine="$(realpath "$2")"; linuxdeploy="$3"; out="$4"
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$top/Cargo.toml" | head -n 1)"
-id=io.github.skyy666.BBMTube
+id=io.github.xskysharma.BBMTube
 app=AppDir
 rm -rf "$app"
 mkdir -p "$out"

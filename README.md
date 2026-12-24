@@ -18,7 +18,7 @@ A native program with the same screens: Home, Shorts, Subscriptions, Explore, se
 
 ## Install on Linux
 
-From the [latest release](https://github.com/skyy666/bbm-tube/releases/latest):
+From the [latest release](https://github.com/xskysharma/bbm-tube/releases/latest):
 
 * **Ubuntu 22.04 or newer, Zorin OS 17 or newer, Linux Mint 21 or newer, Debian 12 or newer:** the `.deb`. Open it with the software installer, or run
 
@@ -35,7 +35,7 @@ Your data is in `~/.local/share/BBM-Tube`, and backups are in `Documents/BBM-Tub
 
 ## Install on Android
 
-1. Download the APK from the [latest release](https://github.com/skyy666/bbm-tube/releases/latest) on your phone.
+1. Download the APK from the [latest release](https://github.com/xskysharma/bbm-tube/releases/latest) on your phone.
 2. Open it and allow installation from that source.
 
 New versions then arrive in the app: it looks for them here once a day and asks before installing. You can also check by hand under Settings, About.

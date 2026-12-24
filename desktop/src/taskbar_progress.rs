@@ -437,7 +437,7 @@ mod platform {
     use zbus::zvariant::Value;
 
     const DEFAULT_DESKTOP_ID: &str = "bbm-tube";
-    const APPIMAGE_DESKTOP_ID: &str = "io.github.skyy666.BBMTube";
+    const APPIMAGE_DESKTOP_ID: &str = "io.github.xskysharma.BBMTube";
     const LAUNCHER_PATH: &str = "/com/canonical/unity/launcherentry/bbm-tube";
     const LAUNCHER_IFACE: &str = "com.canonical.Unity.LauncherEntry";
 
@@ -700,13 +700,13 @@ mod tests {
     #[test]
     fn linux_app_uri_handles_flatpak_snap_appimage_and_native() {
         assert_eq!(
-            platform::resolve_app_uri(Some("io.github.skyy666.BBMTube"), None, None, false),
-            "application://io.github.skyy666.BBMTube.desktop"
+            platform::resolve_app_uri(Some("io.github.xskysharma.BBMTube"), None, None, false),
+            "application://io.github.xskysharma.BBMTube.desktop"
         );
-        let flatpak_info = "[Application]\nname=io.github.skyy666.BBMTube\nruntime=org.freedesktop.Platform/x86_64/24.08\n";
+        let flatpak_info = "[Application]\nname=io.github.xskysharma.BBMTube\nruntime=org.freedesktop.Platform/x86_64/24.08\n";
         assert_eq!(
             platform::resolve_app_uri(None, Some(flatpak_info), None, false),
-            "application://io.github.skyy666.BBMTube.desktop"
+            "application://io.github.xskysharma.BBMTube.desktop"
         );
         assert_eq!(
             platform::resolve_app_uri(
@@ -719,7 +719,7 @@ mod tests {
         );
         assert_eq!(
             platform::resolve_app_uri(None, None, None, true),
-            "application://io.github.skyy666.BBMTube.desktop"
+            "application://io.github.xskysharma.BBMTube.desktop"
         );
         assert_eq!(
             platform::resolve_app_uri(None, None, None, false),

@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.skyy666.BBMTube</id>
+  <id>io.github.xskysharma.BBMTube</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
   <name>BBM-Tube</name>
   <summary>YouTube without ads or an account</summary>
-  <developer id="io.github.skyy666">
+  <developer id="io.github.xskysharma">
     <name>BBM-Tube</name>
   </developer>
   <description>
@@ -22,8 +22,8 @@
     </ul>
   </description>
   <launchable type="desktop-id">bbm-tube.desktop</launchable>
-  <url type="homepage">https://github.com/skyy666/bbm-tube</url>
-  <url type="bugtracker">https://github.com/skyy666/bbm-tube/issues</url>
+  <url type="homepage">https://github.com/xskysharma/bbm-tube</url>
+  <url type="bugtracker">https://github.com/xskysharma/bbm-tube/issues</url>
   <content_rating type="oars-1.1" />
   <releases>
     <release version="1.0.2" date="2026-12-24" type="stable" />

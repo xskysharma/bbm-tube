@@ -9,8 +9,8 @@ use anyhow::{Context as _, Result, anyhow};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const REPO: &str = "skyy666/bbm-tube";
-pub const RELEASES_PAGE: &str = "https://github.com/skyy666/bbm-tube/releases";
+const REPO: &str = "xskysharma/bbm-tube";
+pub const RELEASES_PAGE: &str = "https://github.com/xskysharma/bbm-tube/releases";
 
 #[derive(Clone, Debug)]
 pub struct Release {

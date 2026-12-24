@@ -21,7 +21,7 @@ strip "$home/bin/bbm-tube"
 mkdir -p "$root/usr/bin"
 ln -s ../lib/bbm-tube/bin/bbm-tube "$root/usr/bin/bbm-tube"
 install -Dm644 "$here/bbm-tube.desktop" "$root/usr/share/applications/bbm-tube.desktop"
-install -Dm644 "$here/io.github.skyy666.BBMTube.metainfo.xml" "$root/usr/share/metainfo/io.github.skyy666.BBMTube.metainfo.xml"
+install -Dm644 "$here/io.github.xskysharma.BBMTube.metainfo.xml" "$root/usr/share/metainfo/io.github.xskysharma.BBMTube.metainfo.xml"
 for icon in "$top"/assets/icons/*.png; do
     n="$(basename "$icon" .png)"
     install -Dm644 "$icon" "$root/usr/share/icons/hicolor/${n}x${n}/apps/bbm-tube.png"
@@ -30,7 +30,7 @@ mkdir -p "$root/usr/share/man/man1"
 gzip -9n < "$here/bbm-tube.1" > "$root/usr/share/man/man1/bbm-tube.1.gz"
 doc="$root/usr/share/doc/bbm-tube"
 install -Dm644 "$top/LICENSE" "$doc/copyright"
-printf 'bbm-tube (%s) stable; urgency=medium\n\n  * See https://github.com/skyy666/bbm-tube/releases\n\n -- BBM-Tube <noreply@github.com>  %s\n' "$version" "$(date -uR -d "@${SOURCE_DATE_EPOCH:-$(date +%s)}")" | gzip -9n > "$doc/changelog.gz"
+printf 'bbm-tube (%s) stable; urgency=medium\n\n  * See https://github.com/xskysharma/bbm-tube/releases\n\n -- BBM-Tube <noreply@github.com>  %s\n' "$version" "$(date -uR -d "@${SOURCE_DATE_EPOCH:-$(date +%s)}")" | gzip -9n > "$doc/changelog.gz"
 
 engine="libmpv2 | libmpv1"
 if [ -n "$libs" ]; then
@@ -74,7 +74,7 @@ Recommends: mesa-vulkan-drivers, pkexec | policykit-1, xdg-utils, xdg-desktop-po
 Suggests: ffmpeg, yt-dlp
 Section: video
 Priority: optional
-Homepage: https://github.com/skyy666/bbm-tube
+Homepage: https://github.com/xskysharma/bbm-tube
 Description: YouTube without ads or an account
  BBM-Tube plays the video streams directly, so there are no ads, and it needs
  no Google account. Live streams can be rewound, sponsor reads are skipped, and
