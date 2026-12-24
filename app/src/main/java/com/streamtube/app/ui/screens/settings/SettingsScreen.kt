@@ -1,5 +1,13 @@
 package com.streamtube.app.ui.screens.settings
 
+import androidx.compose.material.icons.outlined.NetworkCheck
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import com.streamtube.app.ui.Adaptive
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.ClipData
@@ -171,7 +179,7 @@ private val ACCENTS = listOf(
     0xFFA4D65E to R.string.settings_accent_lime,
 )
 
-private val QUALITIES = listOf(0 to "Auto", 2160 to "2160p (4K)", 1440 to "1440p", 1080 to "1080p", 720 to "720p", 480 to "480p", 360 to "360p", 240 to "240p", 144 to "144p")
+private val QUALITIES = listOf(0 to "Auto", 4320 to "4320p (8K)", 2160 to "2160p (4K)", 1440 to "1440p", 1080 to "1080p", 720 to "720p", 480 to "480p", 360 to "360p", 240 to "240p", 144 to "144p")
 private val DL_QUALITIES = listOf(4320 to "4320p (8K)", 2160 to "2160p (4K)", 1440 to "1440p", 1080 to "1080p", 720 to "720p", 480 to "480p", 360 to "360p")
 private val DOWNLOAD_FORMATS = com.streamtube.app.data.ytdlp.DownloadFormat.entries
 private val LANGUAGES = listOf(
@@ -571,14 +579,47 @@ private fun backupItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf
 
 private fun networkItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
     val types = listOf("none" to "No proxy", "http" to "HTTP", "socks" to "SOCKS5")
+    val dns = listOf("auto" to "Automatic") + com.streamtube.app.data.net.DnsProvider.entries.map { it.key to it.label } + ("off" to "Off")
+    val on = s.proxyType != "none"
+    val login = e.c.proxyLogin
     return listOf(
+        PrefItem.Custom("Test the connection", "blocked network country check test") { ConnectionRow(s) },
+        PrefItem.Group("Blocked networks"),
+        PrefItem.Choice(
+            "Encrypted DNS", dns.map { it.second }, idx(dns, s.secureDns),
+            description = when (s.secureDns) {
+                "auto" -> "Steps in by itself when a network hides or fakes YouTube's address."
+                "off" -> "Names are looked up the network's way, which it can read and block."
+                else -> "Every name is looked up encrypted, so the network can't read or change the answers."
+            },
+        ) { e.set(K.secureDns, dns[it].first) },
         PrefItem.Toggle("Use IPv4 only", "New requests use IPv4. Turn off if YouTube flags your IPv4 address", "IPv4 and IPv6 are used", s.ipv4Only) { e.set(K.ipv4Only, it) },
         PrefItem.Group(e.context.getString(R.string.settings_group_proxy)),
-        PrefItem.Choice("Proxy type", types.map { it.second }, idx(types, s.proxyType)) { e.set(K.proxyType, types[it].first) },
-        PrefItem.Input("Host", s.proxyHost, s.proxyHost.ifBlank { "Not set" }, "127.0.0.1", enabled = s.proxyType != "none") { e.set(K.proxyHost, it) },
-        PrefItem.Input("Port", if (s.proxyPort > 0) s.proxyPort.toString() else "", if (s.proxyPort > 0) s.proxyPort.toString() else "Not set", "8080", numeric = true, enabled = s.proxyType != "none") {
+        PrefItem.Choice("Proxy type", types.map { it.second }, idx(types, s.proxyType), description = if (on) "Lists, videos and downloads go through it, never around it. The sign-in page, caption translation and yt-dlp's own updates don't use it." else "") { e.set(K.proxyType, types[it].first) },
+        PrefItem.Input("Host", s.proxyHost, s.proxyHost.ifBlank { "Not set" }, "127.0.0.1", enabled = on) { e.set(K.proxyHost, it) },
+        PrefItem.Input("Port", if (s.proxyPort > 0) s.proxyPort.toString() else "", if (s.proxyPort > 0) s.proxyPort.toString() else "Not set", "8080", numeric = true, enabled = on) {
             e.set(K.proxyPort, it.toIntOrNull()?.coerceIn(0, 65535) ?: 0)
         },
+        PrefItem.Input("Proxy user name", login.user, login.user.ifBlank { "None" }, enabled = on) { login.set(user = it) },
+        PrefItem.Input("Proxy password", login.password, if (login.password.isEmpty()) "None" else "Set, and kept encrypted on this device", enabled = on, secret = true) { login.set(password = it) },
+        PrefItem.Action("Use Orbot (Tor)", "Fills in the proxy for the free Orbot app, which must be running. It is slow, and YouTube often turns Tor away", confirm = "Send the app's traffic through Orbot on this device (SOCKS5, 127.0.0.1, port 9050)?") {
+            e.scope.launch { e.c.settings.edit { it[K.proxyType] = "socks"; it[K.proxyHost] = "127.0.0.1"; it[K.proxyPort] = 9050 } }
+        },
+    )
+}
+
+/** Tries YouTube's servers and says what this network does to them. */
+@Composable
+private fun ConnectionRow(s: AppSettings) {
+    val scope = rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    var report by remember(s.secureDns, s.proxyType, s.proxyHost, s.proxyPort) { mutableStateOf<com.streamtube.app.data.net.ConnectionTest.Report?>(null) }
+    BaseRow(
+        "Test the connection",
+        if (running) "Trying YouTube's servers…" else report?.advice ?: "Shows whether this network blocks YouTube, and what helps",
+        enabled = !running,
+        onClick = { running = true; scope.launch { try { report = com.streamtube.app.data.net.ConnectionTest.run() } finally { running = false } } },
+        leading = { PrefIcon(if (report?.allWell == false) Icons.Outlined.ErrorOutline else Icons.Outlined.NetworkCheck, if (report?.allWell == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) },
     )
 }
 
@@ -866,16 +907,68 @@ fun SettingsScreen(category: String?) {
     )
 
     val categories = settingsCategories(context)
-    val cat = categories.firstOrNull { it.key == category }
-    Column(Modifier.fillMaxSize()) {
-        if (cat == null) RootSettings(s, env, categories) else {
-            BackTopBar(cat.title)
-            Box(Modifier.fillMaxSize()) {
-                PrefList(categoryItems(cat.key, s, env), Modifier.fillMaxSize())
-                busy?.let { BusyBanner(it, Modifier.align(Alignment.BottomCenter)) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (!Adaptive.settingsBeside(maxWidth)) {
+            val cat = categories.firstOrNull { it.key == category }
+            Column(Modifier.fillMaxSize()) {
+                if (cat == null) RootSettings(s, env, categories, null) { actions.openSettings(it) } else {
+                    BackTopBar(cat.title)
+                    CategoryPage(cat, s, env)
+                }
+            }
+        } else {
+            // A wide window: the list stays on the left while its page changes on the right.
+            var open by rememberSaveable(category) { mutableStateOf(category ?: categories.first().key) }
+            val list = (maxWidth * 0.36f).coerceIn(300.dp, 420.dp)
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.width(list).fillMaxHeight()) { RootSettings(s, env, categories, open) { open = it } }
+                AnimatedContent(
+                    open, Modifier.weight(1f).fillMaxHeight(), label = "settingsPage",
+                    transitionSpec = { (fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 24 }) togetherWith fadeOut(tween(90)) },
+                ) { key ->
+                    val cat = categories.first { it.key == key }
+                    Column(Modifier.fillMaxSize()) {
+                        Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 780.dp).fillMaxWidth().statusBarsPadding().padding(start = 28.dp, end = 28.dp, top = 14.dp, bottom = 4.dp)) {
+                            Text(cat.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                            Text(cat.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        CategoryPage(cat, s, env)
+                    }
+                }
             }
         }
+        busy?.let { BusyBanner(it, Modifier.align(Alignment.BottomCenter)) }
     }
+}
+
+@Composable
+private fun CategoryPage(cat: SettingsCategory, s: AppSettings, env: SettingsEnv) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    val items = categoryItems(cat.key, s, env)
+    PrefList(items, Modifier.widthIn(max = 780.dp).fillMaxSize()) { Spacer(Modifier.height(if (items.firstOrNull() is PrefItem.Group) 0.dp else 8.dp)) }
+}
+
+/** Which categories share a card in the list. */
+private val CATEGORY_CARDS = listOf(
+    listOf("general", "content", "player", "gestures", "captions", "shorts"),
+    listOf("downloads", "engine", "bells"),
+    listOf("sponsorblock", "ryd", "dearrow"),
+    listOf("privacy", "backup", "network", "about"),
+)
+
+private val CATEGORY_COLORS = mapOf(
+    "general" to 0xFF8E5BF0, "content" to 0xFF2F80ED, "player" to 0xFFE5343D, "gestures" to 0xFF1C9AA0, "captions" to 0xFF5B6472, "shorts" to 0xFFE0457B,
+    "downloads" to 0xFF1E9E57, "engine" to 0xFFB8651B, "bells" to 0xFFD9480F, "sponsorblock" to 0xFF1D8A6B, "ryd" to 0xFF4C6EF5, "dearrow" to 0xFF1579B8,
+    "privacy" to 0xFF3B5BDB, "backup" to 0xFF7048E8, "network" to 0xFF0C8599, "about" to 0xFF6B7280,
+)
+
+/** A category's icon, white on its own colour. */
+@Composable
+private fun IconTile(cat: SettingsCategory) {
+    val color = Color(CATEGORY_COLORS[cat.key] ?: 0xFF6B7280)
+    Box(
+        Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(color, Color.White, 0.14f), color))),
+        contentAlignment = Alignment.Center,
+    ) { Icon(cat.icon, null, tint = Color.White, modifier = Modifier.size(21.dp)) }
 }
 
 @Composable
@@ -891,7 +984,7 @@ private fun BusyBanner(text: String, modifier: Modifier) {
 }
 
 @Composable
-private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<SettingsCategory>) {
+private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<SettingsCategory>, open: String?, onOpen: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     BackTopBar(stringResource(R.string.settings_title))
     Row(
@@ -913,13 +1006,15 @@ private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<Sett
     }
     AnimatedContent(query.isBlank(), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "settingsSearch") { browsing ->
         if (browsing) LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item(key = "account") { AccountEntry(env) }
-            items(categories, key = { it.key }) { cat ->
-                BaseRow(cat.title, cat.summary, onClick = { env.actions.openSettings(cat.key) }, leading = {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                        Icon(cat.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            item(key = "account") { Spacer(Modifier.height(8.dp)); CardRow(first = true, last = true) { AccountEntry(env) } }
+            CATEGORY_CARDS.forEach { keys ->
+                val cards = keys.mapNotNull { k -> categories.firstOrNull { it.key == k } }
+                item(key = "gap:${keys.first()}") { Spacer(Modifier.height(16.dp)) }
+                items(cards, key = { it.key }) { cat ->
+                    CardRow(first = cat == cards.first(), last = cat == cards.last(), picked = cat.key == open, inset = 76.dp) {
+                        BaseRow(cat.title, cat.summary, onClick = { onOpen(cat.key) }, leading = { IconTile(cat) })
                     }
-                })
+                }
             }
         } else {
             val words = query.trim().lowercase().split(' ').filter { it.isNotBlank() }
@@ -946,10 +1041,12 @@ private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<Sett
                         last = cat
                         item(key = "h:${cat.key}") {
                             Text(cat.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 4.dp))
+                                modifier = Modifier.padding(start = 30.dp, top = 20.dp, bottom = 9.dp))
                         }
                     }
-                    item(key = "r:$i:${item.title}") { PrefRow(item) }
+                    item(key = "r:$i:${item.title}") {
+                        CardRow(first = i == 0 || results[i - 1].first != cat, last = i == results.lastIndex || results[i + 1].first != cat) { PrefRow(item) }
+                    }
                 }
             }
         }

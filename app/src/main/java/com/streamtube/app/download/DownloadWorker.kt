@@ -53,10 +53,13 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val entity = dao.get(id) ?: return Result.failure()
         val plan = DownloadPlan.decode(entity.plan) ?: DownloadPlan()
         ensureChannel()
-        setForegroundSafely(entity, 0f)
-        val work = File(applicationContext.cacheDir, "dl-$id").apply { deleteRecursively(); mkdirs() }
+        if (entity.status == DownloadEntity.PAUSED) return Result.success()
+        setForegroundSafely(entity, entity.progress)
+        // What a paused or interrupted download already has is still here.
+        val work = container.downloads.workFolder(id).apply { mkdirs() }
+        var keep = false
         return try {
-            dao.progress(id, 0f, DownloadEntity.RUNNING, 0)
+            dao.progress(id, entity.progress, DownloadEntity.RUNNING, entity.totalBytes)
             val made = make(entity, plan, work)
             val (path, uri) = publish(made.file, made.name, made.mime)
             val row = dao.get(id)
@@ -70,14 +73,20 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             notifyDone(entity, true, null)
             Result.success()
         } catch (e: CancellationException) {
-            withContext(NonCancellable) { dao.get(id)?.let { dao.update(it.copy(status = DownloadEntity.FAILED, error = "Cancelled")) } }
+            // Paused by the user, or stopped by Android (no network, say), which starts it again by itself.
+            withContext(NonCancellable) {
+                val row = dao.get(id)
+                keep = row != null
+                if (row != null && row.status in setOf(DownloadEntity.RUNNING, DownloadEntity.MERGING)) dao.update(row.copy(status = DownloadEntity.QUEUED))
+            }
             throw e
         } catch (e: Exception) {
             dao.get(id)?.let { dao.update(it.copy(status = DownloadEntity.FAILED, error = e.message ?: e.javaClass.simpleName)) }
             notifyDone(entity, false, e.message)
             Result.failure()
         } finally {
-            work.deleteRecursively()
+            if (!keep) work.deleteRecursively()
+            container.downloads.setPace(id, null)
             withContext(NonCancellable) { container.downloads.pump() }
         }
     }
@@ -106,11 +115,12 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val template = File(work, "%(title).150B [%(id).40B].%(ext)s").absolutePath
         suspend fun attempt(p: DownloadPlan) {
             var best = 0f
-            container.ytdlp.run(url, onProgress = { percent, _, line ->
+            container.ytdlp.run(url, onProgress = { percent, eta, line ->
                 // The picture and the sound are separate downloads: never let the bar run backwards.
                 if (percent > 0f && percent / 100f > best) best = percent / 100f
                 val merging = line.startsWith("[Merger]") || line.startsWith("[Extract") || line.startsWith("[ModifyChapters]") || line.startsWith("[Metadata]")
                 report(entity, if (merging) 0.98f else best * 0.95f)
+                if (!isStopped) SpeedMeter.read(line)?.let { container.downloads.setPace(entity.id, Pace(it, eta)) }
             }) { DownloadPlan.apply(this, p.options(template, container.settings.current.sbServer)) }
         }
         try {
@@ -191,10 +201,12 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 
     @Volatile private var lastUpdate = 0L
+    private val meter = SpeedMeter()
     private suspend fun updateProgress(entity: DownloadEntity, p: Float, total: Long) {
         val now = System.currentTimeMillis()
         if (now - lastUpdate < 500) return
         lastUpdate = now
+        container.downloads.setPace(entity.id, meter.add((p / 0.97f * total).toLong(), total, now))
         dao.progress(entity.id, p, DownloadEntity.RUNNING, total)
         setForegroundSafely(entity, p)
     }

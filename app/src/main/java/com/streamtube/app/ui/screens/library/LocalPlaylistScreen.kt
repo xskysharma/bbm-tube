@@ -151,7 +151,7 @@ fun LocalPlaylistScreen(id: Long) {
                 }
             }
         }
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp + LocalBarInset.current)) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = com.streamtube.app.ui.sideRoom(), end = com.streamtube.app.ui.sideRoom(), bottom = 24.dp + LocalBarInset.current)) {
             item(key = "header", contentType = "header") {
                 Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
                     PlaylistThumb(order.firstOrNull()?.thumbnail, order.size.toLong(), Modifier.fillMaxWidth(), RoundedCornerShape(12.dp))

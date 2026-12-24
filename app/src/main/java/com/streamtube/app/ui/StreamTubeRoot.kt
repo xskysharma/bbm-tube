@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.streamtube.app.ui.components.pressScale
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.clip
 import dev.chrisbanes.haze.hazeEffect
@@ -118,6 +119,8 @@ interface ActivityHooks {
     fun setFullscreen(on: Boolean, portraitVideo: Boolean)
     fun ensureMediaSession()
     fun setPipSourceRect(rect: android.graphics.Rect?) {}
+    /** Opens the small window now; null where the device has none. */
+    val enterPip: (() -> Unit)? get() = null
     /** Emits when the device is turned upright during landscape fullscreen (#488). */
     val exitFullscreen: kotlinx.coroutines.flow.Flow<Unit> get() = kotlinx.coroutines.flow.emptyFlow()
 }
@@ -136,6 +139,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         val nav = rememberNavController()
         val screenWidth = LocalConfiguration.current.screenWidthDp
         val sheet = remember { PlayerSheetState(screenWidth) }
+        LaunchedEffect(screenWidth) { sheet.fit(screenWidth) }
         val snackbar = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
         var menuFor by remember { mutableStateOf<MenuTarget?>(null) }
@@ -267,10 +271,12 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         val portraitVideo = playerState.aspectRatio < 0.95f
         LaunchedEffect(sheet.fullscreen, portraitVideo) { hooks.setFullscreen(sheet.fullscreen, portraitVideo) }
         val orientation = LocalConfiguration.current.orientation
+        // A tablet or an open foldable has room for the whole watch page when it lies on its side.
+        val largeScreen = LocalConfiguration.current.smallestScreenWidthDp >= 600
         var autoFullscreen by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { hooks.exitFullscreen.collect { if (sheet.fullscreen && !sheet.locked) { sheet.fullscreen = false; autoFullscreen = false } } }
         LaunchedEffect(orientation) {
-            if (orientation == Configuration.ORIENTATION_LANDSCAPE && hasPlayer && sheet.progress.value > 0.5f && settings.rotateToFullscreen && !sheet.fullscreen) {
+            if (orientation == Configuration.ORIENTATION_LANDSCAPE && !largeScreen && hasPlayer && sheet.progress.value > 0.5f && settings.rotateToFullscreen && !sheet.fullscreen) {
                 sheet.fullscreen = true; autoFullscreen = true
             } else if (orientation == Configuration.ORIENTATION_PORTRAIT && sheet.fullscreen && autoFullscreen && !portraitVideo && !sheet.locked) {
                 sheet.fullscreen = false; autoFullscreen = false
@@ -327,6 +333,15 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             }
             val currentTab = activeTab ?: start::class.qualifiedName
 
+            // On a wide window the mini player rests beside the bar, which makes way for it.
+            val floatW = (screenWidth.dp * sheet.floatScale).coerceAtLeast(150.dp)
+            val docked = if (showPlayer && settings.miniPlayerStyle == "youtube") sheet.docked else 0
+            val place = Adaptive.bar(screenWidth.dp, floatW, docked)
+            val barWidth by androidx.compose.animation.core.animateDpAsState(place.width, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), label = "barWidth")
+            val barShift by androidx.compose.animation.core.animateDpAsState(place.shift, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), label = "barShift")
+            // Lists can scroll their last rows clear of the mini player.
+            val miniRoom = if (docked != 0) (floatW * 9f / 16f - 46.dp).coerceAtLeast(0.dp) else 0.dp
+
             val behindGlass = dev.chrisbanes.haze.rememberHazeState()
             CompositionLocalProvider(LocalGlass provides if (settings.glassTheme) behindGlass else null) {
             Box(Modifier.fillMaxSize().then(if (settings.glassTheme) Modifier.hazeSource(behindGlass) else Modifier).background(MaterialTheme.colorScheme.background)) {
@@ -334,7 +349,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 // (LocalBarInset), and pages that aren't lists stop above the bar.
                 @Composable fun Above(height: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) =
                     Box(Modifier.fillMaxSize().padding(bottom = if (settings.glassBar) height else 0.dp)) { content() }
-                CompositionLocalProvider(LocalBarInset provides if (settings.glassBar) 56.dp + 6.dp + navInset else 0.dp) {
+                CompositionLocalProvider(LocalBarInset provides if (settings.glassBar) 56.dp + 6.dp + navInset + miniRoom else miniRoom) {
                 NavHost(
                     navController = nav,
                     startDestination = start,
@@ -375,8 +390,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     val pill = RoundedCornerShape(28.dp)
                     val page = MaterialTheme.colorScheme.background
                     Column(
-                        if (glass) Modifier.align(Alignment.BottomCenter).offset(y = barHeight * p).padding(bottom = navInset + glassGap)
-                            .padding(horizontal = 14.dp).widthIn(max = 520.dp).fillMaxWidth()
+                        if (glass) Modifier.align(Alignment.BottomCenter).offset(x = barShift * (1f - p), y = barHeight * p).padding(bottom = navInset + glassGap)
+                            .width(barWidth)
                             .clip(pill)
                             .hazeEffect(haze) {
                                 blurRadius = 28.dp
@@ -425,11 +440,12 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
 
                 if (showPlayer) {
                     PlayerSheet(
-                        manager, sheet, bottomBarHeight = barHeight,
+                        manager, sheet, bottomBarHeight = barHeight, bottomEdge = if (glass || !showBottomBar) navInset else barHeight,
                         onDownload = { playerState.current?.let { downloadFor = it } },
                         onSave = { playerState.current?.let { saveFor = it } },
                         onClosed = { hooks.setPipSourceRect(null) },
                         onPipRectChanged = { rect -> hooks.setPipSourceRect(rect) },
+                        onPip = hooks.enterPip,
                     )
                 }
 

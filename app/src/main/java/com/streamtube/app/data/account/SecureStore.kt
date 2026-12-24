@@ -21,8 +21,8 @@ interface SecureStore {
  * that never leaves the Android Keystore. The file sits in [Context.getNoBackupFilesDir], which
  * Android leaves out of cloud backups and device transfers, so the session never leaves the phone.
  */
-class KeystoreSecureStore(context: Context) : SecureStore {
-    private val file = File(context.noBackupFilesDir, "account.bin")
+class KeystoreSecureStore(context: Context, name: String = "account") : SecureStore {
+    private val file = File(context.noBackupFilesDir, "$name.bin")
 
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -58,7 +58,7 @@ class KeystoreSecureStore(context: Context) : SecureStore {
         if (text == null) { file.delete(); return }
         val cipher = Cipher.getInstance(TRANSFORM).apply { init(Cipher.ENCRYPT_MODE, key()) }
         val data = cipher.iv + cipher.doFinal(text.toByteArray(Charsets.UTF_8))
-        val tmp = File(file.parentFile, "account.bin.tmp")
+        val tmp = File(file.parentFile, "${file.name}.tmp")
         tmp.writeBytes(data)
         if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
     }

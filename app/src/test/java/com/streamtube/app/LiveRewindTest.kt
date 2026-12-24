@@ -54,6 +54,26 @@ class LiveRewindTest {
         assertEquals(null, YtDlpDetails.furthestBack(emptyList()))
     }
 
+    @Test fun knowsHowLongCatchingUpTakes() {
+        assertEquals(2 * hour - 60_000, Progress(3 * hour, 4 * hour, live = true).catchUpMs)
+        assertEquals(0L, Progress(4 * hour, 4 * hour, live = true).catchUpMs)
+    }
+
+    @Test fun catchingUpEndsAtTheLiveEdge() {
+        val c = ApplicationProvider.getApplicationContext<StreamTubeApp>().container
+        val progress = c.player.javaClass.getDeclaredField("_progress").apply { isAccessible = true }.get(c.player) as kotlinx.coroutines.flow.MutableStateFlow<Progress>
+        c.player.catchUp(true)
+        assertFalse("not a live stream", c.player.state.value.catchingUp)
+        progress.value = Progress(3 * hour, 4 * hour, live = true)
+        c.player.catchUp(true)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(c.player.state.value.catchingUp)
+        assertEquals(1.5f, c.player.player.playbackParameters.speed)
+        c.player.goLive()
+        assertFalse(c.player.state.value.catchingUp)
+        assertEquals(1f, c.player.player.playbackParameters.speed)
+    }
+
     @Test fun knowsWhenItIsLive() {
         assertTrue(Progress(4 * hour - 15_000, 4 * hour, live = true).atLiveEdge)
         assertFalse(Progress(3 * hour, 4 * hour, live = true).atLiveEdge)

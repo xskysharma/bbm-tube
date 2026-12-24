@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -50,11 +51,11 @@ import com.streamtube.app.data.model.StoryboardSet
 import com.streamtube.app.data.services.Segment
 import com.streamtube.app.util.Format
 
-internal val SeekbarHeight = 24.dp
+internal val SeekbarHeight = 36.dp
 
 /**
- * The seek bar: played and buffered ranges, chapter gaps, SponsorBlock segments in their
- * category colors, and a thumb that grows while dragging.
+ * The seek bar: played and buffered ranges, chapter gaps and SponsorBlock segments in their
+ * category colours, on a rounded track that swells under the finger instead of having a thumb.
  */
 @Composable
 fun Seekbar(
@@ -63,7 +64,6 @@ fun Seekbar(
     durationMs: Long,
     segments: List<Segment>,
     chapters: List<Chapter>,
-    showThumb: Boolean,
     onScrub: (Long?) -> Unit,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -75,13 +75,13 @@ fun Seekbar(
 ) {
     val heatAlpha by animateFloatAsState(if (scrubMs != null && heat.isNotEmpty()) 1f else 0f, label = "heat")
     val heatPath = remember(heat) { androidx.compose.ui.graphics.Path() }
-    val rest by animateFloatAsState(if (resting) 1f else 0f, label = "rest")
+    val shapePath = remember { androidx.compose.ui.graphics.Path() }
+    val rest = if (resting) 1f else 0f
     val accent = MaterialTheme.colorScheme.primary
     val dur = durationMs.coerceAtLeast(1)
     val scrub by rememberUpdatedState(scrubMs)
     val latestDur by rememberUpdatedState(dur)
-    val thumbRadius by animateDpAsState(if (scrubMs != null) 8.dp else if (showThumb) 6.dp else 0.dp, label = "thumb")
-    val trackHeight by animateDpAsState(if (scrubMs != null) 5.dp else 3.dp, label = "track")
+    val trackHeight by animateDpAsState(if (scrubMs != null) 13.dp else if (resting) 3.dp else 6.dp, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 600f), label = "track")
 
     Canvas(
         modifier
@@ -139,9 +139,14 @@ fun Seekbar(
             heatPath.close()
             drawPath(heatPath, Color.White.copy(alpha = 0.45f * heatAlpha))
         }
-        bar(0f, 1f, Color.White.copy(alpha = 0.28f))
-        bar(0f, (bufferedMs.toFloat() / dur).coerceIn(0f, 1f), Color.White.copy(alpha = 0.5f))
-        bar(0f, shown.coerceIn(0f, 1f), accent)
+        val round = CornerRadius(h / 2 * (1f - rest))
+        shapePath.reset()
+        shapePath.addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, y, w, y + h, round))
+        clipPath(shapePath) {
+        bar(0f, 1f, Color.White.copy(alpha = 0.26f))
+        bar(0f, (bufferedMs.toFloat() / dur).coerceIn(0f, 1f), Color.White.copy(alpha = 0.42f))
+        // White on the glass; the accent colour on the thin line that is left when the controls go.
+        bar(0f, shown.coerceIn(0f, 1f), if (resting) accent else Color.White)
         for (seg in segments) {
             val c = Color(seg.category.color)
             if (seg.isHighlight) {
@@ -153,7 +158,7 @@ fun Seekbar(
                 drawRect(c.copy(alpha = 0.9f), Offset(x0, y), Size((x1 - x0).coerceAtLeast(2f), h))
             }
         }
-        if (thumbRadius > 0.dp) drawCircle(accent, thumbRadius.toPx(), Offset(shown.coerceIn(0f, 1f) * w, size.height / 2))
+        }
     }
 }
 

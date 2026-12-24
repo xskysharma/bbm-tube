@@ -2,95 +2,158 @@ package com.streamtube.app.ui.screens.downloads
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
-import com.streamtube.app.ui.components.GlassDialog
-import com.streamtube.app.ui.components.GlassMenu
+import androidx.compose.material.icons.rounded.AddLink
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.streamtube.app.ui.LocalBarInset
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
+import androidx.compose.ui.unit.sp
 import com.streamtube.app.data.db.DownloadEntity
 import com.streamtube.app.data.model.VideoItem
+import com.streamtube.app.download.Folders
+import com.streamtube.app.download.Pace
 import com.streamtube.app.ui.LocalActions
+import com.streamtube.app.ui.LocalBarInset
 import com.streamtube.app.ui.LocalContainer
+import com.streamtube.app.ui.LocalSettings
 import com.streamtube.app.ui.components.BackTopBar
-import com.streamtube.app.ui.components.ChipRow
+import com.streamtube.app.ui.components.Chip
+import com.streamtube.app.ui.components.DownloadDialog
+import com.streamtube.app.ui.components.GlassDialog
+import com.streamtube.app.ui.components.GlassMenu
+import com.streamtube.app.ui.components.Poster
 import com.streamtube.app.ui.components.StateMessage
+import com.streamtube.app.ui.components.rememberFolderPicker
+import com.streamtube.app.ui.sideRoom
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import com.streamtube.app.util.Format
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-internal fun statusText(d: DownloadEntity): String = when (d.status) {
-    DownloadEntity.QUEUED, DownloadEntity.WAITING -> "Waiting to download…"
-    DownloadEntity.RUNNING -> buildString {
-        append("${(d.progress * 100).toInt()}%")
-        if (d.totalBytes > 0) append(" of ${Format.bytes(d.totalBytes)}")
-    }
-    DownloadEntity.MERGING -> "Finishing…"
-    DownloadEntity.DONE -> Format.meta(d.qualityLabel, if (d.totalBytes > 0) Format.bytes(d.totalBytes) else null)
-    DownloadEntity.FAILED -> d.error ?: "Download failed"
-    else -> d.status
-}
+private val CardShape = RoundedCornerShape(22.dp)
 
+/**
+ * The download manager: room on the device, downloads under way with their speed, then what is
+ * already here. The grid gives a phone one column and a wide screen as many as fit.
+ */
 @Composable
 fun DownloadsScreen() {
     val c = LocalContainer.current
     val actions = LocalActions.current
     val context = LocalContext.current
     val list by c.downloads.downloads.collectAsState(null)
-    var chip by rememberSaveable { mutableStateOf(0) }
-    var confirmDelete by remember { mutableStateOf<DownloadEntity?>(null) }
-    val scope = rememberCoroutineScope()
+    val pace by c.downloads.pace.collectAsState()
+    var filter by rememberSaveable { mutableStateOf(DownloadFilter.All) }
+    var sort by rememberSaveable { mutableStateOf(DownloadSort.Newest) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var picked by remember { mutableStateOf(emptySet<Long>()) }
+    var deleting by remember { mutableStateOf<List<DownloadEntity>>(emptyList()) }
+    var addLink by rememberSaveable { mutableStateOf(false) }
+    var plan by remember { mutableStateOf<VideoItem?>(null) }
+    val all = list
+    val groups = remember(all, filter, sort, query) { groupDownloads(all.orEmpty(), filter, sort, query) }
+    val chosen = remember(all, picked) { all.orEmpty().filter { it.id in picked } }
+    val selecting = chosen.isNotEmpty()
+
+    // The work outlives the page: leaving it must not stop a delete halfway.
+    fun work(block: suspend () -> Unit) { c.scope.launch { block() } }
+    fun toggle(d: DownloadEntity) { picked = if (d.id in picked) picked - d.id else picked + d.id }
 
     fun openExternally(d: DownloadEntity) {
         val uri = c.downloads.uriFor(d) ?: return
@@ -100,118 +163,385 @@ fun DownloadsScreen() {
         catch (_: ActivityNotFoundException) { actions.toast("No app can open this file") }
     }
 
-    fun shareFile(d: DownloadEntity) {
-        val uri = c.downloads.uriFor(d) ?: return
-        val intent = Intent(Intent.ACTION_SEND).setType(d.mimeType ?: "video/mp4").putExtra(Intent.EXTRA_STREAM, uri)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        context.startActivity(Intent.createChooser(intent, d.title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    fun share(files: List<DownloadEntity>) {
+        val uris = files.mapNotNull { c.downloads.uriFor(it) }
+        if (uris.isEmpty()) return
+        val type = if (files.all { it.audioOnly }) "audio/*" else if (files.none { it.audioOnly }) "video/*" else "*/*"
+        val intent = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+        else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList<Uri>(uris))
+        intent.setType(files.singleOrNull()?.mimeType ?: type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // Every file has to be named here, or the other app may not read it.
+        intent.clipData = android.content.ClipData.newUri(context.contentResolver, "Downloads", uris[0]).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
+        context.startActivity(Intent.createChooser(intent, if (files.size == 1) files[0].title else "Share ${files.size} files").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    fun play(d: DownloadEntity) {
+        val uri = c.downloads.uriFor(d) ?: return
+        actions.playOffline(VideoItem(id = d.videoId, title = d.title, channelName = d.channelName, thumbnail = d.thumbnail, durationSec = d.durationSec), uri)
+    }
+
+    BackHandler(selecting || searching) { if (selecting) picked = emptySet() else { searching = false; query = "" } }
+
     Column(Modifier.fillMaxSize()) {
-        BackTopBar("Downloads", list?.let { l -> l.count { it.status == DownloadEntity.DONE }.takeIf { it > 0 }?.let { "$it downloaded • ${Format.bytes(l.filter { d -> d.status == DownloadEntity.DONE }.sumOf { d -> d.totalBytes })}" } })
-        val all = list
-        if (all != null && all.isNotEmpty()) ChipRow(listOf("All", "Videos", "Audio"), chip, { chip = it }, Modifier.padding(bottom = 6.dp))
-        val shown = remember(all, chip) {
-            all.orEmpty().filter { when (chip) { 1 -> !it.audioOnly; 2 -> it.audioOnly; else -> true } }
-        }
-        when {
-            all == null -> Unit
-            shown.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                StateMessage(Icons.Outlined.Download, "No downloads", "Download videos or audio from the menu of any video, or from the watch page.")
+        AnimatedContent(
+            if (selecting) 1 else if (searching) 2 else 0, transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(90)) }, label = "downloadsBar",
+        ) { bar ->
+            when (bar) {
+                1 -> PlainBar(Icons.Rounded.Close, "Stop selecting", { picked = emptySet() }) {
+                    Text("${chosen.size} selected", style = MaterialTheme.typography.titleLarge, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                    IconButton(onClick = { picked = groups.done.map { it.id }.toSet() }) { Icon(Icons.Rounded.DoneAll, "Select all") }
+                    IconButton(onClick = { share(chosen) }) { Icon(Icons.Outlined.Share, "Share") }
+                    IconButton(onClick = { deleting = chosen }) { Icon(Icons.Outlined.Delete, "Delete") }
+                }
+                2 -> PlainBar(Icons.Rounded.Close, "Close search", { searching = false; query = "" }) {
+                    val focus = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                    Box(Modifier.weight(1f).padding(end = 12.dp).height(44.dp).clip(CircleShape).background(StreamTubeTheme.extra.chip).padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) Text("Search downloads", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                        BasicTextField(
+                            query, { query = it }, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                        )
+                    }
+                }
+                else -> BackTopBar("Downloads") {
+                    if (!all.isNullOrEmpty()) IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, "Search downloads") }
+                    IconButton(onClick = { addLink = true }) { Icon(Icons.Rounded.AddLink, "Download from a link") }
+                }
             }
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + LocalBarInset.current)) {
-                items(shown, key = { it.id }) { d ->
-                    DownloadRow(
-                        d, Modifier.animateItem(),
-                        onOpen = {
-                            when (d.status) {
-                                DownloadEntity.DONE -> c.downloads.uriFor(d)?.let { uri ->
-                                    actions.playOffline(VideoItem(id = d.videoId, title = d.title, channelName = d.channelName, thumbnail = d.thumbnail, durationSec = d.durationSec), uri)
-                                }
-                                DownloadEntity.FAILED -> scope.launch { c.downloads.retry(d) }
-                                else -> Unit
-                            }
-                        },
-                        onOpenExternally = { openExternally(d) },
-                        onShare = { shareFile(d) },
-                        onRetry = { scope.launch { c.downloads.retry(d) } },
-                        onDelete = { confirmDelete = d },
+        }
+        if (all == null) return@Column
+        val side = 14.dp + sideRoom(1320.dp)
+        LazyVerticalGrid(
+            GridCells.Adaptive(320.dp), Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = side, end = side, top = 6.dp, bottom = 24.dp + LocalBarInset.current),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            wide("storage") { StorageCard(all) }
+            if (all.isNotEmpty()) wide("filters") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DownloadFilter.entries.forEach { f -> Chip(f.label, filter == f) { filter = f } }
+                    Spacer(Modifier.weight(1f))
+                    SortButton(sort) { sort = it }
+                }
+            }
+            if (groups.active.isNotEmpty()) {
+                wide("active-header") {
+                    val running = groups.active.any { it.status != DownloadEntity.PAUSED && it.status != DownloadEntity.MERGING }
+                    val total = pace.values.sumOf { it.bytesPerSec }
+                    Header("In progress", listOfNotNull("${groups.active.size}", if (total > 0) "${Format.bytes(total)}/s" else null).joinToString(" • ")) {
+                        // The waiting ones first: pausing a running one would start them.
+                        if (running) SmallAction(Icons.Rounded.Pause, "Pause all") { work { groups.active.sortedBy { if (it.status == DownloadEntity.WAITING) 0 else 1 }.forEach { c.downloads.pause(it) } } }
+                        else SmallAction(Icons.Rounded.PlayArrow, "Resume all") { work { c.downloads.resumeAll(groups.active) } }
+                    }
+                }
+                items(groups.active, key = { it.id }) { d ->
+                    ActiveCard(
+                        d, pace[d.id], Modifier.animateItem(),
+                        onPause = { work { if (d.status == DownloadEntity.PAUSED) c.downloads.resume(d) else c.downloads.pause(d) } }, onCancel = { deleting = listOf(d) },
                     )
                 }
             }
+            if (groups.failed.isNotEmpty()) {
+                wide("failed-header") {
+                    Header("Couldn't finish", "${groups.failed.size}") {
+                        SmallAction(Icons.Rounded.Refresh, "Retry all") { work { groups.failed.forEach { c.downloads.retry(it) } } }
+                        SmallAction(Icons.Outlined.Delete, "Clear") { work { groups.failed.forEach { c.downloads.delete(it) } } }
+                    }
+                }
+                items(groups.failed, key = { it.id }) { d ->
+                    FailedCard(d, Modifier.animateItem(), onRetry = { work { c.downloads.retry(d) } }, onDelete = { work { c.downloads.delete(d) } })
+                }
+            }
+            if (groups.done.isNotEmpty()) {
+                wide("done-header") { Header("On this device", "${groups.done.size}") {} }
+                items(groups.done, key = { it.id }) { d ->
+                    DoneCard(
+                        d, Modifier.animateItem(), selecting = selecting, picked = d.id in picked,
+                        onOpen = { if (selecting) toggle(d) else play(d) }, onPick = { toggle(d) },
+                        onOpenExternally = { openExternally(d) }, onShare = { share(listOf(d)) }, onDelete = { deleting = listOf(d) },
+                    )
+                }
+            }
+            if (groups.isEmpty) wide("empty") {
+                Box(Modifier.fillMaxWidth().padding(top = 36.dp), contentAlignment = Alignment.Center) {
+                    if (all.isEmpty()) StateMessage(Icons.Outlined.Download, "Nothing downloaded yet", "Tap the arrow on any video, or paste a link from another site with the button at the top.")
+                    else StateMessage(Icons.Rounded.Search, "No downloads match", "Try other words, or choose All.")
+                }
+            }
         }
     }
-    confirmDelete?.let { d ->
+
+    if (deleting.isNotEmpty()) {
+        val done = deleting.all { it.status == DownloadEntity.DONE }
         GlassDialog(
-            onDismissRequest = { confirmDelete = null },
-            title = { Text(if (d.status == DownloadEntity.DONE) "Delete download?" else "Cancel download?") },
-            text = { Text("\"${d.title}\" will be removed from this device.") },
-            confirmButton = { TextButton(onClick = { confirmDelete = null; scope.launch { c.downloads.delete(d) } }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Keep") } },
+            onDismissRequest = { deleting = emptyList() },
+            title = { Text(if (!done) "Cancel download?" else if (deleting.size == 1) "Delete download?" else "Delete ${deleting.size} downloads?") },
+            text = { Text(if (deleting.size == 1) "\"${deleting[0].title}\" will be removed from this device." else "${Format.bytes(deleting.sumOf { it.totalBytes })} will be freed on this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val gone = deleting
+                    deleting = emptyList(); picked = emptySet()
+                    work { gone.forEach { c.downloads.delete(it) } }
+                }) { Text(if (done) "Delete" else "Cancel download", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = emptyList() }) { Text("Keep") } },
         )
+    }
+    if (addLink) LinkDialog(onDismiss = { addLink = false }) { link ->
+        addLink = false
+        c.scope.launch {
+            val youTube = runCatching { c.youtube.resolveLink(link) }.getOrNull()
+            withContext(Dispatchers.Main) {
+                when (youTube) {
+                    is com.streamtube.app.data.ResolvedLink.Video -> plan = VideoItem(youTube.id, "YouTube video")
+                    null -> plan = VideoItem(id = link, title = link, thumbnail = "")
+                    // A playlist or channel page has its own way to choose videos.
+                    else -> actions.handleLink(link)
+                }
+            }
+        }
+    }
+    plan?.let { DownloadDialog(it) { plan = null } }
+}
+
+private fun LazyGridScope.wide(key: String, content: @Composable () -> Unit) = item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
+
+@Composable
+private fun PlainBar(icon: ImageVector, desc: String, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) = Row(
+    Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    IconButton(onClick = onClick) { Icon(icon, desc) }
+    content()
+}
+
+/** What the downloads take, what is still free, and where they go. */
+@Composable
+private fun StorageCard(all: List<DownloadEntity>) {
+    val context = LocalContext.current
+    val s = LocalSettings.current
+    val pickFolder = rememberFolderPicker()
+    val done = all.filter { it.status == DownloadEntity.DONE }
+    val video = done.filter { !it.audioOnly }.sumOf { it.totalBytes }
+    val audio = done.filter { it.audioOnly }.sumOf { it.totalBytes }
+    val free by produceState<Long?>(null, s.dlFolder, done.size) { value = withContext(Dispatchers.IO) { Folders.freeSpace(context, s.dlFolder) } }
+    val accent = MaterialTheme.colorScheme.primary
+    val second = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
+            .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.22f), MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.surfaceContainer)))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent)), RoundedCornerShape(26.dp))
+            .padding(20.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(Format.bytes(video + audio), fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, maxLines = 1)
+            Text("downloaded", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 8.dp, bottom = 5.dp))
+        }
+        Spacer(Modifier.height(14.dp))
+        val whole = (video + audio + (free ?: 0L)).coerceAtLeast(1L).toFloat()
+        val a by animateFloatAsState(video / whole, spring(stiffness = 120f), label = "videos")
+        val b by animateFloatAsState(audio / whole, spring(stiffness = 120f), label = "audio")
+        val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+        Canvas(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(track)) {
+            val x = size.width * a
+            drawRect(accent, Offset.Zero, Size(x, size.height))
+            drawRect(second, Offset(x, 0f), Size(size.width * b, size.height))
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Legend(accent, "Videos", Format.bytes(video))
+            Legend(second, "Audio", Format.bytes(audio))
+            free?.let { Legend(track, "Free", Format.bytes(it)) }
+        }
+        Spacer(Modifier.height(14.dp))
+        val place = when {
+            s.dlFolder.isNotEmpty() -> Folders.name(context, s.dlFolder)
+            s.dlPublicFolder -> "Download › BBM-Tube"
+            else -> "BBM-Tube's own folder"
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)).clickable(onClick = pickFolder).padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.FolderOpen, null, Modifier.size(20.dp), tint = accent)
+            Spacer(Modifier.width(12.dp))
+            Text(place, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("Change", style = MaterialTheme.typography.labelLarge, color = accent)
+        }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DownloadRow(
-    d: DownloadEntity,
-    modifier: Modifier,
-    onOpen: () -> Unit,
-    onOpenExternally: () -> Unit,
-    onShare: () -> Unit,
-    onRetry: () -> Unit,
-    onDelete: () -> Unit,
+private fun Legend(color: Color, label: String, value: String) = Column {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
+    Text(value, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+}
+
+@Composable
+private fun SortButton(sort: DownloadSort, onSort: (DownloadSort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort: ${sort.label}") }
+        GlassMenu(open, { open = false }) {
+            DownloadSort.entries.forEach { o ->
+                DropdownMenuItem(
+                    { Text(o.label, fontWeight = if (o == sort) FontWeight.SemiBold else FontWeight.Normal) }, { open = false; onSort(o) },
+                    trailingIcon = { if (o == sort) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(title: String, detail: String, actions: @Composable RowScope.() -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
-    var menu by remember { mutableStateOf(false) }
-    val done = d.status == DownloadEntity.DONE
-    val failed = d.status == DownloadEntity.FAILED
-    Row(
-        modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = { menu = true }).padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
+    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+    Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 8.dp))
+    actions()
+}
+
+@Composable
+private fun SmallAction(icon: ImageVector, label: String, onClick: () -> Unit) = Row(
+    Modifier.heightIn(min = 40.dp).clip(CircleShape).clickable(onClick = onClick).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+    Spacer(Modifier.width(6.dp))
+    Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+}
+
+@Composable
+private fun Picture(d: DownloadEntity, modifier: Modifier, badge: Boolean = true) = Box(modifier.aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(StreamTubeTheme.extra.skeleton)) {
+    Poster(d.thumbnail, Modifier.fillMaxSize())
+    if (badge) Row(
+        Modifier.align(Alignment.BottomEnd).padding(5.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 5.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(140.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(StreamTubeTheme.extra.skeleton)) {
-            AsyncImage(d.thumbnail, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            if (!done) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-                Icon(if (failed) Icons.Outlined.ErrorOutline else Icons.Outlined.Download, null, tint = Color.White)
-            } else {
-                Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp)) {
-                    if (d.audioOnly) Icon(Icons.Outlined.Headphones, "Audio", tint = Color.White, modifier = Modifier.size(14.dp))
-                    else Text(Format.duration(d.durationSec), color = Color.White, style = MaterialTheme.typography.labelSmall)
-                }
+        if (d.audioOnly) Icon(Icons.Rounded.Headphones, "Audio", tint = Color.White, modifier = Modifier.padding(end = 3.dp).size(12.dp))
+        if (d.durationSec > 0) Text(Format.duration(d.durationSec), color = Color.White, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun ActiveCard(d: DownloadEntity, pace: Pace?, modifier: Modifier, onPause: () -> Unit, onCancel: () -> Unit) {
+    val paused = d.status == DownloadEntity.PAUSED
+    Column(modifier.fillMaxWidth().clip(CardShape).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Picture(d, Modifier.width(104.dp), badge = false)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(d.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(Format.meta(d.qualityLabel, d.channelName.ifBlank { null }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (d.status != DownloadEntity.MERGING) RoundAction(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (paused) "Resume" else "Pause", onPause)
+            RoundAction(Icons.Rounded.Close, "Cancel", onCancel, quiet = true)
+        }
+        Spacer(Modifier.height(12.dp))
+        FlowBar(d)
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(statusText(d, pace), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (!paused) Text(percent(d), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** The progress of one download, with a soft light running along it while data is coming in. */
+@Composable
+private fun FlowBar(d: DownloadEntity) {
+    val p by animateFloatAsState(d.progress.coerceIn(0f, 1f), spring(stiffness = 90f), label = "progress")
+    val moving = d.status == DownloadEntity.RUNNING || d.status == DownloadEntity.MERGING
+    val accent by animateColorAsState(if (d.status == DownloadEntity.PAUSED) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary, label = "progressColour")
+    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+    val light = if (moving) rememberInfiniteTransition(label = "flow").animateFloat(-0.3f, 1.3f, infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart), label = "light") else null
+    Canvas(Modifier.fillMaxWidth().height(8.dp).semantics { progressBarRangeInfo = ProgressBarRangeInfo(d.progress.coerceIn(0f, 1f), 0f..1f) }) {
+        val round = CornerRadius(size.height / 2)
+        drawRoundRect(track, cornerRadius = round)
+        val w = size.width * p
+        if (w <= 0f) return@Canvas
+        val filled = Size(w.coerceAtLeast(size.height), size.height)
+        drawRoundRect(accent, size = filled, cornerRadius = round)
+        light?.value?.let { x ->
+            drawRoundRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.5f), Color.Transparent), startX = w * (x - 0.25f), endX = w * (x + 0.25f)), size = filled, cornerRadius = round)
+        }
+    }
+}
+
+@Composable
+private fun RoundAction(icon: ImageVector, desc: String, onClick: () -> Unit, quiet: Boolean = false) = IconButton(onClick = onClick) {
+    Box(Modifier.size(36.dp).clip(CircleShape).background(if (quiet) Color.Transparent else MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+        Icon(icon, desc, Modifier.size(20.dp), tint = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun FailedCard(d: DownloadEntity, modifier: Modifier, onRetry: () -> Unit, onDelete: () -> Unit) = Row(
+    modifier.fillMaxWidth().clip(CardShape).background(MaterialTheme.colorScheme.error.copy(alpha = 0.10f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Icon(Icons.Outlined.ErrorOutline, null, Modifier.padding(horizontal = 6.dp).size(24.dp), tint = MaterialTheme.colorScheme.error)
+    Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+        Text(d.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(statusText(d), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    }
+    RoundAction(Icons.Rounded.Refresh, "Retry", onRetry)
+    RoundAction(Icons.Rounded.Close, "Remove", onDelete, quiet = true)
+}
+
+@Composable
+private fun DoneCard(
+    d: DownloadEntity, modifier: Modifier, selecting: Boolean, picked: Boolean,
+    onOpen: () -> Unit, onPick: () -> Unit, onOpenExternally: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val back by animateColorAsState(if (picked) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainer, label = "pickedColour")
+    Row(
+        modifier.fillMaxWidth().clip(CardShape).background(back).combinedClickable(onClick = onOpen, onLongClick = onPick, onLongClickLabel = "Select").padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Picture(d, Modifier.width(128.dp))
+            if (picked) Box(Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Check, "Selected", tint = MaterialTheme.colorScheme.onPrimary) }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(d.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(2.dp))
-            Text(d.channelName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            Spacer(Modifier.height(4.dp))
-            AnimatedContent(d.status, label = "status") { st ->
-                Column {
-                    if (st == DownloadEntity.RUNNING || st == DownloadEntity.QUEUED || st == DownloadEntity.WAITING || st == DownloadEntity.MERGING) {
-                        if (st == DownloadEntity.RUNNING) LinearProgressIndicator(progress = { d.progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
-                        else LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 4.dp))
-                    }
-                    Text(
-                        statusText(d), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = if (failed) FontWeight.Medium else FontWeight.Normal,
-                    )
-                }
-            }
+            Spacer(Modifier.height(3.dp))
+            if (d.channelName.isNotBlank()) Text(d.channelName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(statusText(d), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Box {
+        if (selecting) Spacer(Modifier.width(12.dp)) else Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More", Modifier.size(20.dp)) }
             GlassMenu(menu, { menu = false }) {
-                if (done) {
-                    DropdownMenuItem({ Text("Play") }, { menu = false; onOpen() }, leadingIcon = { Icon(Icons.Outlined.PlayArrow, null) })
-                    DropdownMenuItem({ Text("Open with…") }, { menu = false; onOpenExternally() }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null) })
-                    DropdownMenuItem({ Text("Share file") }, { menu = false; onShare() }, leadingIcon = { Icon(Icons.Outlined.Share, null) })
-                }
-                if (failed) DropdownMenuItem({ Text("Retry") }, { menu = false; onRetry() }, leadingIcon = { Icon(Icons.Outlined.Refresh, null) })
-                DropdownMenuItem({ Text(if (done || failed) "Delete" else "Cancel") }, { menu = false; onDelete() }, leadingIcon = { Icon(Icons.Outlined.Delete, null) })
+                DropdownMenuItem({ Text("Play") }, { menu = false; onOpen() }, leadingIcon = { Icon(Icons.Outlined.PlayArrow, null) })
+                DropdownMenuItem({ Text("Open with…") }, { menu = false; onOpenExternally() }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null) })
+                DropdownMenuItem({ Text("Share file") }, { menu = false; onShare() }, leadingIcon = { Icon(Icons.Outlined.Share, null) })
+                DropdownMenuItem({ Text("Select") }, { menu = false; onPick() }, leadingIcon = { Icon(Icons.Outlined.CheckCircle, null) })
+                DropdownMenuItem({ Text("Delete") }, { menu = false; onDelete() }, leadingIcon = { Icon(Icons.Outlined.Delete, null) })
             }
         }
     }
+}
+
+@Composable
+private fun LinkDialog(onDismiss: () -> Unit, onLink: (String) -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val link = Regex("https?://\\S+").find(text)?.value
+    GlassDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Download from a link") },
+        text = {
+            Column {
+                Text("YouTube, and well over a thousand other sites.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(text, { text = it }, singleLine = true, placeholder = { Text("https://") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = { TextButton(onClick = { link?.let(onLink) }, enabled = link != null) { Text("Continue") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

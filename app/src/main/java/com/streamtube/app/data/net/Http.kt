@@ -1,12 +1,9 @@
 package com.streamtube.app.data.net
 
 import okhttp3.Cache
-import okhttp3.Dns
 import okhttp3.OkHttpClient
 import java.io.File
 import java.io.IOException
-import java.net.Inet4Address
-import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.ProxySelector
@@ -23,14 +20,20 @@ object NetworkOptions {
     @Volatile var proxyType: String = "none" // none | http | socks
     @Volatile var proxyHost: String = ""
     @Volatile var proxyPort: Int = 0
-}
+    @Volatile var proxyUser: String = ""
+    @Volatile var proxyPassword: String = ""
+    /** auto | off | a [DnsProvider]'s key */
+    @Volatile var secureDns: String = "auto"
 
-private object SettingsDns : Dns {
-    override fun lookup(hostname: String): List<InetAddress> {
-        val all = Dns.SYSTEM.lookup(hostname)
-        if (!NetworkOptions.ipv4Only) return all
-        val v4 = all.filterIsInstance<Inet4Address>()
-        return v4.ifEmpty { all }
+    val proxied: Boolean get() = proxyType != "none" && proxyHost.isNotBlank() && proxyPort in 1..65535
+
+    fun use(s: com.streamtube.app.data.prefs.AppSettings) {
+        if (secureDns != s.secureDns) Http.dns.reset()
+        ipv4Only = s.ipv4Only
+        proxyType = s.proxyType
+        proxyHost = s.proxyHost
+        proxyPort = s.proxyPort
+        secureDns = s.secureDns
     }
 }
 
@@ -62,13 +65,18 @@ object Http {
 
     fun init(cacheDir: File) {
         this.cacheDir = cacheDir
+        java.net.Authenticator.setDefault(SocksAuthenticator)
     }
+
+    val dns = SettingsDns()
 
     /** Client for API calls (YouTube, SponsorBlock, DeArrow, RYD). */
     val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .dns(SettingsDns)
+            .dns(dns)
+            .addInterceptor(Untangle(dns))
             .proxySelector(SettingsProxySelector)
+            .proxyAuthenticator(ProxyAuthenticator)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)

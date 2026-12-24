@@ -115,6 +115,10 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.maxHeapSize = "4g"
+                // Test classes side by side: -PtestForks=3.
+                it.maxParallelForks = providers.gradleProperty("testForks").getOrElse("1").toInt()
+                // Each class starts with a fresh app: settings are shared within a process.
+                it.setForkEvery(1)
                 it.systemProperty("robolectric.graphicsMode", "NATIVE")
                 it.systemProperty("robolectric.dependency.dir", robolectricDependencyDir.get().asFile.absolutePath)
                 it.systemProperty("streamtube.liveScreens", liveScreens)
@@ -141,6 +145,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel)
     implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.navigation)
+    implementation(libs.androidx.window)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -168,6 +173,7 @@ dependencies {
     implementation(libs.coil.okhttp)
     implementation(libs.coil.gif)
     implementation(libs.okhttp)
+    implementation(libs.okhttp.doh)
     implementation(libs.serialization.json)
     implementation(libs.coroutines.android)
     implementation(libs.newpipe.extractor)

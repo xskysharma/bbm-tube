@@ -1,0 +1,132 @@
+package com.streamtube.app
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.streamtube.app.data.db.DownloadEntity
+import com.streamtube.app.data.model.Chapter
+import com.streamtube.app.data.model.VideoDetails
+import com.streamtube.app.data.model.VideoItem
+import com.streamtube.app.download.Pace
+import com.streamtube.app.player.PlayerState
+import com.streamtube.app.ui.ActivityHooks
+import com.streamtube.app.ui.StreamTubeRoot
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val PHONE = "w411dp-h891dp-port-night-xxhdpi"
+private const val COVER = "w360dp-h380dp-port-night-xxhdpi"
+private const val FOLD = "sw748dp-w748dp-h832dp-port-night-xhdpi"
+private const val PASSPORT = "sw680dp-w900dp-h680dp-land-night-xhdpi"
+private const val TABLET = "sw800dp-w1280dp-h800dp-land-night-xhdpi"
+private const val TABLET_UP = "sw800dp-w800dp-h1280dp-port-night-xhdpi"
+
+/** The whole app at the sizes it must suit, from a flip phone's cover to a tablet. The pictures are for looking at. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ScreenSizesTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    private val c get() = ApplicationProvider.getApplicationContext<StreamTubeApp>().container
+    @org.junit.Before fun warmUp() = warmUpNativeGraphics()
+
+    private val hooks = object : ActivityHooks {
+        override val isInPictureInPicture = false
+        override fun setFullscreen(on: Boolean, portraitVideo: Boolean) {}
+        override fun ensureMediaSession() {}
+        override val enterPip: (() -> Unit) = {}
+    }
+
+    private val videos = listOf("dQw4w9WgXcQ" to "Never Gonna Give You Up, the official video with a rather long title", "9bZkp7q19f0" to "GANGNAM STYLE", "kJQP7kiw5Fk" to "Despacito ft. Daddy Yankee",
+        "jNQXAC9IVRw" to "Me at the zoo", "JGwWNGJdvx8" to "Shape of You", "OPf0YbXqDm0" to "Uptown Funk")
+        .map { (id, t) -> VideoItem(id, t, channelName = "Channel $id", channelUrl = "", durationSec = 213, viewCount = 1_400_000, uploadedText = "2 years ago") }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun playing(queue: Boolean = false) {
+        val v = videos[0]
+        val details = VideoDetails(v.id, v.title, "About this video", false, "Rick Astley", "", null, 4_300_000, true, v.viewCount, 18_000_000, "2 years ago", null, 213, v.thumbnail,
+            false, false, null, null, emptyList(), emptyList(), emptyList(), listOf(Chapter("The first verse", 0, null), Chapter("Chorus", 60, null)), emptyList(), emptyList(), videos.drop(1), emptyList(), "Music", null, 0)
+        val field = c.player.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+        (field.get(c.player) as MutableStateFlow<PlayerState>).value = PlayerState(v, details, isPlaying = false, audioOnly = true, queue = if (queue) videos else emptyList(), queueTitle = "Mix: Rick Astley")
+        val p = c.player.javaClass.getDeclaredField("_progress").apply { isAccessible = true }
+        (p.get(c.player) as MutableStateFlow<com.streamtube.app.player.Progress>).value = com.streamtube.app.player.Progress(positionMs = 74_000, durationMs = 213_000, bufferedMs = 120_000)
+    }
+
+    private fun downloads() = runBlocking {
+        val base = DownloadEntity(videoId = "dQw4w9WgXcQ", title = videos[0].title, channelName = "Rick Astley", thumbnail = videos[0].thumbnail, durationSec = 213, audioOnly = false, qualityLabel = "2160p", status = DownloadEntity.DONE, progress = 1f, totalBytes = 1_520_000_000)
+        val dao = c.db.downloads()
+        videos.drop(1).forEachIndexed { i, v -> dao.insert(base.copy(videoId = v.id, title = v.title, channelName = v.channelName, thumbnail = v.thumbnail, totalBytes = 90_000_000L * (i + 1), audioOnly = i == 1, qualityLabel = if (i == 1) "Audio • M4A" else "1080p", createdAt = i.toLong())) }
+        val running = dao.insert(base.copy(status = DownloadEntity.RUNNING, progress = 0.42f))
+        dao.insert(base.copy(title = "Paused video", status = DownloadEntity.PAUSED, progress = 0.7f, thumbnail = videos[1].thumbnail))
+        dao.insert(base.copy(title = "A video that is gone", status = DownloadEntity.FAILED, error = "This video is private"))
+        c.downloads.pace.value = mapOf(running to Pace(6_400_000, 95))
+    }
+
+    private fun show(name: String, page: String? = null, collapse: Boolean = false, tap: String? = null) {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { StreamTubeRoot(c, hooks, if (page != null) flowOf(page) else emptyFlow(), emptyFlow(), emptyFlow()) }
+        settle(2_500)
+        if (tap != null) { compose.onAllNodes(androidx.compose.ui.test.hasText(tap))[0].performClick(); settle(3_000) }
+        if (collapse) { compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; settle(1_500) }
+        compose.onRoot().captureRoboImage("screenshots/size_$name.png")
+    }
+
+    private fun settle(ms: Long) {
+        val end = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < end) {
+            compose.mainClock.advanceTimeBy(100)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            Thread.sleep(50)
+        }
+    }
+
+    private fun settings(name: String) {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            val s = c.settings.settings.value
+            com.streamtube.app.ui.theme.StreamTubeTheme(s) {
+                androidx.compose.runtime.CompositionLocalProvider(com.streamtube.app.ui.LocalContainer provides c, com.streamtube.app.ui.LocalSettings provides s, com.streamtube.app.ui.LocalActions provides java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(com.streamtube.app.ui.AppActions::class.java)) { _, m, _ -> if (m.returnType == Boolean::class.javaPrimitiveType) false else null } as com.streamtube.app.ui.AppActions) {
+                    androidx.compose.material3.Surface { com.streamtube.app.ui.screens.settings.SettingsScreen(null) }
+                }
+            }
+        }
+        settle(1_000)
+        compose.onRoot().captureRoboImage("screenshots/size_$name.png")
+    }
+
+    @Test @Config(qualifiers = PHONE) fun watchLivePhone() {
+        playing()
+        val s = c.player.javaClass.getDeclaredField("_state").apply { isAccessible = true }.get(c.player) as MutableStateFlow<PlayerState>
+        s.value = s.value.copy(current = videos[0].copy(isLive = true), catchingUp = true)
+        val p = c.player.javaClass.getDeclaredField("_progress").apply { isAccessible = true }.get(c.player) as MutableStateFlow<com.streamtube.app.player.Progress>
+        p.value = com.streamtube.app.player.Progress(positionMs = 9_000_000, durationMs = 14_400_000, bufferedMs = 9_100_000, live = true)
+        show("watch_live_phone")
+    }
+    @Test @Config(qualifiers = PHONE) fun watchPhone() { playing(); show("watch_phone") }
+    @Test @Config(qualifiers = COVER) fun watchCover() { playing(); show("watch_cover") }
+    @Test @Config(qualifiers = FOLD) fun watchFold() { playing(); show("watch_fold") }
+    @Test @Config(qualifiers = PASSPORT) fun watchPassport() { playing(queue = true); show("watch_passport") }
+    @Test @Config(qualifiers = TABLET) fun watchTablet() { playing(queue = true); show("watch_tablet") }
+    @Test @Config(qualifiers = TABLET_UP) fun watchTabletUpright() { playing(queue = true); show("watch_tablet_up") }
+    @Test @Config(qualifiers = TABLET_UP) fun commentsTabletUpright() { playing(queue = true); show("comments_tablet_up", tap = "Comments") }
+    @Test @Config(qualifiers = TABLET) fun miniTablet() { playing(); show("mini_tablet", collapse = true) }
+    @Test @Config(qualifiers = PHONE) fun miniPhone() { playing(); show("mini_phone", collapse = true) }
+    @Test @Config(qualifiers = PHONE) fun downloadsPhone() { downloads(); show("downloads_phone", "streamtube://open/downloads") }
+    @Test @Config(qualifiers = COVER) fun downloadsCover() { downloads(); show("downloads_cover", "streamtube://open/downloads") }
+    @Test @Config(qualifiers = TABLET) fun downloadsTablet() { downloads(); show("downloads_tablet", "streamtube://open/downloads") }
+    @Test @Config(qualifiers = TABLET_UP) fun downloadsTabletUpright() { downloads(); show("downloads_tablet_up", "streamtube://open/downloads") }
+    @Test @Config(qualifiers = PHONE) fun settingsPhone() = settings("settings_phone")
+    @Test @Config(qualifiers = TABLET) fun settingsTablet() = settings("settings_tablet")
+    @Test @Config(qualifiers = COVER) fun settingsCover() = settings("settings_cover")
+}

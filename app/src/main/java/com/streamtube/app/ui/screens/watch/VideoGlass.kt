@@ -1,0 +1,97 @@
+package com.streamtube.app.ui.screens.watch
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Forward30
+import androidx.compose.material.icons.rounded.Forward5
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Replay30
+import androidx.compose.material.icons.rounded.Replay5
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.streamtube.app.ui.components.pressScale
+import dev.chrisbanes.haze.HazeInputScale
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+
+/** The running video, for controls that blur it; null where there is no blur (before Android 12, or glass turned off). */
+val LocalVideoGlass = compositionLocalOf<HazeState?> { null }
+
+private val Rim = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.06f)))
+
+/** Clear dark glass over the video. The tint alone keeps white icons readable over a white picture. */
+@Composable
+internal fun Modifier.videoGlass(shape: Shape): Modifier {
+    val state = LocalVideoGlass.current
+    val filled = if (state == null) clip(shape).background(Color.Black.copy(alpha = 0.5f)) else clip(shape).background(Color.Black.copy(alpha = 0.4f)).hazeEffect(state) {
+        blurRadius = 22.dp
+        noiseFactor = 0f
+        // A third of the size is plenty for a blur, and keeps the video smooth.
+        inputScale = HazeInputScale.Fixed(0.33f)
+        backgroundColor = Color.Black
+        tints = listOf(HazeTint(Color.Black.copy(alpha = 0.42f)))
+        fallbackTint = HazeTint(Color.Black.copy(alpha = 0.55f))
+    }
+    return filled.border(0.8.dp, Rim, shape)
+}
+
+/** A round control. Without [glass] only the icon shows, for the lesser ones. */
+@Composable
+internal fun GlassButton(icon: ImageVector, desc: String, size: Dp, enabled: Boolean = true, glass: Boolean = true, tint: Color = Color.White, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Box(
+        Modifier.size(size).pressScale(source, 0.86f).then(if (glass) Modifier.videoGlass(CircleShape) else Modifier.clip(CircleShape))
+            .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(color = Color.White), enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, desc, tint = tint.copy(alpha = if (enabled) tint.alpha else 0.35f), modifier = Modifier.size(size * (if (glass) 0.56f else 0.62f))) }
+}
+
+internal fun seekIcon(seconds: Int, forward: Boolean): ImageVector = when (seconds) {
+    5 -> if (forward) Icons.Rounded.Forward5 else Icons.Rounded.Replay5
+    10 -> if (forward) Icons.Rounded.Forward10 else Icons.Rounded.Replay10
+    30 -> if (forward) Icons.Rounded.Forward30 else Icons.Rounded.Replay30
+    else -> if (forward) Icons.Rounded.FastForward else Icons.Rounded.FastRewind
+}
+
+/** Brightness or volume while swiping: an upright glass capsule that fills up. */
+@Composable
+internal fun LevelCapsule(icon: ImageVector, level: Float, modifier: Modifier = Modifier) {
+    Column(
+        modifier.width(46.dp).videoGlass(RoundedCornerShape(23.dp)).padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.width(8.dp).height(110.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.fillMaxWidth().fillMaxHeight(level.coerceIn(0f, 1f)).clip(CircleShape).background(Color.White))
+        }
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
+    }
+}
