@@ -386,7 +386,7 @@ private fun ChannelTile(s: Subscription, newest: Long?, video: VideoItem?, modif
         ) {
             RingedAvatar(pictureOf(s), 72.dp, fresh, s.name)
             Text(
-                s.name, Modifier.padding(top = 9.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, minLines = 2, maxLines = 2,
+                s.name, Modifier.padding(top = 9.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
             Text(
