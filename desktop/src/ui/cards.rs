@@ -154,10 +154,22 @@ fn badge(v: &VideoItem, cx: &App) -> Option<AnyElement> {
     )
 }
 
+/// The full 1280x720 picture behind a list's small or squeezed copy of it, for videos
+/// that have one of YouTube's usual addresses. Not every video has it.
+fn original(url: &str) -> Option<String> {
+    let (_, rest) = url.split_once(".ytimg.com/vi/").or_else(|| url.split_once(".ytimg.com/vi_webp/"))?;
+    let (id, file) = rest.split_once('/')?;
+    let name = file.split(['?', '.']).next()?;
+    let known = matches!(name, "default" | "mqdefault" | "hqdefault" | "sddefault" | "hq720");
+    (id.len() == 11 && known && file != "hq720.jpg").then(|| format!("https://i.ytimg.com/vi/{id}/hq720.jpg"))
+}
+
 pub fn thumbnail(v: &VideoItem, url: String, w: Pixels, h: Pixels, radius: Pixels, cx: &App) -> Div {
     let p = pal(cx);
     let progress = watched_progress(&v.id, cx);
     let radius = radius * thumbnail_corner_scale();
+    // small ones in side lists are sharp enough as they are
+    let url = if w >= px(240.) && url == v.thumbnail { original(&url).unwrap_or(url) } else { url };
     div()
         .relative()
         .w(w)
@@ -172,7 +184,7 @@ pub fn thumbnail(v: &VideoItem, url: String, w: Pixels, h: Pixels, radius: Pixel
         // overflow_hidden clips to a rectangle, so the image rounds its own corners
         .child({
             let image = img(SharedString::from(url.clone())).lazy().size_full().rounded(radius).aspect_ratio(w / h).object_fit(ObjectFit::Cover);
-            // a DeArrow frame the thumbnail service can't give falls back to YouTube's (#585)
+            // a video without the large picture, or a DeArrow frame the thumbnail service can't give falls back to YouTube's (#585)
             if url != v.thumbnail && !v.thumbnail.is_empty() {
                 let original = SharedString::from(v.thumbnail.clone());
                 image.with_fallback(move || img(original.clone()).lazy().size_full().rounded(radius).aspect_ratio(w / h).object_fit(ObjectFit::Cover).into_any_element())
@@ -1269,4 +1281,19 @@ pub fn grid_columns(avail: Pixels, min_card: f32, gap: Pixels) -> (usize, Pixels
     let cols = if cfg > 0 { cfg } else { (((w + gap) / (min_card + gap)).floor() as usize).clamp(1, 6) };
     let card = (w - gap * (cols as f32 - 1.0)) / cols as f32;
     (cols, px(card.floor() - 1.0))
+}
+
+#[cfg(test)]
+mod original_tests {
+    use super::original;
+
+    #[test]
+    fn small_copies_lead_to_the_full_picture() {
+        let full = Some("https://i.ytimg.com/vi/dQw4w9WgXcQ/hq720.jpg".to_string());
+        assert_eq!(original("https://i.ytimg.com/vi/dQw4w9WgXcQ/hq720.jpg?sqp=-oay&rs=AOn4"), full);
+        assert_eq!(original("https://i9.ytimg.com/vi_webp/dQw4w9WgXcQ/mqdefault.webp"), full);
+        for same in ["https://i.ytimg.com/vi/dQw4w9WgXcQ/hq720.jpg", "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq720_custom_1.jpg?a", "https://i.ytimg.com/vi/dQw4w9WgXcQ/oar2.jpg", "https://yt3.ggpht.com/abc=s88", ""] {
+            assert_eq!(original(same), None);
+        }
+    }
 }

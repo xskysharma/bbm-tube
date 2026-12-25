@@ -669,6 +669,9 @@ fn is_leftover(file: &str, url: &str, name: Option<&str>) -> bool {
 }
 
 fn remove_leftovers(dir: &std::path::Path, url: &str, name: Option<&str>, since: std::time::SystemTime) {
+    // File systems keep coarser time than the clock does (2 seconds on FAT): a part written in the
+    // first moment can look older than the start.
+    let since = since.checked_sub(std::time::Duration::from_secs(2)).unwrap_or(since);
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let ours = e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t >= since);
         if ours && is_leftover(&e.file_name().to_string_lossy(), url, name) {

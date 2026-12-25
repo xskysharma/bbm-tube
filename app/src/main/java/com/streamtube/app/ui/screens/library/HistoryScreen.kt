@@ -88,6 +88,7 @@ internal fun dayLabel(epochMs: Long, today: LocalDate = LocalDate.now()): String
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen() {
+    if (com.streamtube.app.ui.LocalTelevision.current) return com.streamtube.app.ui.screens.tv.TvHistoryScreen()
     val c = LocalContainer.current
     val actions = LocalActions.current
     val settings = LocalSettings.current
@@ -208,12 +209,12 @@ private fun HistoryItem(e: HistoryEntry, progress: Float, modifier: Modifier, on
                 if (state.targetValue == SwipeToDismissBoxValue.EndToStart) MaterialTheme.colorScheme.error else Color.Transparent,
                 label = "swipeBg",
             )
-            Box(Modifier.fillMaxSize().background(bg).padding(horizontal = 24.dp), contentAlignment = Alignment.CenterEnd) {
+            if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) Box(Modifier.fillMaxSize().background(bg).padding(horizontal = 24.dp), contentAlignment = Alignment.CenterEnd) {
                 Icon(Icons.Outlined.Delete, "Remove", tint = MaterialTheme.colorScheme.onError)
             }
         },
     ) {
-        Box(Modifier.background(MaterialTheme.colorScheme.background)) {
+        Box(if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) Modifier.background(MaterialTheme.colorScheme.background) else Modifier) {
             VideoRow(e.toVideo(), progress = progress, fromHistory = true)
         }
     }

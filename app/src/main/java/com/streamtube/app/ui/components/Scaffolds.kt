@@ -108,9 +108,9 @@ fun HideOnScrollScaffold(
             Modifier.fillMaxWidth()
                 .offset { IntOffset(0, offset.value.roundToInt()) }
                 .onSizeChanged { headerHeight = it.height }
-                .background(MaterialTheme.colorScheme.background)
+                .background(MaterialTheme.colorScheme.background).pageLight()
         ) { header() }
-        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(MaterialTheme.colorScheme.background))
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(MaterialTheme.colorScheme.background).pageLight())
     }
 }
 
@@ -157,6 +157,8 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
 @Composable
 fun BackTopBar(title: String, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
     val app = LocalActions.current
+    // The remote has its own Back key.
+    if (com.streamtube.app.ui.LocalTelevision.current) return com.streamtube.app.ui.screens.tv.TvHeader(title, subtitle, actions)
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

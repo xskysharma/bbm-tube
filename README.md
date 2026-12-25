@@ -14,6 +14,7 @@ BBM-Tube is an independent YouTube client without adverts, and you don't need a 
 <table>
 <tr><td width="32%" valign="top" align="center"><strong>Phone</strong><br><br><img src="docs/images/settings-phone.webp" width="100%" alt="Settings on a phone, with stitched icons in the style of the logo"></td>
 <td width="68%" valign="top" align="center"><strong>Windows and Linux</strong><br><br><img src="docs/images/desktop-settings.webp" width="100%" alt="Settings of the desktop app, with stitched icons and a glass background in the accent colour"><br><br><img src="docs/images/desktop-downloads.webp" width="100%" alt="The Downloads page of the desktop app"></td></tr>
+<tr><td colspan="2" align="center"><strong>Android TV</strong><br><br><img src="docs/images/tv-settings.webp" width="100%" alt="Settings of the Android TV app, with the side menu and the choices for fitting the TV"></td></tr>
 </table>
 
 ## New in 1.0.6
@@ -23,7 +24,8 @@ BBM-Tube is an independent YouTube client without adverts, and you don't need a 
 - **Picture-in-picture in three sizes** on Android, Windows and Linux: small, medium and large.
 - **Better downloads.** Pause and resume, search, filters, sorting, a live speed graph and a view of the space used. Saved videos play in the app without a connection.
 - **Windows.** One installer for Intel, AMD and Snapdragon PCs.
-- **An app of its own for Android TV**, with a home screen, side menu, voice search and player made for the remote.
+- **An app of its own for Android TV**, with every page made for the remote, and Pause and Stop always in reach. It pauses when the TV goes off.
+- **Your size, your glass.** Choose the interface size and how much shows through the glass. Text stays readable whatever lies behind it.
 - **Sharper pictures.** Lists ask for the largest thumbnail that YouTube has.
 
 ## Get BBM-Tube 1.0.6
@@ -48,7 +50,8 @@ BBM-Tube is an independent YouTube client without adverts, and you don't need a 
 | Replay a live moment | Drag the timeline back, then choose **Catch up** or **Go live**. The stream must offer a rewind window. |
 | Listen with the screen off | Choose **Headphones** on Android for background audio. |
 | Change the small window's size | Android: double-tap it, or use its size button. Windows and Linux: use its size button or press **S**. |
-| Use the TV remote | **OK** pauses or resumes, **Left** and **Right** skip 10 seconds, **Down** opens the buttons and Up next. |
+| Use the TV remote | **OK** pauses or resumes, **Left** and **Right** skip 10 seconds, **Down** opens the buttons and Up next. **Back** keeps the video playing at the foot of the page, with Pause, Full screen and Stop. |
+| Fit the app to a TV | **Settings → TV screen**: interface size, room at the edges, card size and side menu. |
 | Choose a colour | Open **Settings → General** and pick one of ten accents. |
 
 ## Trust and compatibility

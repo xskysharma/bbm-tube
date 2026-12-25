@@ -173,6 +173,17 @@ data class AppSettings(
     val glassBar: Boolean = true,
     /** Menus, sheets and dialogs of frosted glass, too. */
     val glassTheme: Boolean = true,
+    /** How much shows through the glass: clear, balanced or solid. */
+    val glassLook: String = "balanced",
+    /** The size of the whole interface, in percent of the usual one. */
+    val uiScale: Int = 100,
+    // Android TV
+    /** Room left free along each edge, in percent, for screens that cut the picture off. */
+    val tvEdge: Int = 0,
+    val tvCards: String = "medium",
+    val tvHero: Boolean = true,
+    val tvMenuOpen: Boolean = false,
+    val tvMini: String = "medium",
     val pageTint: Boolean = true,
     /** Nothing watched or searched is saved or sent while this is on. */
     val incognito: Boolean = false,
@@ -307,6 +318,13 @@ object K {
     val highRefresh = booleanPreferencesKey("high_refresh")
     val glassBar = booleanPreferencesKey("glass_bar")
     val glassTheme = booleanPreferencesKey("glass_theme")
+    val glassLook = stringPreferencesKey("glass_look")
+    val uiScale = intPreferencesKey("ui_scale")
+    val tvEdge = intPreferencesKey("tv_edge")
+    val tvCards = stringPreferencesKey("tv_cards")
+    val tvHero = booleanPreferencesKey("tv_hero")
+    val tvMenuOpen = booleanPreferencesKey("tv_menu_open")
+    val tvMini = stringPreferencesKey("tv_mini")
     val pageTint = booleanPreferencesKey("page_tint")
     val incognito = booleanPreferencesKey("incognito")
     val translateTo = stringPreferencesKey("translate_to")
@@ -444,6 +462,13 @@ fun Preferences.toSettings(): AppSettings {
         highRefresh = this[K.highRefresh] ?: d.highRefresh,
         glassBar = this[K.glassBar] ?: d.glassBar,
         glassTheme = this[K.glassTheme] ?: d.glassTheme,
+        glassLook = this[K.glassLook] ?: d.glassLook,
+        uiScale = (this[K.uiScale] ?: d.uiScale).coerceIn(70, 160),
+        tvEdge = (this[K.tvEdge] ?: d.tvEdge).coerceIn(0, 8),
+        tvCards = this[K.tvCards] ?: d.tvCards,
+        tvHero = this[K.tvHero] ?: d.tvHero,
+        tvMenuOpen = this[K.tvMenuOpen] ?: d.tvMenuOpen,
+        tvMini = this[K.tvMini] ?: d.tvMini,
         pageTint = this[K.pageTint] ?: d.pageTint,
         incognito = this[K.incognito] ?: d.incognito,
         translateTo = this[K.translateTo] ?: d.translateTo,

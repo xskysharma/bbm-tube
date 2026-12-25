@@ -11,6 +11,7 @@ const EXTRA: &[(&str, &str)] = &[
     ("icons/cc-outline.svg", r##"<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/>"##),
     ("icons/cc-fill.svg", r##"<mask id="cc"><rect x="2" y="4" width="20" height="16" rx="3" fill="#fff" stroke="none"/><path stroke="#000" d="M7 15h4M15 15h2M7 11h2M13 11h4"/></mask><rect x="2" y="4" width="20" height="16" rx="3" fill="currentColor" stroke="none" mask="url(#cc)"/>"##),
     ("icons/play-fill.svg", r#"<path fill="currentColor" d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>"#),
+    ("icons/stop-fill.svg", r#"<rect fill="currentColor" x="5" y="5" width="14" height="14" rx="2"/>"#),
     ("icons/pause-fill.svg", r#"<rect fill="currentColor" x="14" y="3" width="5" height="18" rx="1"/><rect fill="currentColor" x="5" y="3" width="5" height="18" rx="1"/>"#),
     ("icons/thumbs-up-fill.svg", r#"<path fill="currentColor" d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>"#),
     ("icons/thumbs-down-fill.svg", r#"<path fill="currentColor" d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>"#),

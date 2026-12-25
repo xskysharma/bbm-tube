@@ -395,6 +395,20 @@ fn placeholder() -> impl IntoElement {
         )
 }
 
+/// A small button in the strip along the top.
+fn strip_button(id: &'static str, glyph: &str, tip: &'static str) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(px(32.))
+        .cursor_pointer()
+        .hover(|s| s.bg(hsla(0., 0., 1., 0.15)))
+        .tooltip(move |window, cx| component::tooltip::Tooltip::new(crate::i18n::t(tip)).build(window, cx))
+        .child(icon(glyph).size_4().text_color(white()))
+}
+
 impl PipView {
     /// The main window's playback keys, for when the PiP window has the focus.
     fn on_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -483,6 +497,11 @@ impl Render for PipView {
                         linear_color_stop(hsla(0., 0., 0., 0.), 1.),
                     ))
                     .child(div().pl_1().child(crate::player::view::expand_button(self.player.clone())))
+                    .child(strip_button("pip-stop", "stop-fill", "Stop and close").on_click(cx.listener(|this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.player.update(cx, |p, cx| p.stop(cx));
+                        close(window, cx);
+                    })))
                     .child(
                         div()
                             .id("pip-drag")

@@ -1,5 +1,10 @@
 package com.streamtube.app.ui
 
+import com.streamtube.app.ui.components.glass
+import com.streamtube.app.ui.components.pageLight
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.res.stringResource
 import com.streamtube.app.R
@@ -246,7 +251,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 }
             }
         }
-        LaunchedEffect(Unit) { openPlayer.collect { if (manager.state.value.current != null) sheet.expand() } }
+        LaunchedEffect(Unit) { openPlayer.collect { if (manager.state.value.current != null) { if (television) sheet.fullscreen = true; sheet.expand() } } }
         LaunchedEffect(Unit) { openDownloads.collect { actions.openDownloads() } }
         LaunchedEffect(Unit) { container.accountSync.results.collect { actions.toast(it.summary()) } }
         LaunchedEffect(Unit) {
@@ -311,7 +316,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val minimized by remember { androidx.compose.runtime.derivedStateOf { sheet.progress.targetValue < 0.5f && sheet.progress.value < 0.02f } }
             val showPlayer = hasPlayer && !(inShorts && minimized)
             // The floating mini player sits over the page, as on YouTube; the docked bar takes its own row.
-            val miniSpace = if (showPlayer && !sheet.fullscreen && settings.miniPlayerStyle != "youtube") 64.dp else 0.dp
+            val miniSpace = if (television) (if (showPlayer) com.streamtube.app.ui.screens.tv.tvDockHeight(settings) else 0.dp) else if (showPlayer && !sheet.fullscreen && settings.miniPlayerStyle != "youtube") 64.dp else 0.dp
 
             val tabs = buildList {
                 add(Tab(HomeRoute, R.string.nav_home, AppIcons.HomeOutlined, AppIcons.Home))
@@ -337,16 +342,39 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
 
             // On a wide window the mini player rests beside the bar, which makes way for it.
             val floatW = (screenWidth.dp * sheet.floatScale).coerceAtLeast(150.dp)
-            val docked = if (showPlayer && settings.miniPlayerStyle == "youtube") sheet.docked else 0
+            val docked = if (!television && showPlayer && settings.miniPlayerStyle == "youtube") sheet.docked else 0
             val place = Adaptive.bar(screenWidth.dp, floatW, docked)
             val barWidth by androidx.compose.animation.core.animateDpAsState(place.width, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), label = "barWidth")
             val barShift by androidx.compose.animation.core.animateDpAsState(place.shift, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), label = "barShift")
             // Lists can scroll their last rows clear of the mini player.
             val miniRoom = if (docked != 0) (floatW * 9f / 16f - 46.dp).coerceAtLeast(0.dp) else 0.dp
 
+            // Android TV: the side menu's width, the room kept free at the screen's edges, and where the remote goes.
+            val config = LocalConfiguration.current
+            // Search and Settings have a column of their own beside the menu, so its names step aside there.
+            val namesShown = settings.tvMenuOpen && config.screenWidthDp >= 800 && dest?.hasRoute<SettingsRoute>() != true && dest?.hasRoute<SearchRoute>() != true
+            val rail = if (namesShown) com.streamtube.app.ui.screens.tv.TvRailPinned else com.streamtube.app.ui.screens.tv.TvRailWidth
+            val edge = if (television) Modifier.padding(horizontal = (config.screenWidthDp * settings.tvEdge / 100f).dp, vertical = (config.screenHeightDp * settings.tvEdge / 100f).dp) else Modifier
+            val pageFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+            val dockFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+            val inDock = television && showPlayer && minimized
+            var wasInDock by remember { mutableStateOf(false) }
+            LaunchedEffect(inDock) {
+                // Back from the full screen, the remote is on the dock's Pause; once that is gone, on the page.
+                if (inDock) for (i in 1..15) { kotlinx.coroutines.delay(100); if (runCatching { dockFocus.requestFocus() }.getOrDefault(false)) break }
+                else if (wasInDock && !hasPlayer) runCatching { pageFocus.requestFocus() }
+                wasInDock = inDock
+            }
+
             val behindGlass = dev.chrisbanes.haze.rememberHazeState()
-            CompositionLocalProvider(LocalGlass provides if (settings.glassTheme) behindGlass else null) {
-            Box(Modifier.fillMaxSize().then(if (settings.glassTheme) Modifier.hazeSource(behindGlass) else Modifier).background(MaterialTheme.colorScheme.background)) {
+            CompositionLocalProvider(LocalGlass provides if (settings.glassTheme) behindGlass else null, com.streamtube.app.ui.screens.tv.LocalTvRail provides rail) {
+            val glow = StreamTubeTheme.extra.glow
+            // A TV's pages lie on a soft light in the accent colour, so its glass has something to show.
+            val lit = if (television && settings.glassTheme) Modifier.drawBehind {
+                drawRect(androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.first().copy(alpha = 0.20f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width * 0.12f, 0f), size.width * 0.55f))
+                drawRect(androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.last().copy(alpha = 0.15f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width, size.height), size.width * 0.5f))
+            } else Modifier
+            Box(Modifier.fillMaxSize().then(if (settings.glassTheme) Modifier.hazeSource(behindGlass) else Modifier).background(MaterialTheme.colorScheme.background).then(lit)) {
                 // With the glass bar each page ends at the screen's edge: lists leave room at their end
                 // (LocalBarInset), and pages that aren't lists stop above the bar.
                 @Composable fun Above(height: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) =
@@ -355,15 +383,15 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 NavHost(
                     navController = nav,
                     startDestination = start,
-                    modifier = Modifier.fillMaxSize().then(if (settings.glassBar) Modifier.hazeSource(haze) else Modifier).background(MaterialTheme.colorScheme.background)
-                        .then(if (television) Modifier.padding(start = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else com.streamtube.app.ui.screens.tv.TvRailWidth + 8.dp, end = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else 30.dp, top = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else 12.dp) else Modifier)
+                    modifier = Modifier.fillMaxSize().then(edge).then(if (television) Modifier.focusRequester(pageFocus).focusRestorer().focusGroup() else Modifier).then(if (settings.glassBar) Modifier.hazeSource(haze) else Modifier).then(if (television) Modifier else Modifier.background(MaterialTheme.colorScheme.background).pageLight())
+                        .then(if (television) Modifier.padding(start = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else rail + 8.dp, end = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else 30.dp, top = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else 12.dp) else Modifier)
                         .padding(bottom = (if (settings.glassBar) 0.dp else barHeight) + miniSpace),
                     enterTransition = { pushEnter() },
                     exitTransition = { pushExit() },
                     popEnterTransition = { popEnter() },
                     popExitTransition = { popExit() },
                 ) {
-                    composable<HomeRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { if (television) com.streamtube.app.ui.screens.tv.TvHomeScreen(active = !(hasPlayer && playerOpen)) else HomeScreen() }
+                    composable<HomeRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { if (television) com.streamtube.app.ui.screens.tv.TvHomeScreen(active = !hasPlayer) else HomeScreen() }
                     composable<ShortsRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { Above(if (settings.shortsFullscreen) navInset else 62.dp + navInset) { ShortsScreen(session = null) } }
                     composable<SubscriptionsRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { SubscriptionsScreen() }
                     composable<LibraryRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { LibraryScreen() }
@@ -394,7 +422,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     com.streamtube.app.ui.screens.tv.TvRail(
                         buildList {
                             fun add(key: String, label: String, icon: Int, open: () -> Unit) = add(com.streamtube.app.ui.screens.tv.TvEntry(key, label, icon, open))
-                            if (hasPlayer) add("playing", "Now playing", R.drawable.woven_player) { sheet.fullscreen = true; scope.launch { sheet.expand() } }
+                            if (inDock) add("playing", "Now playing", R.drawable.woven_player) { runCatching { dockFocus.requestFocus() } }
                             add("search", "Search", R.drawable.woven_search) { if (dest?.hasRoute<SearchRoute>() != true) nav.navigate(SearchRoute(null)) }
                             add("home", "Home", R.drawable.woven_home) { go(HomeRoute) }
                             if (!settings.hideShortsNavButton) add("shorts", "Shorts", R.drawable.woven_shorts) { go(ShortsRoute) }
@@ -416,7 +444,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                             dest.hasRoute<LibraryRoute>() -> "library"
                             else -> null
                         },
-                        Modifier.align(Alignment.CenterStart),
+                        Modifier.align(Alignment.CenterStart), pinned = namesShown,
+                        edgeX = (config.screenWidthDp * settings.tvEdge / 100f).dp, edgeY = (config.screenHeightDp * settings.tvEdge / 100f).dp,
                     )
                 }
 
@@ -426,15 +455,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     Column(
                         if (glass) Modifier.align(Alignment.BottomCenter).offset(x = barShift * (1f - p), y = barHeight * p).padding(bottom = navInset + glassGap)
                             .width(barWidth)
-                            .clip(pill)
-                            .hazeEffect(haze) {
-                                blurRadius = 28.dp
-                                noiseFactor = 0.04f
-                                backgroundColor = page
-                                tints = listOf(dev.chrisbanes.haze.HazeTint(page.copy(alpha = 0.55f)))
-                            }
-                            // The lit upper rim that makes it read as glass.
-                            .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))), pill)
+                            .glass(haze, pill, page)
                         else Modifier.align(Alignment.BottomCenter)
                             .then(if (docked != 0) Modifier.width(barWidth) else Modifier.fillMaxWidth())
                             .offset(x = if (docked != 0) barShift * (1f - p) else 0.dp, y = barHeight * p)
@@ -494,7 +515,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         onSave = { playerState.current?.let { saveFor = it } },
                         onClosed = { hooks.setPipSourceRect(null) },
                         onPipRectChanged = { rect -> hooks.setPipSourceRect(rect) },
-                        onPip = hooks.enterPip,
+                        onPip = hooks.enterPip, dockFocus = dockFocus,
                     )
                 }
 

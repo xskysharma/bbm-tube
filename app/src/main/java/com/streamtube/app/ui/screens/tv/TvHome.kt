@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.tv
 
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
@@ -62,22 +63,27 @@ import kotlinx.coroutines.delay
 class TvEntry(val key: String, val label: String, val woven: Int, val open: () -> Unit)
 
 val TvRailWidth = 76.dp
+val TvRailPinned = 196.dp
 
 /** The side menu: stitched icons, which open out with their names as the remote reaches them. */
 @Composable
-fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifier) {
-    var open by remember { mutableStateOf(false) }
-    val width by animateDpAsState(if (open) 236.dp else TvRailWidth, spring(dampingRatio = 0.85f, stiffness = 420f), label = "rail")
+fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifier, pinned: Boolean = false, edgeX: androidx.compose.ui.unit.Dp = 0.dp, edgeY: androidx.compose.ui.unit.Dp = 0.dp) {
+    var reached by remember { mutableStateOf(false) }
+    val open = reached || pinned
+    val width by animateDpAsState(if (reached) 236.dp else if (pinned) TvRailPinned else TvRailWidth, spring(dampingRatio = 0.85f, stiffness = 420f), label = "rail")
     val page = MaterialTheme.colorScheme.background
     val glow = StreamTubeTheme.extra.glow
     val here = remember { FocusRequester() }
+    // Every place fits on the screen, whatever the interface size.
+    val row = ((androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - edgeY * 2 - 28.dp) / entries.size - 5.dp).coerceIn(28.dp, 46.dp)
     Column(
-        modifier.fillMaxHeight().width(width + if (open) 40.dp else 14.dp)
+        modifier.fillMaxHeight().width(edgeX + width + if (reached) 40.dp else 14.dp)
             .background(Brush.horizontalGradient(0f to page, 0.8f to page.copy(alpha = if (open) 0.97f else 0.86f), 1f to page.copy(alpha = 0f)))
-            .onFocusChanged { open = it.hasFocus }
+            .onFocusChanged { reached = it.hasFocus }
             // Coming from the page, the remote lands on the place it is in.
             .focusRestorer(here).focusGroup()
-            .padding(start = 12.dp, top = 18.dp, bottom = 18.dp),
+            .padding(start = edgeX + 12.dp, top = edgeY + 14.dp, bottom = edgeY + 14.dp)
+            .verticalScroll(androidx.compose.foundation.rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
     ) {
         entries.forEach { e ->
@@ -85,7 +91,7 @@ fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifi
             var focused by remember { mutableStateOf(false) }
             val lift by animateFloatAsState(if (focused) 1.08f else 1f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "railItem")
             Row(
-                Modifier.width(width - 12.dp).height(46.dp)
+                Modifier.width(width - 12.dp).height(row)
                     .then(if (chosen || (current == null && e === entries.first())) Modifier.focusRequester(here) else Modifier)
                     .onFocusChanged { focused = it.isFocused }
                     .clip(RoundedCornerShape(16.dp))
@@ -93,12 +99,12 @@ fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifi
                         if (focused) drawRect(Brush.horizontalGradient(glow))
                         else if (chosen) drawRect(Brush.horizontalGradient(glow.map { it.copy(alpha = 0.26f) }))
                     }
-                    .pressable(onClick = e.open, corner = 16.dp, highlight = false)
+                    .pressable(onClick = e.open, corner = 16.dp, highlight = false, ring = false)
                     .semantics { contentDescription = e.label; selected = chosen }
                     .padding(horizontal = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                WovenIcon(e.woven, 34.dp, Modifier.graphicsLayer { scaleX = lift; scaleY = lift })
+                WovenIcon(e.woven, minOf(34.dp, row - 6.dp), Modifier.graphicsLayer { scaleX = lift; scaleY = lift })
                 AnimatedVisibility(open, enter = fadeIn(tween(160, delayMillis = 60)) + expandHorizontally(), exit = fadeOut(tween(60)) + shrinkHorizontally(tween(60))) {
                     Text(e.label, color = if (focused) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, fontWeight = if (focused || chosen) FontWeight.Bold else FontWeight.Medium,
                         fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 13.dp))
@@ -144,11 +150,13 @@ fun TvHomeScreen(active: Boolean = true) {
     val first = remember { FocusRequester() }
     val ready = shelves.firstOrNull()?.videos?.isNotEmpty() == true
     // Only while Home is in front: the open player keeps the remote to itself.
-    LaunchedEffect(ready, active) { if (ready && active) { delay(60); runCatching { first.requestFocus() } } }
+    // And only once: coming back from a video, the remote stays where it was.
+    var landed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(ready, active) { if (ready && active && !landed) { delay(60); landed = runCatching { first.requestFocus() }.isSuccess } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val top = maxHeight * 0.50f
-        TvHero(hero, Modifier.fillMaxWidth().height(maxHeight * 0.68f), top)
+        val top = if (settings.tvHero) minOf(maxHeight * 0.50f, maxHeight - 218.dp) else 20.dp
+        if (settings.tvHero) TvHero(hero, Modifier.fillMaxWidth().height(maxHeight * 0.68f), top)
         // A row the remote reaches moves up until its title is at the top; within a row Android's own TV rule stays.
         val within = LocalBringIntoViewSpec.current
         val titleRoom = with(androidx.compose.ui.platform.LocalDensity.current) { 34.dp.toPx() }
@@ -181,15 +189,16 @@ private fun TvHero(video: VideoItem?, modifier: Modifier, textHeight: androidx.c
                 Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to page, 0.28f to page, 0.62f to page.copy(alpha = 0.35f), 1f to page.copy(alpha = 0.05f))))
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 0.9f to page)))
                 Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(glow.first().copy(alpha = 0.16f), Color.Transparent), center = androidx.compose.ui.geometry.Offset.Zero, radius = 900f)))
-                if (v != null) Column(Modifier.height(textHeight).fillMaxWidth(0.56f).padding(start = TvRailWidth + 22.dp, top = 30.dp, bottom = 16.dp), verticalArrangement = Arrangement.Bottom) {
+                if (v != null) Column(Modifier.height(textHeight).fillMaxWidth(0.56f).padding(start = LocalTvRail.current + 22.dp, top = 30.dp, bottom = 16.dp), verticalArrangement = Arrangement.Bottom) {
                     if (v.isLive) Text(stringResource(R.string.meta_live_badge), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFFE5173F)).padding(horizontal = 8.dp, vertical = 3.dp))
-                    Text(v.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                    Text(v.title.replace('\n', ' '), color = MaterialTheme.colorScheme.onBackground, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, maxLines = if (textHeight < 200.dp) 2 else 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                     val res = androidx.compose.ui.platform.LocalContext.current.resources
                     Text(
                         Format.meta(v.channelName, if (v.viewCount < 0) null else if (v.isLive) Format.watching(res, v.viewCount) else Format.views(res, v.viewCount), Format.uploadTime(res, v.uploadedAt, v.uploadedText), Format.duration(v.durationSec)),
                         color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp),
                     )
+                    Text("OK plays  •  hold OK for more", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
                 }
             }
         }
@@ -199,19 +208,19 @@ private fun TvHero(video: VideoItem?, modifier: Modifier, textHeight: androidx.c
 @Composable
 private fun TvShelf(shelf: Shelf, progress: Map<String, Float>, first: FocusRequester?, onReach: (VideoItem) -> Unit) = Column(Modifier.padding(bottom = 10.dp)) {
     val actions = LocalActions.current
-    Text(shelf.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = TvRailWidth + 22.dp, bottom = 2.dp))
+    Text(shelf.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = LocalTvRail.current + 22.dp, bottom = 2.dp))
     LazyRow(
         Modifier.focusRestorer(first ?: FocusRequester.Default).focusGroup(),
-        contentPadding = PaddingValues(start = TvRailWidth + 22.dp, end = 48.dp, top = 9.dp, bottom = 6.dp),
+        contentPadding = PaddingValues(start = LocalTvRail.current + 22.dp, end = 48.dp, top = 9.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (shelf.videos.isEmpty() && shelf.loading) items(5) {
-            Box(Modifier.width(196.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(StreamTubeTheme.extra.skeleton))
+            Box(Modifier.width(tvCardWidth(LocalSettings.current)).aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(StreamTubeTheme.extra.skeleton))
         }
         items(shelf.videos.size, key = { shelf.videos[it].id }) { i ->
             val v = shelf.videos[i]
             if (i >= shelf.videos.size - 4) LaunchedEffect(shelf.videos.size) { shelf.more() }
-            TvCard(v, progress[v.id] ?: 0f, Modifier.then(if (i == 0 && first != null) Modifier.focusRequester(first) else Modifier), onReach = { onReach(v) }) {
+            TvCard(v, progress[v.id] ?: 0f, Modifier.then(if (i == 0 && first != null) Modifier.focusRequester(first) else Modifier), width = tvCardWidth(LocalSettings.current), onReach = { onReach(v) }) {
                 actions.playVideo(v, shelf.videos, shelf.title)
             }
         }
@@ -220,23 +229,29 @@ private fun TvShelf(shelf: Shelf, progress: Map<String, Float>, first: FocusRequ
 
 /** A video on the TV: it grows and lights up while the remote is on it. */
 @Composable
-fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, width: androidx.compose.ui.unit.Dp = 196.dp, onReach: () -> Unit = {}, onClick: () -> Unit) {
+fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, width: androidx.compose.ui.unit.Dp? = 200.dp, fromHistory: Boolean = false, playlistId: Long? = null, menu: Boolean = true, onReach: () -> Unit = {}, onClick: () -> Unit) {
     val actions = LocalActions.current
     var focused by remember { mutableStateOf(false) }
-    val grow by animateFloatAsState(if (focused) 1.09f else 1f, spring(dampingRatio = 0.68f, stiffness = 480f), label = "tvCard")
+    val grow by animateFloatAsState(if (focused) 1.05f else 1f, spring(dampingRatio = 0.68f, stiffness = 480f), label = "tvCard")
     val glow = StreamTubeTheme.extra.glow
     Column(
-        modifier.zIndex(if (focused) 1f else 0f).width(width)
+        modifier.zIndex(if (focused) 1f else 0f).then(if (width == null) Modifier.fillMaxWidth() else Modifier.width(width))
             .onFocusChanged { if (it.isFocused && !focused) onReach(); focused = it.isFocused }
             .graphicsLayer { scaleX = grow; scaleY = grow }
             .drawBehind {
-                if (focused) drawRoundRect(Brush.linearGradient(glow.map { it.copy(alpha = 0.34f) }), androidx.compose.ui.geometry.Offset(-6.dp.toPx(), -6.dp.toPx()),
-                    androidx.compose.ui.geometry.Size(size.width + 12.dp.toPx(), size.height + 12.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(22.dp.toPx()))
+                if (!focused) return@drawBehind
+                val out = 5.dp.toPx()
+                val at = androidx.compose.ui.geometry.Offset(-out, -out)
+                val area = androidx.compose.ui.geometry.Size(size.width + 2 * out, size.height + 2 * out)
+                val round = androidx.compose.ui.geometry.CornerRadius(22.dp.toPx())
+                drawRoundRect(Color.Black.copy(alpha = 0.55f), at, area, round)
+                drawRoundRect(Brush.linearGradient(glow.map { it.copy(alpha = 0.40f) }), at, area, round)
+                drawRoundRect(Brush.linearGradient(listOf(Color.White, glow.last())), at, area, round, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx()))
             }
-            .pressable(onClick = onClick, onLongClick = { actions.showVideoMenu(video) }, corner = 16.dp, sink = 0.96f),
+            .pressable(onClick = onClick, onLongClick = if (menu) ({ actions.showVideoMenu(video, playlistId, fromHistory) }) else null, corner = 16.dp, sink = 0.96f, ring = false),
     ) {
         VideoThumbnail(video, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), progress = progress)
-        Text(video.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 7.dp))
+        Text(video.title.replace('\n', ' '), color = MaterialTheme.colorScheme.onBackground, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = if (width == null) 2 else 1, minLines = if (width == null) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 7.dp))
         Text(video.channelName, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.5.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 5.dp))
     }
 }

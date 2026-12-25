@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.components
 
+import com.streamtube.app.ui.LocalTelevision
 import com.streamtube.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalResources
@@ -145,6 +146,7 @@ fun VideoCard(
     queue: List<VideoItem>? = null,
     edgeToEdge: Boolean = false,
 ) {
+    if (LocalTelevision.current) return com.streamtube.app.ui.screens.tv.TvCell(video, progress, queue, modifier = modifier)
     val actions = LocalActions.current
     val c = LocalContainer.current
     val s = LocalSettings.current
@@ -276,7 +278,8 @@ fun VideoRow(
             val meta = metaLine(video, s.hideViewCounts, includeChannel = false)
             if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
-        Column {
+        // With a remote, holding OK opens the menu: buttons in every row would only be in its way.
+        if (!LocalTelevision.current) Column {
             IconButton(onClick = { actions.showVideoMenu(video, playlistId, fromHistory) }, modifier = Modifier.offset(y = (-6).dp)) {
                 Icon(Icons.Filled.MoreVert, "More", Modifier.size(20.dp))
             }

@@ -327,7 +327,7 @@ fun RelatedColumn(manager: PlayerManager, state: PlayerState) {
             val turn by animateFloatAsState(if (open) 180f else 0f, label = "queueChevron")
             Column(
                 Modifier.align(Alignment.BottomCenter).padding(start = 10.dp, end = 10.dp, bottom = nav + 10.dp).fillMaxWidth()
-                    .glass(haze, RoundedCornerShape(22.dp), tint = 0.62f)
+                    .glass(haze, RoundedCornerShape(22.dp))
                     .animateContentSize(spring(dampingRatio = 0.86f, stiffness = 420f)),
             ) {
                 Row(

@@ -15,8 +15,30 @@ use std::sync::{Arc, Mutex, OnceLock, mpsc};
 /// Web images are decoded to at most this many pixels (854x480), keeping their
 /// shape: cards get 1280x720 thumbnails but draw them about 350 px wide, so
 /// decoding them whole took 3.7 MB each (and as much again on the GPU). Wide
-/// channel banners still come out about 1570 px wide.
+/// channel banners still come out about 1570 px wide. A high-DPI screen has the
+/// pixels to show them whole, see [`set_scale`].
 const MAX_PIXELS: u64 = 854 * 480;
+
+static SHARP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Tells the cache how many pixels the screen has per unit: from 125% on, pictures
+/// are kept at YouTube's full 1280x720.
+pub fn set_scale(scale: f32) {
+    SHARP.store(scale >= 1.25, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn sharp() -> bool {
+    SHARP.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn max_pixels() -> u64 {
+    if sharp() { 1280 * 720 } else { MAX_PIXELS }
+}
+
+/// Room for about as many pictures at either size.
+fn budget() -> usize {
+    if sharp() { BUDGET_BYTES * 2 } else { BUDGET_BYTES }
+}
 
 type LoadResult = Result<Arc<RenderImage>, ImageCacheError>;
 
@@ -122,10 +144,10 @@ fn fetch_decode(url: &str) -> anyhow::Result<Arc<RenderImage>> {
     }
     let img = image::load_from_memory(&bytes)?;
     let (w, h) = (img.width(), img.height());
-    let mut rgba = if w as u64 * h as u64 > MAX_PIXELS {
-        let k = (MAX_PIXELS as f64 / (w as f64 * h as f64)).sqrt() as f32;
+    let mut rgba = if w as u64 * h as u64 > max_pixels() {
+        let k = (max_pixels() as f64 / (w as f64 * h as f64)).sqrt() as f32;
         let (nw, nh) = (((w as f32 * k).round() as u32).max(1), ((h as f32 * k).round() as u32).max(1));
-        image::imageops::resize(&img.into_rgba8(), nw, nh, image::imageops::FilterType::Triangle)
+        image::imageops::resize(&img.into_rgba8(), nw, nh, image::imageops::FilterType::CatmullRom)
     } else {
         img.into_rgba8()
     };
@@ -304,7 +326,7 @@ impl LruImageCache {
         // Scrolling a long page draws new images without navigating, so nothing
         // else would bring the cache back within budget: free what went off screen
         // shortly after (once the scroll has settled into a frame).
-        if self.total > BUDGET_BYTES && !self.trim_pending {
+        if self.total > budget() && !self.trim_pending {
             if let Some(images) = cx.try_global::<Images>().map(|i| i.0.clone()) {
                 self.trim_pending = true;
                 cx.spawn(async move |cx| {
@@ -319,7 +341,7 @@ impl LruImageCache {
                         let (freed, over) = cx.update(|cx| {
                             images.update(cx, |c, cx| {
                                 let freed = c.trim_off_screen(cx);
-                                (freed, c.total > BUDGET_BYTES)
+                                (freed, c.total > budget())
                             })
                         });
                         cx.update(|cx| {
@@ -358,14 +380,14 @@ impl LruImageCache {
     /// Frees the images `may_free` allows, least recently shown first, until the
     /// cache is a quarter under budget. Nothing happens while it is within budget.
     fn trim_where(&mut self, may_free: impl Fn(&Entry) -> bool, cx: &mut App) -> bool {
-        if self.total <= BUDGET_BYTES {
+        if self.total <= budget() {
             return false;
         }
         let mut old: Vec<(u64, u64, u64)> = self.items.iter().filter(|(_, e)| may_free(e)).map(|(k, e)| (e.used_gen, e.used_tick, *k)).collect();
         old.sort_unstable();
         let mut freed = false;
         for (_, _, k) in old {
-            if self.total <= BUDGET_BYTES * 3 / 4 {
+            if self.total <= budget() * 3 / 4 {
                 break;
             }
             if let Some(e) = self.items.remove(&k) {

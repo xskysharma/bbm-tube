@@ -156,9 +156,15 @@ fun PlayerControls(
     onPinch: (Boolean) -> Unit = {},
     /** Opens the small window that stays over other apps; null where the device has none. */
     onPip: (() -> Unit)? = null,
+    /** Android TV: the panel beside the picture, and what its Stop button does. */
+    panel: WatchPanel? = null,
+    onPanel: (WatchPanel?) -> Unit = {},
+    onStop: () -> Unit = {},
 ) {
-    if (fullscreen && com.streamtube.app.ui.LocalTelevision.current) {
-        TelevisionPlayer(manager, state, onOpenSettings, onToggleFullscreen, modifier)
+    if (com.streamtube.app.ui.LocalTelevision.current) {
+        if (fullscreen) androidx.compose.runtime.CompositionLocalProvider(com.streamtube.app.ui.screens.tv.LocalOverVideo provides true) {
+            TelevisionPlayer(manager, state, onOpenSettings, onCollapse, modifier, panel, onPanel, onPip, onStop)
+        }
         return
     }
     val appActions = com.streamtube.app.ui.LocalActions.current

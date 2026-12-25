@@ -17,6 +17,7 @@ import com.streamtube.app.R
 object Woven {
     @DrawableRes
     fun settings(key: String): Int = when (key) {
+        "tv" -> R.drawable.woven_window
         "general" -> R.drawable.woven_general
         "content" -> R.drawable.woven_content
         "player" -> R.drawable.woven_player

@@ -160,7 +160,7 @@ class FloatingWindow(private val c: AppContainer) {
             controls.setBackgroundColor(0x66000000)
             val top = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
             fun add(row: LinearLayout, v: View, s: Int, gap: Int) = row.addView(v, LinearLayout.LayoutParams(dp(s), dp(s)).apply { marginStart = dp(gap) })
-            add(top, button(R.drawable.ic_window_close, "Close", 32) { stopAndHide() }, 32, 0)
+            add(top, button(R.drawable.ic_window_close, "Stop and close", 32) { stopAndHide() }, 32, 0)
             top.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
             add(top, button(R.drawable.ic_pip_background, "Play in background", 32) { listenOnly() }, 32, 4)
             add(top, button(R.drawable.ic_window_size, "Size: ${size.label}. Change", 32) { resize(size.next(), remember = true) }, 32, 4)

@@ -1,5 +1,9 @@
 package com.streamtube.app.ui.screens.watch
 
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.compose.material.icons.rounded.Forum
 import android.view.KeyEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -20,7 +24,6 @@ import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Loop
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -60,6 +63,7 @@ import com.streamtube.app.player.PlayerState
 import com.streamtube.app.ui.LocalSettings
 import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.screens.tv.TvCard
+import com.streamtube.app.ui.screens.tv.TvRound
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import com.streamtube.app.util.Format
 import com.streamtube.app.util.speed
@@ -84,7 +88,8 @@ internal fun nextSpeed(now: Float): Float = SPEEDS[(SPEEDS.indexOfFirst { it == 
  */
 @Composable
 internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settings: () -> Unit,
-                              exit: () -> Unit, modifier: Modifier) {
+                              exit: () -> Unit, modifier: Modifier, panel: WatchPanel? = null, onPanel: (WatchPanel?) -> Unit = {},
+                              onWindow: (() -> Unit)? = null, onStop: () -> Unit = {}) {
     val p by manager.progress.collectAsState()
     val prefs = LocalSettings.current
     val picture = remember { FocusRequester() }
@@ -100,17 +105,19 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
     val seek = !live || p.canRewindLive
     val behind = live && seek && !p.atLiveEdge
     val skip = state.skipPrompt
-    LaunchedEffect(visible) {
+    // An open panel beside the picture has the remote to itself.
+    LaunchedEffect(visible, panel) {
+        if (panel != null) return@LaunchedEffect
         if (!visible) { lower = false; picture.requestFocus() }
         else { withFrameNanos { }; runCatching { if (seek && p.railEndMs > 0) timeline.requestFocus() else mainButton.requestFocus() } }
     }
-    LaunchedEffect(presses, state.isPlaying, state.current?.id) {
-        if (state.isPlaying) { delay(if (lower) 9000 else 5000); visible = false } else visible = true
+    LaunchedEffect(presses, state.isPlaying, state.current?.id, panel) {
+        if (panel != null) visible = false else if (state.isPlaying) { delay(if (lower) 9000 else 5000); visible = false } else visible = true
     }
-    androidx.activity.compose.BackHandler(visible && state.isPlaying) { visible = false }
+    androidx.activity.compose.BackHandler(visible && state.isPlaying && panel == null) { visible = false }
     androidx.activity.compose.BackHandler(state.autoplayIn > 0) { manager.cancelAutoplay() }
 
-    BoxWithConstraints(modifier.fillMaxSize().focusProperties { onExit = { cancelFocusChange() } }.focusGroup().focusRequester(picture).onPreviewKeyEvent { event ->
+    BoxWithConstraints(modifier.fillMaxSize().focusProperties { onExit = { if (panel == null) cancelFocusChange() } }.focusGroup().focusRequester(picture).onPreviewKeyEvent { event ->
         val key = event.nativeKeyEvent
         val code = key.keyCode
         val down = key.action == KeyEvent.ACTION_DOWN
@@ -126,7 +133,7 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
             code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_HEADSETHOOK -> { if (once) manager.togglePlay(); used() }
             code == KeyEvent.KEYCODE_MEDIA_PLAY -> { if (once) manager.player.play(); used() }
             code == KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (once) manager.player.pause(); used() }
-            code == KeyEvent.KEYCODE_MEDIA_STOP -> { if (once) { manager.player.pause(); exit() }; used() }
+            code == KeyEvent.KEYCODE_MEDIA_STOP -> { if (once) onStop(); used() }
             code == KeyEvent.KEYCODE_MEDIA_NEXT || code == KeyEvent.KEYCODE_CHANNEL_UP -> { if (once && state.hasNext) manager.next(); used() }
             code == KeyEvent.KEYCODE_MEDIA_PREVIOUS || code == KeyEvent.KEYCODE_CHANNEL_DOWN -> { if (once) manager.previous(); used() }
             code == KeyEvent.KEYCODE_CAPTIONS -> { if (once) manager.toggleCaptions(state); used() }
@@ -142,13 +149,14 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
             else -> false
         }
     }.focusable().semantics { contentDescription = "Video. OK plays or pauses, left and right seek, up or down shows the controls" }) {
-        val gutter = maxWidth * 0.05f
-        val low = maxHeight * 0.05f
+        val safe = maxOf(0.05f, prefs.tvEdge / 100f + 0.015f)
+        val gutter = maxWidth * safe
+        val low = maxHeight * safe
         if ((state.buffering || state.loading) && state.error == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
         state.error?.let { message ->
             Column(Modifier.align(Alignment.Center).padding(horizontal = gutter), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(message, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                TvButton(Icons.Rounded.Refresh, "Try again", wide = true) { manager.retry() }
+                TvRound(Icons.Rounded.Refresh, "Try again", named = true) { manager.retry() }
             }
         }
         AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) {
@@ -158,7 +166,7 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
             }
         }
         AnimatedVisibility(visible, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
-            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD905070C), Color(0xF505070C)))).padding(top = 52.dp, bottom = low)) {
+            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(if (lower) listOf(Color.Transparent, Color(0xD105070C), Color(0xF205070C), Color(0xF805070C)) else listOf(Color.Transparent, Color(0xD905070C), Color(0xF505070C)))).padding(top = 52.dp, bottom = low)) {
                 Row(Modifier.padding(horizontal = gutter), verticalAlignment = Alignment.CenterVertically) {
                     val chapter = state.details?.chapters?.lastOrNull { it.startMs() <= p.positionMs }
                     val time = when {
@@ -182,27 +190,30 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                 }
                 Row(
                     Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) lower = true }.focusRestorer(mainButton).focusGroup().padding(horizontal = gutter, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TvButton(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", Modifier.focusRequester(mainButton)) { manager.togglePlay() }
+                    TvRound(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", Modifier.focusRequester(mainButton)) { manager.togglePlay() }
                     if (seek) {
-                        TvButton(Icons.Rounded.Replay10, "Back 10 seconds") { manager.seekBy(-10_000) }
-                        TvButton(Icons.Rounded.Forward10, "Forward 10 seconds") { manager.seekBy(10_000) }
+                        TvRound(Icons.Rounded.Replay10, "Back 10 seconds") { manager.seekBy(-10_000) }
+                        TvRound(Icons.Rounded.Forward10, "Forward 10 seconds") { manager.seekBy(10_000) }
                     }
                     if (behind) {
-                        TvButton(Icons.Rounded.FastForward, if (state.catchingUp) "1.5x • live in ${Format.position(p.catchUpMs)}" else "Catch up", wide = true, on = state.catchingUp) { manager.catchUp(!state.catchingUp) }
-                        TvButton(Icons.Rounded.Sensors, "Go live", wide = true) { manager.goLive() }
+                        TvRound(Icons.Rounded.FastForward, if (state.catchingUp) "1.5x • live in ${Format.position(p.catchUpMs)}" else "Catch up", named = true, on = state.catchingUp) { manager.catchUp(!state.catchingUp) }
+                        TvRound(Icons.Rounded.Sensors, "Go live", named = true) { manager.goLive() }
                     }
-                    if (state.hasPrevious) TvButton(Icons.Rounded.SkipPrevious, "Previous video") { manager.previous() }
-                    if (state.hasNext) TvButton(Icons.Rounded.SkipNext, "Next video") { manager.next() }
+                    if (state.hasPrevious) TvRound(Icons.Rounded.SkipPrevious, "Previous video") { manager.previous() }
+                    if (state.hasNext) TvRound(Icons.Rounded.SkipNext, "Next video") { manager.next() }
                     Spacer(Modifier.weight(1f))
-                    if (state.captions.isNotEmpty()) TvButton(Icons.Rounded.ClosedCaption, "Captions", on = state.selectedCaption != null) { manager.toggleCaptions(state) }
+                    if (state.captions.isNotEmpty()) TvRound(Icons.Rounded.ClosedCaption, "Captions", on = state.selectedCaption != null) { manager.toggleCaptions(state) }
                     if (!live) {
-                        TvButton(Icons.Rounded.Speed, if (state.speed == 1f) "Speed" else Format.speed(state.speed), wide = state.speed != 1f, on = state.speed != 1f) { manager.setSpeed(nextSpeed(state.speed)) }
-                        TvButton(Icons.Rounded.Loop, "Repeat", on = state.loop) { manager.setLoop(!state.loop) }
+                        TvRound(Icons.Rounded.Speed, if (state.speed == 1f) "Speed" else Format.speed(state.speed), named = state.speed != 1f, on = state.speed != 1f) { manager.setSpeed(nextSpeed(state.speed)) }
                     }
-                    TvButton(Icons.Rounded.Info, "Details and comments") { exit() }
-                    TvButton(Icons.Rounded.Tune, "Quality and settings") { settings() }
+                    if (!prefs.hideComments) TvRound(Icons.Rounded.Forum, if (live) "Live chat" else "Comments") { onPanel(if (live) WatchPanel.LiveChat else WatchPanel.Comments) }
+                    TvRound(Icons.Rounded.Info, "Details") { onPanel(WatchPanel.Description) }
+                    TvRound(Icons.Rounded.CloseFullscreen, "Small window", onClick = exit)
+                    if (onWindow != null) TvRound(Icons.Rounded.PictureInPictureAlt, "Over other apps", onClick = onWindow)
+                    TvRound(Icons.Rounded.Tune, "Quality and settings") { settings() }
+                    TvRound(Icons.Rounded.Stop, "Stop", onClick = onStop)
                 }
                 val next = remember(state.queue, state.queueIndex, state.details) { upNextList(state) }
                 AnimatedVisibility(lower && next.isNotEmpty(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
@@ -238,28 +249,5 @@ private fun TvNotice(title: String, text: String, modifier: Modifier) {
     Column(modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xE6101318)).border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(18.dp)).padding(horizontal = 18.dp, vertical = 11.dp)) {
         Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Text(text, color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** A round glass button; the remote fills it with the accent colours and shows its name. */
-@Composable
-private fun TvButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, wide: Boolean = false, on: Boolean = false, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val grow by animateFloatAsState(if (focused) 1.06f else 1f, spring(dampingRatio = 0.6f, stiffness = 520f), label = "tvButton")
-    val glow = StreamTubeTheme.extra.glow
-    val shape = RoundedCornerShape(23.dp)
-    Row(
-        modifier.graphicsLayer { scaleX = grow; scaleY = grow }.onFocusChanged { focused = it.isFocused }.height(46.dp).defaultMinSize(minWidth = 46.dp).clip(shape)
-            .drawBehind {
-                drawRect(Color.White.copy(alpha = if (on) 0.30f else 0.13f))
-                if (focused) drawRect(Brush.linearGradient(glow))
-            }
-            .border(1.dp, Color.White.copy(alpha = if (focused) 0.7f else 0.18f), shape)
-            .pressable(onClick = onClick, corner = 23.dp, highlight = false).semantics { contentDescription = label }.padding(horizontal = 11.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-    ) {
-        val ink = if (focused) androidx.compose.material3.MaterialTheme.colorScheme.onPrimary else Color.White
-        Icon(icon, null, Modifier.size(24.dp), tint = ink)
-        if (wide || focused) Text(label, color = ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 7.dp, end = 4.dp))
     }
 }

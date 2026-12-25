@@ -47,6 +47,8 @@ pub struct Settings {
     pub app_language: AppLanguage,
     pub accent: u32,
     pub glass_theme: bool,
+    /// how much shows through the glass: "clear", "balanced" or "solid"
+    pub glass_look: String,
     pub start_page: String,
     pub minimize_to_tray: bool,
     /// start the app when Windows starts (an entry under HKCU\...\Run)
@@ -287,6 +289,7 @@ impl Default for Settings {
             app_language: AppLanguage::default(),
             accent: 0xff0033,
             glass_theme: true,
+            glass_look: "balanced".into(),
             start_page: "home".into(),
             minimize_to_tray: false,
             start_with_windows: false,

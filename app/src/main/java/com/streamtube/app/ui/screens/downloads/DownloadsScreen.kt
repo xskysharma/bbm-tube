@@ -235,11 +235,21 @@ fun DownloadsScreen() {
         }
         if (all == null) return@Column
         val side = 14.dp + sideRoom(1320.dp)
+        val television = com.streamtube.app.ui.LocalTelevision.current
+        @Composable fun Empty() {
+            Box(Modifier.fillMaxWidth().padding(top = if (com.streamtube.app.ui.LocalTelevision.current) 0.dp else 36.dp), contentAlignment = Alignment.Center) {
+                if (all.isEmpty()) StateMessage(Icons.Outlined.Download, "Nothing downloaded yet", "Tap the arrow on any video, or paste a link from another site with the button at the top.", woven = com.streamtube.app.R.drawable.woven_downloads)
+                else StateMessage(Icons.Rounded.Search, "No downloads match", "Try other words, or choose All.")
+            }
+        }
         LazyVerticalGrid(
             GridCells.Adaptive(320.dp), Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = side, end = side, top = 6.dp, bottom = 24.dp + LocalBarInset.current),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // On a TV, what lies below the last button is out of the remote's reach.
+            val tv = television
+            if (tv && groups.isEmpty) wide("empty") { Empty() }
             wide("storage") { StorageCard(all, speeds) }
             if (all.isNotEmpty()) wide("filters") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -286,12 +296,7 @@ fun DownloadsScreen() {
                     )
                 }
             }
-            if (groups.isEmpty) wide("empty") {
-                Box(Modifier.fillMaxWidth().padding(top = 36.dp), contentAlignment = Alignment.Center) {
-                    if (all.isEmpty()) StateMessage(Icons.Outlined.Download, "Nothing downloaded yet", "Tap the arrow on any video, or paste a link from another site with the button at the top.", woven = com.streamtube.app.R.drawable.woven_downloads)
-                    else StateMessage(Icons.Rounded.Search, "No downloads match", "Try other words, or choose All.")
-                }
-            }
+            if (!tv && groups.isEmpty) wide("empty") { Empty() }
         }
     }
 

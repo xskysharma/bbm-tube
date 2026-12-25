@@ -75,6 +75,7 @@ import kotlinx.coroutines.launch
 /** The "You" tab: history, playlists, downloads and subscriptions. */
 @Composable
 fun LibraryScreen() {
+    if (com.streamtube.app.ui.LocalTelevision.current) return com.streamtube.app.ui.screens.tv.TvLibraryScreen()
     val c = LocalContainer.current
     val actions = LocalActions.current
     val settings = LocalSettings.current

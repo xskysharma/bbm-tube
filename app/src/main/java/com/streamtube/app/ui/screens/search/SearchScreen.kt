@@ -176,6 +176,7 @@ fun SearchScreen(initial: String?) {
     val c = LocalContainer.current
     val actions = LocalActions.current
     val vm: SearchViewModel = viewModel { SearchViewModel(c) }
+    if (com.streamtube.app.ui.LocalTelevision.current) return com.streamtube.app.ui.screens.tv.TvSearchScreen(vm, initial)
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     var field by remember { mutableStateOf(TextFieldValue(initial.orEmpty(), TextRange(initial.orEmpty().length))) }
@@ -293,7 +294,7 @@ private fun Results(vm: SearchViewModel) {
     val items = remember(state.items, cf) { cf?.apply(state.items, allowShorts = true) ?: state.items }
     // A full-width phone card becomes a screen-sized thumbnail on a TV. The grid keeps cards at a
     // readable size and shows several per row on tablets and TVs (#547), like Home and Subscriptions.
-    val columns = if (settings.gridColumns > 0) GridCells.Fixed(settings.gridColumns) else GridCells.Adaptive(340.dp)
+    val columns = com.streamtube.app.ui.screens.tv.videoColumns(settings)
     if (sheet) FiltersSheet(filters, onDismiss = { sheet = false }) { vm.setFilters(it); sheet = false }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

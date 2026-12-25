@@ -36,6 +36,8 @@ pub struct Pal {
     pub accent: Hsla,
     /// The other end of the accent's gradients: a neighbouring hue, a little softer
     pub accent2: Hsla,
+    /// Strength of the light in the accent colour behind the page; 0 without the glass theme
+    pub light: f32,
     /// Text and icons on the accent colour: black or white, whichever reads better
     pub on_accent: Hsla,
     pub link: Hsla,
@@ -58,17 +60,26 @@ impl Pal {
     /// The colours of the glass theme: see-through cards with a light edge, over a soft
     /// gradient in the accent colour. Menus and fields stay solid, so text on them is
     /// readable whatever lies behind.
-    pub fn glass(mut self) -> Self {
+    pub fn glass(mut self, look: &str) -> Self {
+        let (card, menu, light) = match look {
+            "clear" => (0.09, 0.965, 0.23),
+            "solid" => (0.055, 1., 0.10),
+            _ => (0.08, 0.985, 0.20),
+        };
+        // a bright accent such as yellow or white lights the page less, or text would sink into it
+        let light = light * (1. - 0.7 * luminance(self.accent));
+        self.light = light;
         let clear = |o: f32| if self.dark { hsla(0., 0., 1., o) } else { hsla(0., 0., 1., 0.45 + o) };
         self.bg = if self.dark { rgb(0x101014).into() } else { rgb(0xf7f7fa).into() };
         self.pane = hsla(0., 0., 0., 0.);
-        self.glow = self.bg.blend(self.accent.opacity(if self.dark { 0.17 } else { 0.16 }));
-        self.surface = clear(0.08);
-        self.chip = clear(0.11);
+        self.glow = self.bg.blend(self.accent.opacity(light * 0.8));
+        self.surface = clear(card);
+        self.chip = clear(card + 0.03);
+        self.surface2 = self.surface2.blend(self.accent.opacity(0.05)).opacity(menu);
         self.hover = if self.dark { hsla(0., 0., 1., 0.17) } else { hsla(0., 0., 0., 0.09) };
         self.border = if self.dark { hsla(0., 0., 1., 0.15) } else { hsla(0., 0., 0., 0.12) };
-        self.text2 = if self.dark { rgb(0xc2c2c8).into() } else { rgb(0x4c4c52).into() };
-        self.text3 = if self.dark { rgb(0x9a9aa2).into() } else { rgb(0x6a6a72).into() };
+        self.text2 = if self.dark { rgb(0xd2d2d8).into() } else { rgb(0x46464c).into() };
+        self.text3 = if self.dark { rgb(0xaeaeb6).into() } else { rgb(0x5c5c64).into() };
         self
     }
 
@@ -79,7 +90,42 @@ impl Pal {
 
     pub fn from_settings(dark: bool, s: &crate::store::Settings) -> Self {
         let p = Self::new(dark, s.accent).tinted();
-        if s.glass_theme { p.glass() } else { p }
+        if s.glass_theme { p.glass(&s.glass_look) } else { p }
+    }
+
+    /// The lit edge of a pane of glass.
+    pub fn rim(&self) -> Hsla {
+        if self.light == 0. { self.border } else if self.dark { hsla(0., 0., 1., 0.20) } else { hsla(0., 0., 0., 0.14) }
+    }
+
+    /// A menu, dialog or other pane that lies over the page: nearly solid glass, lighter at the
+    /// top where the light falls on it, with a lit edge and a deep shadow.
+    pub fn panel<E: Styled>(&self, d: E) -> E {
+        let d = d.border_1().border_color(self.rim());
+        if self.light == 0. {
+            return d.bg(self.surface2);
+        }
+        let a = self.surface2.a;
+        let top = Hsla { a: 1., ..self.surface2 }.blend(hsla(0., 0., 1., if self.dark { 0.07 } else { 0.6 })).opacity(a);
+        d.bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(self.surface2, 0.55)))
+    }
+
+    /// Two wide, soft lights behind the whole page, in the accent colour and its neighbour, which
+    /// the glass on the page lets through.
+    pub fn lights(&self) -> Option<Div> {
+        if self.light == 0. {
+            return None;
+        }
+        let spot = |c: Hsla, k: f32| {
+            div().absolute().size(px(1.)).shadow(vec![BoxShadow {
+                color: c.opacity(self.light * k), offset: point(px(0.), px(0.)), blur_radius: px(230.), spread_radius: px(250.), inset: false,
+            }])
+        };
+        Some(
+            div().absolute().inset_0().overflow_hidden()
+                .child(spot(self.accent, 1.).left(relative(0.16)).top(px(-60.)))
+                .child(spot(self.accent2, 0.85).left(relative(0.92)).top(relative(0.96))),
+        )
     }
 
     /// Surfaces that carry a breath of the accent colour instead of plain grey.
@@ -133,6 +179,7 @@ impl Pal {
                 text3: rgb(0x717171).into(),
                 accent: rgb(accent).into(),
                 accent2: companion(rgb(accent).into()),
+                light: 0.,
                 on_accent: on_color(accent),
                 link: rgb(0x3ea6ff).into(),
                 chip: rgb(0x272727).into(),
@@ -155,6 +202,7 @@ impl Pal {
                 text3: rgb(0x909090).into(),
                 accent: rgb(accent).into(),
                 accent2: companion(rgb(accent).into()),
+                light: 0.,
                 on_accent: on_color(accent),
                 link: rgb(0x065fd4).into(),
                 chip: rgb(0xf2f2f2).into(),
@@ -164,6 +212,13 @@ impl Pal {
             }
         }
     }
+}
+
+/// How bright a colour looks, from 0 to 1, as the contrast guidelines count it.
+fn luminance(c: Hsla) -> f32 {
+    let c = Rgba::from(c);
+    let l = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+    0.2126 * l(c.r) + 0.7152 * l(c.g) + 0.0722 * l(c.b)
 }
 
 /// A neighbouring hue for the accent's gradients: reds go towards rose, the others further round.
@@ -644,5 +699,37 @@ mod tests {
         assert_eq!(rem_size_for_scale(1.0), px(16.0));
         assert_eq!(rem_size_for_scale(1.25), px(20.0));
         assert_eq!(rem_size_for_scale(2.0), px(24.0));
+    }
+}
+
+#[cfg(test)]
+mod glass_tests {
+    use super::{Pal, luminance};
+    use gpui_kit::{Hsla, hsla};
+
+    fn contrast(a: Hsla, b: Hsla) -> f32 {
+        let (a, b) = (luminance(a) + 0.05, luminance(b) + 0.05);
+        a.max(b) / a.min(b)
+    }
+
+    /// Whatever the look, theme and accent, text on cards, menus and the page can be read, also
+    /// where the light behind them is at its strongest.
+    #[test]
+    fn text_on_glass_keeps_its_contrast() {
+        for look in ["clear", "balanced", "solid"] {
+            for accent in [0xff0033, 0x1e88e5, 0x00c853, 0xffd600, 0xffffff, 0x7c4dff, 0xff6d00, 0x00e5ff] {
+                for dark in [true, false] {
+                    let p = Pal::new(dark, accent).tinted().glass(look);
+                    let page = p.glow.blend(p.accent.opacity(p.light));
+                    let behind = if dark { hsla(0., 0., 1., 1.) } else { hsla(0., 0., 0., 1.) };
+                    for ground in [page, page.blend(p.surface), page.blend(p.chip), behind.blend(p.surface2)] {
+                        for (name, text, least) in [("text", p.text, 7.), ("text2", p.text2, 4.5), ("text3", p.text3, 3.)] {
+                            let c = contrast(text, ground);
+                            assert!(c >= least, "{look} {accent:06x} dark={dark} {name}: {c}");
+                        }
+                    }
+                }
+            }
+        }
     }
 }

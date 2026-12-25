@@ -26,6 +26,7 @@ import com.streamtube.app.ui.StreamTubeRoot
 import com.streamtube.app.ui.screens.watch.nextSpeed
 import com.streamtube.app.ui.screens.watch.upNextList
 import com.streamtube.app.ui.tvScale
+import androidx.compose.ui.test.performSemanticsAction
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -80,9 +81,10 @@ class TvScreensTest {
     private fun show(link: String? = null) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            val scale = tvScale(960, 540)
-            CompositionLocalProvider(LocalTelevision provides true, androidx.compose.ui.platform.LocalInputModeManager provides remote, LocalDensity provides Density(LocalDensity.current.density * scale)) {
-                StreamTubeRoot(c, hooks, link?.let { flowOf(it) } ?: emptyFlow(), emptyFlow(), emptyFlow())
+            // As MainActivity does it.
+            val scale = tvScale(960, 540) * c.settings.current.uiScale / 100f
+            CompositionLocalProvider(LocalTelevision provides true, androidx.compose.ui.platform.LocalInputModeManager provides remote) {
+                com.streamtube.app.ui.Scaled(scale) { StreamTubeRoot(c, hooks, link?.let { flowOf(it) } ?: emptyFlow(), emptyFlow(), emptyFlow()) }
             }
         }
         settle(2_500)
@@ -138,6 +140,84 @@ class TvScreensTest {
         shot("player_live")
         assertTrue(compose.onAllNodes(hasContentDescription("Catch up")).fetchSemanticsNodes().isNotEmpty())
         assertTrue(compose.onAllNodes(hasContentDescription("Go live")).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    private fun open(name: String) {
+        compose.onNode(hasContentDescription(name) and androidx.compose.ui.test.hasClickAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        settle(1_500)
+    }
+
+    @Test fun everyPageOnTheTv() {
+        runBlocking {
+            videos.forEachIndexed { i, v -> c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis() - i * 40_000_000L, positionMs = 90_000)) }
+            for (n in listOf("Rick Astley", "PSY", "Ed Sheeran")) c.library.importSubscriptions(listOf(com.streamtube.app.data.db.Subscription("https://www.youtube.com/channel/$n", n, n, null)))
+        }
+        show()
+        for (name in listOf("Search", "Subscriptions", "Library", "History", "Settings")) { open(name); shot("page_" + name.lowercase()) }
+        press(KeyEvent.KEYCODE_DPAD_DOWN); press(KeyEvent.KEYCODE_DPAD_DOWN); settle(600)
+        shot("page_settings_moved")
+    }
+
+    @Test fun searchByRemote() {
+        show("streamtube://open/search")
+        assertTrue("the remote starts on the letters", focused("a"))
+        press(KeyEvent.KEYCODE_DPAD_CENTER); press(KeyEvent.KEYCODE_DPAD_RIGHT); press(KeyEvent.KEYCODE_DPAD_CENTER)
+        shot("search_typed")
+        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("ab")).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test fun backLeavesTheVideoInTheDock() {
+        playing()
+        show()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; settle(300)
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; settle(1_500)
+        shot("dock")
+        assertTrue("the remote is on the dock's Pause", focused("Play") || focused("Pause"))
+        press(KeyEvent.KEYCODE_DPAD_RIGHT); assertTrue(focused("Full screen"))
+        press(KeyEvent.KEYCODE_DPAD_RIGHT); if (!focused("Stop")) press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(focused("Stop"))
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals("Stop ends the video", null, flow<PlayerState>("_state").value.current)
+        assertTrue(compose.onAllNodes(hasContentDescription("Full screen")).fetchSemanticsNodes().isEmpty())
+        shot("dock_gone")
+    }
+
+    @Test fun largerWithRoomAtTheEdges() {
+        runBlocking {
+            c.settings.set(com.streamtube.app.data.prefs.K.uiScale, 125); c.settings.set(com.streamtube.app.data.prefs.K.tvEdge, 5)
+            c.settings.set(com.streamtube.app.data.prefs.K.tvMenuOpen, true); c.settings.set(com.streamtube.app.data.prefs.K.tvMini, "large"); c.settings.set(com.streamtube.app.data.prefs.K.tvHero, false)
+        }
+        try {
+            playing()
+            show()
+            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; settle(300)
+            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; settle(1_500)
+            shot("large_dock")
+            assertTrue("Stop is in view", compose.onNode(hasContentDescription("Stop")).fetchSemanticsNode().boundsInRoot.width > 30f)
+            compose.runOnUiThread { c.player.stop() }; settle(600)
+            for (n in listOf("Search", "Settings")) { open(n); shot("large_" + n.lowercase()) }
+        } finally {
+            runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.uiScale, 100); c.settings.set(com.streamtube.app.data.prefs.K.tvEdge, 0); c.settings.set(com.streamtube.app.data.prefs.K.tvMenuOpen, false); c.settings.set(com.streamtube.app.data.prefs.K.tvMini, "medium"); c.settings.set(com.streamtube.app.data.prefs.K.tvHero, true) }
+        }
+    }
+
+    @Test fun detailsBesideThePicture() {
+        playing()
+        show()
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNode(hasContentDescription("Details") and androidx.compose.ui.test.hasClickAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        settle(2_500)
+        shot("details")
+        assertTrue("the panel has the remote", focused("Subscribe"))
+    }
+
+    @Test fun theTvGoingOffPausesOnce() {
+        var off = 0
+        val power = com.streamtube.app.player.TvPower(c.context) { off++ }
+        val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        power.hdmi(false); main.idleFor(java.time.Duration.ofSeconds(6)); assertEquals("a TV without a cable is not off", 0, off)
+        power.hdmi(true); power.hdmi(false); main.idleFor(java.time.Duration.ofSeconds(1)); power.hdmi(true); main.idleFor(java.time.Duration.ofSeconds(6)); assertEquals("a change of picture mode is not off", 0, off)
+        power.hdmi(false); main.idleFor(java.time.Duration.ofSeconds(6)); assertEquals(1, off)
     }
 
     @Test fun settingsOnTheTv() { show("streamtube://open/downloads"); shot("downloads") }

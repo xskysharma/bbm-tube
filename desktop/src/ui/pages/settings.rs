@@ -215,7 +215,7 @@ fn after_change(id: &str, window: &mut Window, cx: &mut App) {
 
 fn card(cx: &App) -> Div {
     let p = pal(cx);
-    div().flex().flex_col().rounded_2xl().bg(p.surface).px_5().py_2().when(p.glow != p.bg, |d| d.border_1().border_color(p.border))
+    div().flex().flex_col().rounded_2xl().bg(p.surface).px_5().py_2().when(p.glow != p.bg, |d| d.border_1().border_color(p.rim()))
 }
 
 thread_local! {
@@ -801,6 +801,12 @@ impl SettingsPage {
             ))
             .child(row("Theme", "", self.choice("theme", &[("dark".to_string(), "Dark"), ("light".to_string(), "Light"), ("system".to_string(), "System")], s.theme.clone(), |s, v| s.theme = v, cx), cx))
             .child(row("Glass theme", "See-through cards over a soft gradient in the accent color", switch("glass", s.glass_theme, |s, v| s.glass_theme = v, cx), cx))
+            .when(s.glass_theme, |d| d.child(row(
+                "Glass look",
+                "How much light shows through. Text stays readable with all three",
+                segmented("glass-look", &[("clear".to_string(), "Clear"), ("balanced".to_string(), "Balanced"), ("solid".to_string(), "Deep")], s.glass_look.clone(), |s, v| s.glass_look = v, cx),
+                cx,
+            )))
             .child(row("Accent color", "Switches, highlights, progress and the seek bar", accent_swatches(s.accent, cx), cx))
             .child(row("Start page", "", self.choice("start", &[("home".to_string(), "Home"), ("subscriptions".to_string(), "Subscriptions"), ("history".to_string(), "History")], s.start_page.clone(), |s, v| s.start_page = v, cx), cx))
             .child(row(

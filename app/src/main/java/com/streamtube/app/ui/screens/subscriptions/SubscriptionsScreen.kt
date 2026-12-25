@@ -142,6 +142,15 @@ fun SubscriptionsScreen() {
 
     if (editing) GroupsSheet(groups, subs.orEmpty(), { g -> c.scope.launch { c.settings.set(K.subGroups, SubscriptionGroups.encode(g)) } }) { editing = false }
 
+    if (com.streamtube.app.ui.LocalTelevision.current) {
+        val shown = remember(feed, filter, chip, members) { feed?.let { chosenVideos(it, filter, chip, members) } }
+        com.streamtube.app.ui.screens.tv.TvSubscriptions(
+            subs, shown, progress, refresh.running, if (refresh.total > 0) refresh.done.toFloat() / refresh.total else 0f,
+            chips, chip, { chip = it; groupName = null }, groups.keys.toList(), groupName?.takeIf { members != null }, { groupName = it; chip = 0 }, { editing = true }, { vm.refresh() },
+        )
+        return
+    }
+
     HideOnScrollScaffold(header = {
         Column {
             MainTopBar()
@@ -177,20 +186,9 @@ fun SubscriptionsScreen() {
             }
             else -> {
                 val all = feed.orEmpty()
-                val visible = remember(all, filter, chip, members) {
-                    val dayAgo = System.currentTimeMillis() - 86_400_000L
-                    val mine = if (members == null) all else all.filter { it.channelUrl in members }
-                    val base = filter?.apply(mine, allowShorts = true)?.filterIsInstance<VideoItem>() ?: mine
-                    when (chip) {
-                        1 -> base.filter { (it.uploadedAt ?: 0) >= dayAgo }
-                        2 -> base.filter { !it.isShort && !it.isLive }
-                        3 -> base.filter { it.isShort }
-                        4 -> base.filter { it.isLive || it.isUpcoming }
-                        else -> base
-                    }
-                }
+                val visible = remember(all, filter, chip, members) { chosenVideos(all, filter, chip, members) }
                 val gridState = vm.grid
-                val columns = if (settings.gridColumns > 0) GridCells.Fixed(settings.gridColumns) else GridCells.Adaptive(340.dp)
+                val columns = com.streamtube.app.ui.screens.tv.videoColumns(settings)
                 com.streamtube.app.ui.components.RefreshBox(refresh.running && all.isNotEmpty(), { vm.refresh() }, padding.calculateTopPadding(), Modifier.fillMaxSize()) {
                     when {
                         feed == null || (all.isEmpty() && refresh.running) -> LazyVerticalGrid(columns, contentPadding = padding, userScrollEnabled = false) {
@@ -215,6 +213,20 @@ fun SubscriptionsScreen() {
                 }
             }
         }
+    }
+}
+
+/** What a chip (all, today, videos, Shorts, live) and a group leave of the feed. */
+private fun chosenVideos(all: List<VideoItem>, filter: ContentFilter?, chip: Int, members: Collection<String>?): List<VideoItem> {
+    val dayAgo = System.currentTimeMillis() - 86_400_000L
+    val mine = if (members == null) all else all.filter { it.channelUrl in members }
+    val base = filter?.apply(mine, allowShorts = true)?.filterIsInstance<VideoItem>() ?: mine
+    return when (chip) {
+        1 -> base.filter { (it.uploadedAt ?: 0) >= dayAgo }
+        2 -> base.filter { !it.isShort && !it.isLive }
+        3 -> base.filter { it.isShort }
+        4 -> base.filter { it.isLive || it.isUpcoming }
+        else -> base
     }
 }
 

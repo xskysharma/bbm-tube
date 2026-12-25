@@ -1,0 +1,104 @@
+package com.streamtube.app.ui.screens.tv
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.streamtube.app.data.prefs.AppSettings
+import com.streamtube.app.player.PlayerManager
+import com.streamtube.app.player.PlayerState
+import com.streamtube.app.ui.theme.StreamTubeTheme
+import com.streamtube.app.util.Format
+
+/** How tall the picture in the dock is, from Settings › TV screen; smaller where its buttons would lose their place. */
+@Composable
+fun tvDockPicture(s: AppSettings): Dp {
+    val screen = androidx.compose.ui.platform.LocalConfiguration.current
+    val bar = screen.screenWidthDp * (1f - s.tvEdge / 50f) - LocalTvRail.current.value - 34f
+    val chosen = when (s.tvMini) { "small" -> 78f; "large" -> 138f; else -> 104f }
+    return minOf(chosen, screen.screenHeightDp * 0.27f, (bar - 316f) * 9f / 16f).coerceAtLeast(70f).dp
+}
+
+/** The room the dock takes from the bottom of a page. */
+@Composable
+fun tvDockHeight(s: AppSettings): Dp = tvDockPicture(s) + 32.dp
+
+/**
+ * The playing video at the foot of the page. The page ends above it, so nothing is ever covered, and
+ * its buttons are in the remote's reach: pause, back to the full screen, the next video, the window
+ * over other apps, and stop. The picture itself is drawn over the space left on the left.
+ */
+@Composable
+fun TvDock(manager: PlayerManager, state: PlayerState, picture: Dp, focus: FocusRequester, open: () -> Unit, window: (() -> Unit)?, stop: () -> Unit, modifier: Modifier) {
+    val p by manager.progress.collectAsState()
+    val glow = StreamTubeTheme.extra.glow
+    val rim = MaterialTheme.colorScheme.onSurface
+    val live = p.live || state.current?.isLive == true
+    Row(
+        modifier.clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+            .background(Brush.horizontalGradient(glow.map { it.copy(alpha = 0.16f) }))
+            .border(1.dp, com.streamtube.app.ui.components.glassRim(StreamTubeTheme.extra.isDark, glow.last()), RoundedCornerShape(24.dp))
+            .padding(start = picture * 16f / 9f + 24.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+            Text(state.current?.title.orEmpty(), color = rim, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                Format.meta(state.current?.channelName, if (live) "Live" else "${Format.position(p.positionMs)} / ${Format.position(p.durationMs)}"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.94f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(rim.copy(alpha = 0.16f))) {
+                val done = if (live || p.durationMs <= 0) 1f else (p.positionMs.toFloat() / p.durationMs).coerceIn(0f, 1f)
+                Box(Modifier.fillMaxWidth(done).fillMaxHeight().background(Brush.horizontalGradient(glow)))
+            }
+            // The names give way before a button would leave the bar.
+            if (picture > 90.dp) BoxWithConstraints(Modifier.padding(top = 9.dp)) {
+                val names = maxWidth >= if (window != null) 440.dp else 385.dp
+                Row(Modifier.focusRestorer(focus).focusGroup(), horizontalArrangement = Arrangement.spacedBy(7.dp)) { Buttons(manager, state, focus, open, window, stop, names) }
+            }
+        }
+        if (picture <= 90.dp) Row(Modifier.padding(start = 12.dp).focusRestorer(focus).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Buttons(manager, state, focus, open, window, stop, names = false) }
+    }
+}
+
+@Composable
+private fun Buttons(manager: PlayerManager, state: PlayerState, focus: FocusRequester, open: () -> Unit, window: (() -> Unit)?, stop: () -> Unit, names: Boolean) {
+    TvRound(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", Modifier.focusRequester(focus), names, names) { manager.togglePlay() }
+    TvRound(Icons.Rounded.Fullscreen, "Full screen", named = names, grows = names, onClick = open)
+    if (state.hasNext) TvRound(Icons.Rounded.SkipNext, "Next", grows = names) { manager.next() }
+    if (window != null) TvRound(Icons.Rounded.PictureInPictureAlt, "Over other apps", grows = names, onClick = window)
+    TvRound(Icons.Rounded.Stop, "Stop", named = names, grows = names, onClick = stop)
+}

@@ -46,20 +46,22 @@ import dev.chrisbanes.haze.hazeEffect
 /** The running video, for controls that blur it; null where there is no blur (before Android 12, or glass turned off). */
 val LocalVideoGlass = compositionLocalOf<HazeState?> { null }
 
-private val Rim = Brush.verticalGradient(listOf(Color(0x8CFFFFFF), Color(0x1FFFFFFF), Color(0x33FFFFFF)))
+private val Rim = Brush.linearGradient(0f to Color(0xB3FFFFFF), 0.35f to Color(0x1FFFFFFF), 0.7f to Color(0x17FFFFFF), 1f to Color(0x66FFFFFF))
 private val Sheen = Brush.verticalGradient(0f to Color(0x24FFFFFF), 0.5f to Color(0x0AFFFFFF), 1f to Color.Transparent)
 
 /** Clear dark glass over the video. The tint alone keeps white icons readable over a white picture. */
 @Composable
 internal fun Modifier.videoGlass(shape: Shape): Modifier {
     val state = LocalVideoGlass.current
+    // The look changes how much of the picture shows; white stays readable on the clearest over a white one.
+    val own = when (com.streamtube.app.ui.LocalSettings.current.glassLook) { "clear" -> 0x80; "solid" -> 0xB8; else -> 0x99 }
     val filled = if (state == null) clip(shape).background(Color(0xBD121317)) else clip(shape).background(Color.Black.copy(alpha = 0.3f)).hazeEffect(state) {
         blurRadius = 22.dp
         noiseFactor = 0f
         // A third of the size is plenty for a blur, and keeps the video smooth.
         inputScale = HazeInputScale.Fixed(0.33f)
         backgroundColor = Color.Black
-        tints = listOf(HazeTint(Color(0x8F0C0D10)))
+        tints = listOf(HazeTint(Color(0x0C, 0x0D, 0x10, own)))
         fallbackTint = HazeTint(Color(0xBD121317))
     }
     return filled.background(Sheen).border(0.8.dp, Rim, shape)

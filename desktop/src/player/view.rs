@@ -1551,6 +1551,10 @@ fn context_items(player: &Entity<Player>, pip: bool, cx: &App) -> Vec<crate::ui:
     }
     // the control bar's Miniplayer button
     if !pip && !ui.shorts {
+        items.push(MenuItem::new("picture-in-picture", translate("Picture-in-picture"), |window, cx| {
+            crate::ui::app::exit_fullscreen(window, cx);
+            crate::ui::pip::open(cx);
+        }));
         items.push(MenuItem::new("picture-in-picture-2", translate("Miniplayer"), |window, cx| {
             if store::settings_snapshot().pip_always_on_top {
                 crate::ui::app::exit_fullscreen(window, cx);

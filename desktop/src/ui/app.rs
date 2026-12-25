@@ -3283,9 +3283,7 @@ impl AppView {
                             .right(px(150.))
                             .w(px(400.))
                             .rounded_xl()
-                            .bg(p.surface2)
-                            .border_1()
-                            .border_color(p.border)
+                            .map(|d| p.panel(d))
                             .shadow_2xl()
                             .flex()
                             .flex_col()
@@ -3819,9 +3817,7 @@ impl AppView {
                                     .right(rems(4.))
                                     .py_2()
                                     .rounded_xl()
-                                    .bg(p.surface2)
-                                    .border_1()
-                                    .border_color(p.border)
+                                    .map(|d| p.panel(d))
                                     .shadow_lg()
                                     .children(suggestions.into_iter().enumerate().map(|(i, s)| {
                                         let is_hist = hist.contains(&s);
@@ -4344,10 +4340,8 @@ impl AppView {
                 .w(px(w))
                 .rounded(crate::player::view::mini_player_radius())
                 .overflow_hidden()
-                .bg(p.surface2)
+                .map(|d| p.panel(d))
                 .shadow_2xl()
-                .border_1()
-                .border_color(p.border)
                 // the cards under the mini player must not get its clicks and hovers
                 // (a click on the video opened the video beneath it instead)
                 .occlude()
@@ -4873,7 +4867,7 @@ impl AppView {
                             .when(!hero, |d| d.overflow_y_scroll().p_5())
                             .when(hero, |d| d.overflow_hidden())
                             .rounded(px(if hero { 20. } else { 12. }))
-                            .bg(p.surface2)
+                            .map(|d| p.panel(d))
                             .shadow_2xl()
                             .on_click(|_, _, cx| cx.stop_propagation())
                             .child(body)
@@ -5003,6 +4997,7 @@ impl Render for AppView {
         let is_watch = matches!(self.route, Route::Watch { .. });
         let is_shorts = matches!(self.route, Route::Shorts(_));
         // only on a change: writing a global notifies its observers, this view among them
+        crate::ui::image_cache::set_scale(window.scale_factor());
         let vp = window.viewport_size();
         let tab_bar_open = self.tab_bar_visible();
         if !self.menu_is_drawer(window) {
@@ -5029,6 +5024,7 @@ impl Render for AppView {
             .flex()
             .flex_col()
             .bg(p.backdrop())
+            .children(p.lights())
             .text_color(p.text)
             .font_family(".SystemUIFont")
             .capture_key_down(cx.listener(Self::capture_fullscreen_escape))
@@ -5521,9 +5517,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                     .overflow_y_scroll()
                     .py_2()
                     .rounded_xl()
-                    .bg(p.surface2)
-                    .border_1()
-                    .border_color(p.border)
+                    .map(|d| p.panel(d))
                     .shadow_xl()
                     .on_mouse_down_out(|_, _, cx| {
                         cx.set_global(OpenMenu(None));

@@ -186,6 +186,7 @@ fun ChannelScreen(url: String, name: String?) {
     val c = LocalContainer.current
     val actions = LocalActions.current
     val vm: ChannelViewModel = viewModel(key = "channel:$url") { ChannelViewModel(c, url) }
+    if (com.streamtube.app.ui.LocalTelevision.current) return com.streamtube.app.ui.screens.tv.TvChannelScreen(vm, url, name)
     val details by vm.details.collectAsState()
     val error by vm.error.collectAsState()
     val subscribed by vm.subscribed.collectAsState()

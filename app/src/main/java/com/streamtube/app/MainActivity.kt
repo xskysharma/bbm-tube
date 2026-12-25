@@ -1,5 +1,8 @@
 package com.streamtube.app
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.streamtube.app.ui.isTelevision
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
@@ -71,25 +74,19 @@ class MainActivity : ComponentActivity(), ActivityHooks {
 
     override val isInPictureInPicture: Boolean get() = pip
 
-    private val television by lazy {
-        com.streamtube.app.BuildConfig.TELEVISION || (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
-            android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
-            packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
-    }
+    private val television by lazy { isTelevision() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) handleIntent(intent)
+        val sizes = container.settings.settings.map { it.uiScale }.distinctUntilChanged()
         setContent {
-            val density = androidx.compose.ui.platform.LocalDensity.current
             val config = androidx.compose.ui.platform.LocalConfiguration.current
-            val scale = if (television) com.streamtube.app.ui.tvScale(config.screenWidthDp, config.screenHeightDp) else 1f
-            androidx.compose.runtime.CompositionLocalProvider(
-                com.streamtube.app.ui.LocalTelevision provides television,
-                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density * scale, density.fontScale)
-            ) {
-                StreamTubeRoot(container, this, links, playerRequests, downloadRequests)
+            val size by sizes.collectAsState(container.settings.current.uiScale)
+            val scale = (if (television) com.streamtube.app.ui.tvScale(config.screenWidthDp, config.screenHeightDp) else 1f) * size / 100f
+            androidx.compose.runtime.CompositionLocalProvider(com.streamtube.app.ui.LocalTelevision provides television) {
+                com.streamtube.app.ui.Scaled(scale) { StreamTubeRoot(container, this, links, playerRequests, downloadRequests) }
             }
         }
         playerListener = object : Player.Listener {
@@ -223,6 +220,7 @@ class MainActivity : ComponentActivity(), ActivityHooks {
 
     override val enterPip: (() -> Unit)? get() = if (!hasPip && !container.floating.ready) null else ({
         ensureMediaSession()
+        if (television) android.widget.Toast.makeText(this, "Hold Home on the remote to pause, stop or open the small window", android.widget.Toast.LENGTH_LONG).show()
         if (container.floating.show()) moveTaskToBack(true) else enterSystemPip()
     })
 
@@ -251,11 +249,13 @@ class MainActivity : ComponentActivity(), ActivityHooks {
             .setAspectRatio(Rational((ratio * 1000).toInt(), 1000))
             .setActions(
                 listOfNotNull(
-                    remoteAction(com.streamtube.app.R.drawable.ic_pip_background, "Play in background", 4),
+                    // A TV shows no notification with the controls, so its window offers Stop instead.
+                    if (television) null else remoteAction(com.streamtube.app.R.drawable.ic_pip_background, "Play in background", 4),
                     // Most devices show three buttons.
                     remoteAction(android.R.drawable.ic_media_rew, "Back 10 seconds", 1).takeIf { maxNumPictureInPictureActions > 3 },
                     if (playing) remoteAction(android.R.drawable.ic_media_pause, "Pause", 2) else remoteAction(android.R.drawable.ic_media_play, "Play", 2),
                     remoteAction(android.R.drawable.ic_media_ff, "Forward 10 seconds", 3),
+                    if (television) remoteAction(com.streamtube.app.R.drawable.ic_pip_stop, "Stop", 5) else null,
                 )
             )
         pipSourceRect?.takeIf { !it.isEmpty }?.let { b.setSourceRectHint(it) }
@@ -333,6 +333,11 @@ class MainActivity : ComponentActivity(), ActivityHooks {
                 4 -> {
                     // Closes the little window; the sound goes on, with its controls in the notifications.
                     if (isInPictureInPictureMode) listenInBackground()
+                    return
+                }
+                5 -> {
+                    m.stop()
+                    if (isInPictureInPictureMode) finish()
                     return
                 }
             }
