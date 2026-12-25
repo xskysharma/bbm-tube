@@ -39,17 +39,17 @@ object Woven {
 }
 
 /**
- * The icons' pictures, read once and kept. [warm] reads them on another thread while the first screen
- * comes up, so no page has to stop for them when it opens.
+ * The icons' pictures, read once and kept. [warm] reads the rest of them in the background after the first
+ * page has come up: reading them all at the start took the processor from that page and made it late.
  */
 internal object WovenPictures {
     private val kept = java.util.concurrent.ConcurrentHashMap<Int, ImageBitmap>()
 
     fun get(resources: android.content.res.Resources, id: Int): ImageBitmap = kept[id] ?: ImageBitmap.imageResource(resources, id).also { kept[id] = it }
 
-    fun warm(resources: android.content.res.Resources) {
-        val icons = listOf(R.drawable.ic_logo_badge) + ALL
-        for (id in icons) runCatching { get(resources, id).prepareToDraw() }
+    suspend fun warm(resources: android.content.res.Resources) {
+        // One at a time with a rest between, so that scrolling at the same moment stays smooth.
+        for (id in ALL) { runCatching { get(resources, id) }; kotlinx.coroutines.delay(30) }
     }
 
     private val ALL get() = listOf(

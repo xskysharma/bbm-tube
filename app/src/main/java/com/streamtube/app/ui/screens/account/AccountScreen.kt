@@ -155,9 +155,7 @@ private fun SignedOut(onWebSignIn: () -> Unit, onCode: () -> Unit, busy: Boolean
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(28.dp))
-        Button(onClick = onWebSignIn, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(24.dp)) {
-            Icon(Icons.Outlined.Language, null, Modifier.size(20.dp)); Spacer(Modifier.width(10.dp)); Text("Sign in with Google")
-        }
+        com.streamtube.app.ui.components.BrandButton("Sign in with Google", Modifier.fillMaxWidth(), Icons.Outlined.Language, onWebSignIn)
         Spacer(Modifier.height(10.dp))
         OutlinedButton(onClick = onCode, enabled = !busy, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(24.dp)) {
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Outlined.Tv, null, Modifier.size(20.dp))

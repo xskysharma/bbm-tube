@@ -62,7 +62,7 @@ fun FiltersSheet(current: SearchFilters, onDismiss: () -> Unit, onApply: (Search
                 Chip("HDR", f.hdr) { f = f.copy(hdr = !f.hdr) }
             }
             Spacer(Modifier.height(20.dp))
-            Button(onClick = { onApply(f) }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Apply") }
+            com.streamtube.app.ui.components.BrandButton("Show results", Modifier.fillMaxWidth()) { onApply(f) }
             Spacer(Modifier.height(16.dp))
         }
     }

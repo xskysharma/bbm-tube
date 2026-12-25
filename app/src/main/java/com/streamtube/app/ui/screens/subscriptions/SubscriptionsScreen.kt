@@ -4,7 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,9 +59,8 @@ import com.streamtube.app.data.prefs.K
 import com.streamtube.app.ui.LocalActions
 import com.streamtube.app.ui.LocalContainer
 import com.streamtube.app.ui.LocalSettings
-import com.streamtube.app.ui.components.Avatar
 import com.streamtube.app.ui.components.Chip
-import com.streamtube.app.ui.components.ChipRow
+import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.components.HideOnScrollScaffold
 import com.streamtube.app.ui.components.MainTopBar
 import com.streamtube.app.ui.components.StateMessage
@@ -127,6 +126,8 @@ fun SubscriptionsScreen() {
     val members = groupName?.let { groups[it] }
     var editing by remember { mutableStateOf(false) }
     val chips = listOf("All", "Today", "Videos", "Shorts", "Live")
+    val newest = remember(feed) { newestUploads(feed.orEmpty()) }
+    val ordered = remember(subs, newest, settings.subOrder) { com.streamtube.app.data.SubOrder.of(settings.subOrder).sort(subs.orEmpty(), newest) }
 
     LaunchedEffect(subs) { subs?.let { vm.refreshIfStale(it) } }
     com.streamtube.app.ui.OnTabReselect(com.streamtube.app.ui.SubscriptionsRoute) {
@@ -145,7 +146,7 @@ fun SubscriptionsScreen() {
     if (com.streamtube.app.ui.LocalTelevision.current) {
         val shown = remember(feed, filter, chip, members) { feed?.let { chosenVideos(it, filter, chip, members) } }
         com.streamtube.app.ui.screens.tv.TvSubscriptions(
-            subs, shown, progress, refresh.running, if (refresh.total > 0) refresh.done.toFloat() / refresh.total else 0f,
+            subs?.let { ordered }, shown, progress, refresh.running, if (refresh.total > 0) refresh.done.toFloat() / refresh.total else 0f,
             chips, chip, { chip = it; groupName = null }, groups.keys.toList(), groupName?.takeIf { members != null }, { groupName = it; chip = 0 }, { editing = true }, { vm.refresh() },
         )
         return
@@ -154,17 +155,30 @@ fun SubscriptionsScreen() {
     HideOnScrollScaffold(header = {
         Column {
             MainTopBar()
-            val list = subs.orEmpty().filter { members == null || it.channelUrl in members }
             if (!subs.isNullOrEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    LazyRow(Modifier.weight(1f), contentPadding = PaddingValues(start = 8.dp, end = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        items(list, key = { it.channelUrl }) { s -> ChannelBubble(s) { actions.openChannel(s.channelUrl, s.name) } }
+                val list = remember(ordered, members) { ordered.filter { members == null || it.channelUrl in members } }
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(groupName?.takeIf { members != null } ?: "Your channels", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val fresh = list.count { isFresh(newest[it.channelUrl]) }
+                        Text(
+                            "${list.size} channel${if (list.size == 1) "" else "s"}" + if (fresh > 0) " • $fresh with new videos" else "",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    TextButton(onClick = { actions.openSubscriptionsManager() }) { Text("All") }
+                    OrderPill()
+                    TextButton(onClick = { actions.openSubscriptionsManager() }) { Text("See all") }
                 }
-                ChipRow(chips, chip, { chip = it }, Modifier.padding(bottom = 8.dp))
-                LazyRow(Modifier.padding(bottom = 8.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(groups.keys.toList(), key = { it }) { name -> Chip(name, name == groupName && members != null) { groupName = if (groupName == name) null else name } }
+                val strip = androidx.compose.foundation.lazy.rememberLazyListState()
+                LaunchedEffect(settings.subOrder, groupName) { strip.scrollToItem(0) }
+                LazyRow(Modifier.fillMaxWidth().padding(top = 4.dp), state = strip, contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    items(list, key = { it.channelUrl }) { s -> ChannelBubble(s, isFresh(newest[s.channelUrl])) { actions.openChannel(s.channelUrl, s.name) } }
+                }
+                // What to show and whose, in one row.
+                LazyRow(Modifier.padding(top = 4.dp, bottom = 10.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    items(chips.size) { i -> Chip(chips[i], i == chip) { chip = i } }
+                    item(key = "|") { Box(Modifier.width(1.dp).height(22.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f))) }
+                    items(groups.keys.toList(), key = { "group $it" }) { name -> Chip(name, name == groupName && members != null) { groupName = if (groupName == name) null else name } }
                     item(key = "+") { Chip(if (groups.isEmpty()) "Make groups" else "Edit groups", false, Icons.Outlined.Folder) { editing = true } }
                 }
             }
@@ -231,13 +245,13 @@ private fun chosenVideos(all: List<VideoItem>, filter: ContentFilter?, chip: Int
 }
 
 @Composable
-private fun ChannelBubble(s: Subscription, onClick: () -> Unit) {
+private fun ChannelBubble(s: Subscription, fresh: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier.width(68.dp).clickable(onClick = onClick).padding(vertical = 6.dp),
+        Modifier.width(74.dp).pressable(onClick = onClick, sink = 0.93f, corner = 16.dp).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Avatar(s.avatar, 52.dp)
-        Spacer(Modifier.height(4.dp))
+        RingedAvatar(s.avatar, 60.dp, fresh, s.name)
+        Spacer(Modifier.height(5.dp))
         Text(
             s.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp),

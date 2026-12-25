@@ -73,11 +73,12 @@ class ScreenSizesTest {
         c.downloads.pace.value = mapOf(running to Pace(6_400_000, 95))
     }
 
-    private fun show(name: String, page: String? = null, collapse: Boolean = false, tap: String? = null) {
+    private fun show(name: String, page: String? = null, collapse: Boolean = false, tap: String? = null, then: String? = null) {
         compose.mainClock.autoAdvance = false
         compose.setContent { StreamTubeRoot(c, hooks, if (page != null) flowOf(page) else emptyFlow(), emptyFlow(), emptyFlow()) }
         settle(2_500)
         if (tap != null) { compose.onAllNodes(androidx.compose.ui.test.hasText(tap))[0].performClick(); settle(3_000) }
+        if (then != null) { compose.onAllNodes(androidx.compose.ui.test.hasText(then))[0].performClick(); settle(3_000) }
         if (collapse) { compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; settle(1_500) }
         compose.onRoot().captureRoboImage("screenshots/size_$name.png")
     }
@@ -90,6 +91,19 @@ class ScreenSizesTest {
             Thread.sleep(50)
         }
     }
+
+    private fun followed() = runBlocking {
+        val now = System.currentTimeMillis()
+        listOf("Zee Music Company", "Adele", "Arijit Singh", "BBC News", "Coldplay", "CarryMinati", "Dude Perfect", "Ed Sheeran", "Éric Rohmer", "Google", "MKBHD", "Marques Two", "NASA", "Numberphile", "Rick Astley", "SET India", "T-Series", "Veritasium", "Vsauce", "3Blue1Brown", "24 News")
+            .forEachIndexed { i, n -> c.db.subscriptions().upsert(com.streamtube.app.data.db.Subscription("https://www.youtube.com/channel/UC$i", "UC$i", n, "https://i.ytimg.com/vi/${videos[i % videos.size].id}/mqdefault.jpg", subscribedAt = now - i * 86_400_000L)) }
+        val at = videos.mapIndexed { i, v -> com.streamtube.app.data.db.FeedVideo(videoId = v.id, channelUrl = "https://www.youtube.com/channel/UC${i * 3}", title = v.title, channelName = v.channelName, thumbnail = v.thumbnail, durationSec = 213, uploadedAt = now - (i + 1) * 9 * 3_600_000L, viewCount = 1_000_000, isShort = false) }
+        c.db.feed().upsert(at)
+        c.feed.lastRefresh = now
+    }
+    @Test @Config(qualifiers = PHONE) fun subscriptionsPhone() { followed(); runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.theme, "dark") }; show("subs_phone", tap = "Subscriptions") }
+    @Test @Config(qualifiers = PHONE) fun subscriptionsLight() { followed(); runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.theme, "light") }; show("subs_light", tap = "Subscriptions") }
+    @Test @Config(qualifiers = PHONE) fun channelsPhone() { followed(); runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.theme, "dark") }; show("channels_phone", tap = "Subscriptions", then = "See all") }
+    @Test @Config(qualifiers = "w1000dp-h720dp-land-hdpi") fun channelsTablet() { followed(); show("channels_tablet", tap = "Subscriptions", then = "See all") }
 
     /** Shorts is black in either theme: nothing of the light page may show around its bar. */
     private fun shortsBar(name: String, glass: Boolean) {

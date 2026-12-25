@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SortByAlpha
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -116,6 +117,11 @@ fun TvSubscriptions(
         item(key = "head", span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 TvHeader("Subscriptions", if (refreshing) "Checking your channels, ${(done * 100).toInt()}%" else subs?.let { "${it.size} channels" }) {
+                    var sorting by remember { mutableStateOf(false) }
+                    Box {
+                        TvPill(com.streamtube.app.data.SubOrder.of(s.subOrder).label, icon = Icons.Outlined.SortByAlpha) { sorting = true }
+                        com.streamtube.app.ui.screens.subscriptions.OrderMenu(sorting) { sorting = false }
+                    }
                     TvPill("Groups", icon = Icons.Outlined.Folder, onClick = onGroups)
                     TvPill("Refresh", icon = Icons.Outlined.Refresh, onClick = onRefresh)
                 }

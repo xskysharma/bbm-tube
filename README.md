@@ -2,10 +2,10 @@
   <img src="desktop/assets/logo.png" width="108" alt="BBM-Tube red stitched play logo">
 </p>
 <h1 align="center">BBM-Tube</h1>
-<p align="center"><strong>Version 1.0.6</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
+<p align="center"><strong>Version 1.0.7</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
 Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</strong></a></p>
 
-<p align="center"><a href="https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/BBM-Tube-1.0.6.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/BBM-Tube-Android-TV-1.0.6.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/BBM-Tube-Setup-1.0.6.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/tag/v1.0.6"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
+<p align="center"><a href="https://github.com/xskysharma/bbm-tube/releases/download/v1.0.7/BBM-Tube-1.0.7.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v1.0.7/BBM-Tube-Android-TV-1.0.7.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v1.0.7/BBM-Tube-Setup-1.0.7.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/tag/v1.0.7"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
 
 ## About BBM-Tube
 
@@ -17,7 +17,14 @@ BBM-Tube is an independent YouTube client without adverts, and you don't need a 
 <tr><td colspan="2" align="center"><strong>Android TV</strong><br><br><img src="docs/images/tv-settings.webp" width="100%" alt="Settings of the Android TV app, with the side menu and the choices for fitting the TV"></td></tr>
 </table>
 
-## New in 1.0.6
+## New in 1.0.7
+
+- **Your channels, in your order.** Subscriptions can be sorted from A to Z, from Z to A, by newest video, or by when you followed them, on every platform.
+- **A new Subscriptions page.** Channels with a video from the last day have a coloured ring. The full list has a search field, a heading for each letter, and the alphabet at the side to jump with.
+- **Quicker start on Android.** The app no longer prepares every icon before its first page.
+- **Clearer details.** Clean cards in the light theme, an icon of its own for every setting, and the first letter of the name where a channel has no picture.
+
+**New since 1.0.6**
 
 - **A new design on every platform.** Stitched icons that match the logo, deeper colours that follow your accent, and glass surfaces.
 - **Shorts, rewritten.** Each Short has its own player and keeps its own cover until its first frame is ready, so the previous one no longer flashes up.
@@ -29,20 +36,20 @@ BBM-Tube is an independent YouTube client without adverts, and you don't need a 
 - **Your size, your glass.** Choose the interface size and how much shows through the glass. Text stays readable whatever lies behind it.
 - **Sharper pictures.** Lists ask for the largest thumbnail that YouTube has.
 
-## Get BBM-Tube 1.0.6
+## Get BBM-Tube 1.0.7
 
 | Download | Best for |
 | --- | --- |
-| [Android APK](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/BBM-Tube-1.0.6.apk) | Phones, foldables and tablets with Android 8 or later |
-| [Android TV APK](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/BBM-Tube-Android-TV-1.0.6.apk) | Android TV and Google TV with Android 8 or later |
-| [Windows installer](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/BBM-Tube-Setup-1.0.6.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
-| [Windows portable, x64](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/BBM-Tube-1.0.6-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/BBM-Tube-1.0.6-Windows-ARM64-portable.zip) | Running without installing |
-| [Linux DEB](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/bbm-tube_1.0.6_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
-| [Linux AppImage](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/BBM-Tube-1.0.6-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
+| [Android APK](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.7/BBM-Tube-1.0.7.apk) | Phones, foldables and tablets with Android 8 or later |
+| [Android TV APK](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.7/BBM-Tube-Android-TV-1.0.7.apk) | Android TV and Google TV with Android 8 or later |
+| [Windows installer](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.7/BBM-Tube-Setup-1.0.7.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
+| [Windows portable, x64](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.7/BBM-Tube-1.0.7-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.7/BBM-Tube-1.0.7-Windows-ARM64-portable.zip) | Running without installing |
+| [Linux DEB](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.7/bbm-tube_1.0.7_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
+| [Linux AppImage](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.7/BBM-Tube-1.0.7-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
 
 **Coming from 1.0.5 on Android?** Install the new APK over it; your library stays. On a TV, the new app has a package of its own: use **Settings → Backup** in the old one to move your library, then remove the old one.
 
-**Coming from the lightweight Linux player?** It is gone. The DEB above replaces it: `sudo apt install ./bbm-tube_1.0.6_amd64.deb`
+**Coming from the lightweight Linux player?** It is gone. The DEB above replaces it: `sudo apt install ./bbm-tube_1.0.7_amd64.deb`
 
 ## Find your controls
 
@@ -58,7 +65,7 @@ BBM-Tube is an independent YouTube client without adverts, and you don't need a 
 
 ## Trust and compatibility
 
-Compare your file's SHA-256 hash with [the published checksums](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/SHA256SUMS.txt); [SECURITY.md](SECURITY.md) shows how. The Windows installer has no paid publisher certificate, so SmartScreen may warn about an unknown publisher. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
+Compare your file's SHA-256 hash with [the published checksums](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.7/SHA256SUMS.txt); [SECURITY.md](SECURITY.md) shows how. The Windows installer has no paid publisher certificate, so SmartScreen may warn about an unknown publisher. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
 
 ## Credits
 

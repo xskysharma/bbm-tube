@@ -49,8 +49,8 @@ class AppContainer(val context: Context) {
         NetworkOptions.use(settings.current)
         proxyLogin
         com.streamtube.app.player.MediaCache.init(context, settings.current.mediaCacheMb)
-        // The icons' pictures are ready before a page asks for them.
-        scope.launch(Dispatchers.Default) { com.streamtube.app.ui.components.WovenPictures.warm(context.resources) }
+        // The other pages' icons are read once the first page is up and still.
+        scope.launch(Dispatchers.Default) { settled(); com.streamtube.app.ui.components.WovenPictures.warm(context.resources) }
         scope.launch { settings.settings.map { Triple(it.skipSilence, it.volumeBoost, it.equaliser) }.distinctUntilChanged().collect { player.applySound() } }
         scope.launch { settled(); bells.schedule(db.bells().list().isNotEmpty()) }
         scope.launch { settled(); settings.settings.map { it.autoBackupDays }.distinctUntilChanged().collect { com.streamtube.app.data.backup.AutoBackup.schedule(context, it) } }

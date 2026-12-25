@@ -1418,6 +1418,7 @@ struct SidebarData {
     key: u64,
     /// the protected lists only (Watch later, Favorites)
     playlists: Vec<store::LocalPlaylist>,
+    order: store::SubscriptionOrder,
     subs: Vec<store::Subscription>,
 }
 
@@ -4224,13 +4225,18 @@ impl AppView {
     /// (the sidebar is drawn on every shell render).
     fn sidebar_data(&mut self) -> SidebarData {
         let key = store::generation();
+        let order = store::settings_snapshot().subscription_order;
         match &self.sidebar_cache {
-            Some(c) if c.key == key => c.clone(),
+            Some(c) if c.key == key && c.order == order => c.clone(),
             _ => {
+                let mut subs = store::subscriptions();
+                let newest = if order == store::SubscriptionOrder::Latest { channels::newest_videos(&crate::feed::cached_feed(None).0) } else { Default::default() };
+                order.sort(&mut subs, |id| newest.get(id).copied().unwrap_or(0));
                 let d = SidebarData {
                     key,
+                    order,
                     playlists: store::playlists().into_iter().filter(|p| p.protected).collect(),
-                    subs: store::subscriptions(),
+                    subs,
                 };
                 self.sidebar_cache = Some(d.clone());
                 d
@@ -4395,7 +4401,7 @@ impl AppView {
             .child(entry("s-pl", "playlists", "Playlists", Route::Library, route == Route::Library, cx));
         let incognito = crate::incognito::active();
         let SidebarData { playlists, subs, .. } = if incognito {
-            SidebarData { key: 0, playlists: Vec::new(), subs: Vec::new() }
+            SidebarData { key: 0, order: Default::default(), playlists: Vec::new(), subs: Vec::new() }
         } else {
             self.sidebar_data()
         };
@@ -5690,7 +5696,7 @@ fn build_page(route: &Route, window: &mut Window, cx: &mut App) -> AnyView {
         Route::Explore(i) => cx.new(|cx| home::HomePage::new(i + 1, window, cx)).into(),
         Route::Shorts(id) => cx.new(|cx| shorts::ShortsPage::new(id.clone(), window, cx)).into(),
         Route::Subscriptions => cx.new(|cx| subscriptions::FeedPage::new(window, cx)).into(),
-        Route::Channels => cx.new(|cx| subscriptions::ChannelsPage::new(window, cx)).into(),
+        Route::Channels => cx.new(|cx| channels::ChannelsPage::new(window, cx)).into(),
         Route::History => cx.new(|cx| library::HistoryPage::new(window, cx)).into(),
         Route::Library => cx.new(|cx| library::LibraryPage::new(window, cx)).into(),
         Route::LocalPlaylist(id) => cx.new(|cx| playlist::PlaylistPage::local(*id, window, cx)).into(),
@@ -5877,6 +5883,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                         .hover(move |s| s.bg(p.hover))
                         .child(icon(it.icon).size_5().text_color(p.text))
                         .child(div().flex_1().child(it.label.clone()))
+                        .when(it.checked == Some(true), |d| d.child(icon("check").size_4().text_color(p.accent)))
                         .when(it.submenu, |d| d.child(icon("chevron-right").size_4().text_color(p.text2)))
                         .on_click(move |_, window, cx| {
                             cx.set_global(OpenMenu(None));

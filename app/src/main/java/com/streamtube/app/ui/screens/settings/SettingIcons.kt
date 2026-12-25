@@ -37,6 +37,26 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.BlurOn
+import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FitScreen
+import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Healing
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.LinearScale
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.NetworkCheck
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Panorama
+import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.VideoFile
+import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Percent
 import androidx.compose.material.icons.outlined.PictureInPicture
@@ -77,6 +97,46 @@ import com.streamtube.app.ui.icons.AppIcons
  * title wins, so specific rules come before general ones.
  */
 private val RULES: List<Pair<List<String>, () -> ImageVector>> = listOf(
+    listOf("incognito") to { Icons.Outlined.VisibilityOff },
+    listOf("small window") to { Icons.Outlined.PictureInPicture },
+    listOf("ambient") to { Icons.Outlined.LightMode },
+    listOf("big picture") to { Icons.Outlined.Panorama },
+    listOf("video cards") to { Icons.Outlined.ViewAgenda },
+    listOf("blocked") to { Icons.Outlined.Block },
+    listOf("not interested") to { Icons.Outlined.Block },
+    listOf("channel bells") to { Icons.Outlined.Notifications },
+    listOf("coloured pages") to { Icons.Outlined.Palette },
+    listOf("cut out sponsors") to { Icons.Outlined.ContentCut },
+    listOf("sponsorblock") to { Icons.Outlined.Block },
+    listOf("dearrow") to { Icons.Outlined.Image },
+    listOf("download buttons") to { Icons.Outlined.Download },
+    listOf("one-tap downloads") to { Icons.Outlined.Download },
+    listOf("new uploads") to { Icons.Outlined.Download },
+    listOf("download folder") to { Icons.Outlined.FolderOpen },
+    listOf("downloads folder") to { Icons.Outlined.FolderOpen },
+    listOf("default format") to { Icons.Outlined.VideoFile },
+    listOf("end screen") to { Icons.Outlined.Dashboard },
+    listOf("screen edges") to { Icons.Outlined.Fullscreen },
+    listOf("fill the screen") to { Icons.Outlined.Fullscreen },
+    listOf("fit this screen") to { Icons.Outlined.FitScreen },
+    listOf("glass") to { Icons.Outlined.BlurOn },
+    listOf("haze") to { Icons.Outlined.BlurOn },
+    listOf("refresh rate") to { Icons.Outlined.Speed },
+    listOf("interface size") to { Icons.Outlined.ZoomIn },
+    listOf("keep it up to date") to { Icons.Outlined.SystemUpdate },
+    listOf("ml kit") to { Icons.Outlined.Translate },
+    listOf("mini player") to { Icons.Outlined.PictureInPicture },
+    listOf("most replayed") to { Icons.Outlined.BarChart },
+    listOf("names in the side") to { Icons.Outlined.Menu },
+    listOf("progress line") to { Icons.Outlined.LinearScale },
+    listOf("rescue") to { Icons.Outlined.Healing },
+    listOf("size in the app") to { Icons.Outlined.PhotoSizeSelectLarge },
+    listOf("skip silence") to { Icons.Outlined.GraphicEq },
+    listOf("test the connection") to { Icons.Outlined.NetworkCheck },
+    listOf("tv goes off") to { Icons.Outlined.PowerSettingsNew },
+    listOf("nightly") to { Icons.Outlined.DarkMode },
+    listOf("youtubedl") to { Icons.Outlined.Terminal },
+    listOf("yt-dlp") to { Icons.Outlined.Terminal },
     listOf("dislikes on") to { Icons.Outlined.ThumbDown },
     listOf("server", "host") to { Icons.Outlined.Dns },
     listOf("pure black") to { Icons.Outlined.Contrast },

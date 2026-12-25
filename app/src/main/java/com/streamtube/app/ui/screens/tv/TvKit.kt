@@ -182,7 +182,7 @@ fun TvChannel(name: String, avatar: String?, modifier: Modifier = Modifier, onCl
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(64.dp).clip(RoundedCornerShape(50)).then(if (focused) Modifier.background(Brush.linearGradient(glow)) else Modifier).padding(3.dp)) {
-            com.streamtube.app.ui.components.Avatar(avatar, 58.dp)
+            com.streamtube.app.ui.components.Avatar(avatar, 58.dp, name = name)
         }
         Text(name, color = MaterialTheme.colorScheme.onBackground, fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp, start = 3.dp, end = 3.dp))
     }

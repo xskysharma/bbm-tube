@@ -39,6 +39,114 @@ pub enum SubscriptionFilter {
     Live,
 }
 
+/// The order of the subscribed channels, on every page that lists them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SubscriptionOrder {
+    #[default]
+    Name,
+    NameBack,
+    Latest,
+    Added,
+    Oldest,
+    /// an order from a later version
+    #[serde(other)]
+    Other,
+}
+
+impl SubscriptionOrder {
+    pub const ALL: [(Self, &'static str, &'static str); 5] = [
+        (Self::Name, "A to Z", "arrow-down-a-z"),
+        (Self::NameBack, "Z to A", "arrow-down-z-a"),
+        (Self::Latest, "Newest videos", "sparkles"),
+        (Self::Added, "Recently followed", "user-plus"),
+        (Self::Oldest, "First followed", "history"),
+    ];
+
+    pub fn known(self) -> (Self, &'static str, &'static str) {
+        Self::ALL.into_iter().find(|(o, ..)| *o == self).unwrap_or(Self::ALL[0])
+    }
+
+    pub fn by_name(self) -> bool {
+        matches!(self.known().0, Self::Name | Self::NameBack)
+    }
+
+    /// `latest` gives the time of a channel's newest video.
+    pub fn sort(self, channels: &mut [Subscription], latest: impl Fn(&str) -> i64) {
+        channels.sort_by_cached_key(|c| (channel_letter(&c.name) == '#', fold_name(&c.name)));
+        match self.known().0 {
+            Self::NameBack => channels.reverse(),
+            Self::Latest => channels.sort_by_key(|c| std::cmp::Reverse(latest(&c.channel_id))),
+            Self::Added => channels.sort_by_key(|c| std::cmp::Reverse(c.added_at)),
+            Self::Oldest => channels.sort_by_key(|c| c.added_at),
+            _ => {}
+        }
+    }
+}
+
+/// Small letters without accents or leading signs, so that É sorts beside E.
+fn fold_name(name: &str) -> String {
+    name.trim_start_matches(|c: char| !c.is_alphanumeric()).chars().flat_map(char::to_lowercase).map(plain_letter).collect()
+}
+
+/// The heading a name goes under: its first letter, or # for digits and signs.
+pub fn channel_letter(name: &str) -> char {
+    match fold_name(name).chars().next() {
+        Some(c) if c.is_alphabetic() => c.to_uppercase().next().unwrap_or(c),
+        _ => '#',
+    }
+}
+
+fn plain_letter(c: char) -> char {
+    match c {
+        'à'..='å' | 'ā' | 'ă' | 'ą' | 'ǎ' | 'ạ'..='ặ' | 'æ' => 'a',
+        'ç' | 'ć' | 'ĉ' | 'ċ' | 'č' => 'c',
+        'ď' | 'đ' | 'ð' => 'd',
+        'è'..='ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' | 'ẹ'..='ệ' => 'e',
+        'ĝ' | 'ğ' | 'ġ' | 'ģ' => 'g',
+        'ĥ' | 'ħ' => 'h',
+        'ì'..='ï' | 'ĩ' | 'ī' | 'ĭ' | 'į' | 'ı' | 'ỉ' | 'ị' => 'i',
+        'ĵ' => 'j',
+        'ķ' => 'k',
+        'ĺ' | 'ļ' | 'ľ' | 'ł' => 'l',
+        'ñ' | 'ń' | 'ņ' | 'ň' => 'n',
+        'ò'..='ö' | 'ø' | 'ō' | 'ŏ' | 'ő' | 'œ' | 'ơ' | 'ọ'..='ợ' => 'o',
+        'ŕ' | 'ŗ' | 'ř' => 'r',
+        'ś' | 'ŝ' | 'ş' | 'š' | 'ș' | 'ß' => 's',
+        'ţ' | 'ť' | 'ț' => 't',
+        'ù'..='ü' | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' | 'ư' | 'ụ'..='ự' => 'u',
+        'ŵ' => 'w',
+        'ý' | 'ÿ' | 'ŷ' | 'ỳ'..='ỹ' => 'y',
+        'ź' | 'ż' | 'ž' => 'z',
+        c => c,
+    }
+}
+
+#[cfg(test)]
+mod order_tests {
+    use super::*;
+
+    #[test]
+    fn channels_in_each_order() {
+        let mut list: Vec<_> = ["zebra", "Éclair", "eagle", "10 News", "Ábaco", "🎬 Movies", "Mango"]
+            .iter()
+            .enumerate()
+            .map(|(i, n)| Subscription { channel_id: format!("c{i}"), name: n.to_string(), avatar: None, added_at: i as i64 })
+            .collect();
+        let names = |l: &[Subscription]| l.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+        SubscriptionOrder::Name.sort(&mut list, |_| 0);
+        assert_eq!(names(&list), ["Ábaco", "eagle", "Éclair", "Mango", "🎬 Movies", "zebra", "10 News"]);
+        SubscriptionOrder::NameBack.sort(&mut list, |_| 0);
+        assert_eq!(names(&list)[1], "zebra");
+        SubscriptionOrder::Added.sort(&mut list, |_| 0);
+        assert_eq!(names(&list)[0], "Mango");
+        SubscriptionOrder::Latest.sort(&mut list, |id| if id == "c3" { 9 } else { 0 });
+        assert_eq!(names(&list)[..2], ["10 News", "Ábaco"]);
+        assert_eq!(list.iter().map(|s| channel_letter(&s.name)).collect::<String>(), "#AEEMMZ");
+        assert!(serde_json::from_str::<SubscriptionOrder>("\"later\"").unwrap().by_name());
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -138,6 +246,7 @@ pub struct Settings {
     pub check_updates: bool,
     // Subscriptions
     pub subscription_filter: SubscriptionFilter,
+    pub subscription_order: SubscriptionOrder,
     pub feed_source: String,
     pub feed_include_shorts: bool,
     pub feed_include_live: bool,
@@ -363,6 +472,7 @@ impl Default for Settings {
             feed_include_shorts: false,
             feed_include_live: true,
             subscription_filter: SubscriptionFilter::All,
+            subscription_order: SubscriptionOrder::Name,
             feed_group_by_day: true,
             show_player_title: false,
             eq_preset: "flat".into(),
@@ -859,14 +969,15 @@ pub struct Subscription {
     pub channel_id: String,
     pub name: String,
     pub avatar: Option<String>,
+    pub added_at: i64,
 }
 
 pub fn subscriptions() -> Vec<Subscription> {
     let conn = db().lock();
     let mut st = conn
-        .prepare("SELECT channel_id, name, avatar FROM subscriptions ORDER BY name COLLATE NOCASE")
+        .prepare("SELECT channel_id, name, avatar, added_at FROM subscriptions ORDER BY name COLLATE NOCASE")
         .unwrap();
-    st.query_map([], |r| Ok(Subscription { channel_id: r.get(0)?, name: r.get(1)?, avatar: r.get(2)? }))
+    st.query_map([], |r| Ok(Subscription { channel_id: r.get(0)?, name: r.get(1)?, avatar: r.get(2)?, added_at: r.get(3)? }))
         .unwrap()
         .filter_map(Result::ok)
         .collect()

@@ -84,7 +84,7 @@ import com.streamtube.app.ui.components.VideoCard
 import com.streamtube.app.ui.rememberFocusRingIndication
 import com.streamtube.app.ui.screens.channel.ChannelScreen
 import com.streamtube.app.ui.screens.downloads.DownloadsScreen
-import com.streamtube.app.ui.screens.library.ChannelsScreen
+import com.streamtube.app.ui.screens.subscriptions.ChannelsScreen
 import com.streamtube.app.ui.screens.library.HistoryScreen
 import com.streamtube.app.ui.screens.library.LibraryScreen
 import com.streamtube.app.ui.screens.library.LocalPlaylistScreen
@@ -457,7 +457,7 @@ class ScreensTest {
         settle(1000)
         compose.onNode(hasText("This week")).performClick()
         shot("search_filters")
-        compose.onNode(hasText("Apply")).performClick()
+        compose.onNode(hasText("Show results")).performClick()
         compose.waitUntil(5_000) { applied != null }
         assert(applied?.date == 3) { "Applying the sheet should request This week, got $applied" }
     }

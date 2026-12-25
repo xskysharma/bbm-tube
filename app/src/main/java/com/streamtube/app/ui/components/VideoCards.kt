@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
@@ -155,7 +156,10 @@ fun VideoCard(
     val rounded = s.roundedThumbnails && !edgeToEdge
     val card = RoundedCornerShape(if (rounded) 22.dp else 0.dp)
     val tint by androidx.compose.animation.animateColorAsState(if (rounded) rememberPictureColor(branding.thumbnail ?: video.thumbnail) else Color.Transparent, androidx.compose.animation.core.tween(450), label = "cardTint")
-    val plain = MaterialTheme.colorScheme.surfaceContainer
+    // On a light page the picture's colour is a clear pastel; laid on as it is, a dark one makes the card grey.
+    val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val wash = if (light) androidx.compose.ui.graphics.lerp(tint, Color.White.copy(alpha = tint.alpha), 0.62f) else tint
+    val plain = if (light) Color.White else MaterialTheme.colorScheme.surfaceContainer
     val rim = MaterialTheme.colorScheme.onSurface
     Column(
         modifier.fillMaxWidth().padding(start = if (rounded) 10.dp else 0.dp, end = if (rounded) 10.dp else 0.dp, bottom = 14.dp).pressable(
@@ -164,7 +168,7 @@ fun VideoCard(
             sink = 0.975f, corner = 22.dp,
         ).then(
             if (rounded) Modifier.clip(card).background(plain)
-                .drawBehind { drawRect(Brush.verticalGradient(listOf(tint.copy(alpha = tint.alpha * 0.42f), tint.copy(alpha = tint.alpha * 0.14f)))) }
+                .drawBehind { drawRect(Brush.verticalGradient(listOf(wash.copy(alpha = tint.alpha * 0.42f), wash.copy(alpha = tint.alpha * 0.14f)))) }
                 .border(1.dp, Brush.verticalGradient(listOf(rim.copy(alpha = 0.12f), rim.copy(alpha = 0.03f))), card)
             else Modifier
         ).padding(bottom = 6.dp)
@@ -197,7 +201,7 @@ fun VideoCard(
                     val avatar by androidx.compose.runtime.produceState(video.channelAvatar ?: c.youtube.knownAvatar(video.channelUrl), video.channelUrl) {
                         if (value == null) value = c.youtube.channelAvatar(video.channelUrl)
                     }
-                    Avatar(avatar, 36.dp)
+                    Avatar(avatar, 36.dp, name = video.channelName)
                 }
                 Spacer(Modifier.width(6.dp))
             } else {
@@ -327,7 +331,7 @@ fun ChannelRow(channel: ChannelItem, modifier: Modifier = Modifier, subscribed: 
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(136.dp), contentAlignment = Alignment.Center) { Avatar(channel.avatar, 88.dp) }
+        Box(Modifier.width(136.dp), contentAlignment = Alignment.Center) { Avatar(channel.avatar, 88.dp, name = channel.name) }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

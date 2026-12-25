@@ -198,6 +198,8 @@ data class AppSettings(
     val dlCutSponsors: Boolean = false,
     /** Groups of subscriptions, as [com.streamtube.app.data.SubscriptionGroups] writes them. */
     val subGroups: String = "",
+    /** The order of the subscribed channels, a [com.streamtube.app.data.SubOrder] key. */
+    val subOrder: String = "az",
     val filterComments: Boolean = false,
     /** A [com.streamtube.app.player.SoundPreset]'s key. */
     val equaliser: String = "",
@@ -336,6 +338,7 @@ object K {
     val dlSubtitles = booleanPreferencesKey("dl_subtitles")
     val dlCutSponsors = booleanPreferencesKey("dl_cut_sponsors")
     val subGroups = stringPreferencesKey("sub_groups")
+    val subOrder = stringPreferencesKey("sub_order")
     val filterComments = booleanPreferencesKey("filter_comments")
     val equaliser = stringPreferencesKey("equaliser")
     val autoBackupDays = intPreferencesKey("auto_backup_days")
@@ -480,6 +483,7 @@ fun Preferences.toSettings(): AppSettings {
         dlSubtitles = this[K.dlSubtitles] ?: d.dlSubtitles,
         dlCutSponsors = this[K.dlCutSponsors] ?: d.dlCutSponsors,
         subGroups = this[K.subGroups] ?: d.subGroups,
+        subOrder = this[K.subOrder] ?: d.subOrder,
         filterComments = this[K.filterComments] ?: d.filterComments,
         equaliser = this[K.equaliser] ?: d.equaliser,
         autoBackupDays = this[K.autoBackupDays] ?: d.autoBackupDays,

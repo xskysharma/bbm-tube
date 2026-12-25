@@ -1,13 +1,12 @@
 use crate::api::types::*;
 use crate::i18n::{t, tf};
 use crate::store::{self, SubscriptionFilter as Kind};
-use crate::ui::app::{MenuItem, Route, confirm, navigate, open_menu, prompt_text};
+use crate::ui::app::{Route, navigate};
+use crate::ui::pages::channels;
 use crate::ui::cards::*;
 use crate::ui::widgets::*;
 use crate::ui::*;
-use gpui_kit::component::input::{Input, InputState};
 use std::sync::atomic::{AtomicUsize, Ordering};
-
 
 #[derive(Clone, Default)]
 struct FeedSnapshot {
@@ -37,6 +36,7 @@ pub struct FeedPage {
     rows: Arc<Vec<SubscriptionRow>>,
     row_width: Pixels,
     loading_older: bool,
+    strip: ScrollHandle,
 }
 
 impl FeedPage {
@@ -51,6 +51,7 @@ impl FeedPage {
             rows: Arc::new(Vec::new()),
             row_width: px(0.),
             loading_older: false,
+            strip: ScrollHandle::new(),
         };
         s.load_cached();
         let stale = s.feed.updated_at.map(|t| crate::api::json::now() - t > 30 * 60).unwrap_or(true);
@@ -227,6 +228,61 @@ impl FeedPage {
         }).detach();
     }
 
+    /// The channels along the top, in the chosen order.
+    fn channel_strip(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        /// enough to look through sideways; the rest are a click away
+        const MOST: usize = 40;
+        let p = pal(cx);
+        let profile = self.filter();
+        let mut subs = store::subscriptions();
+        subs.retain(|s| profile.as_ref().is_none_or(|ids| ids.contains(&s.channel_id)));
+        if subs.is_empty() {
+            return None;
+        }
+        let newest = channels::newest_videos(&self.feed.videos);
+        store::settings_snapshot().subscription_order.sort(&mut subs, |id| newest.get(id).copied().unwrap_or(0));
+        let fresh = subs.iter().filter(|s| channels::is_fresh(newest.get(&s.channel_id).copied())).count();
+        let total = subs.len();
+        let text = if fresh > 0 { tf!("{0} followed, {1} with new videos", total, fresh) } else { tf!("{0} followed", total) };
+        subs.truncate(MOST);
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .flex_col()
+                .gap_2()
+                .pt_4()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .px_6()
+                        .child(div().flex().flex_1().min_w_0().items_baseline().gap_3().child(section_title(t("Your channels"), cx)).child(div().truncate().text_sm().text_color(p.text2).child(text)))
+                        .child(channels::order_pill("feed-order", cx))
+                        .child(pill("manage", Some("users"), "See all", cx).on_click(|_, window, cx| navigate(Route::Channels, window, cx))),
+                )
+                .child(div().id("channel-strip").flex().gap_1().px_4().overflow_x_scroll().track_scroll(&self.strip).children(subs.iter().map(|s| {
+                    let id = s.channel_id.clone();
+                    div()
+                        .id(SharedString::from(format!("strip-{id}")))
+                        .flex()
+                        .flex_none()
+                        .flex_col()
+                        .items_center()
+                        .gap_1()
+                        .w(px(88.))
+                        .py_2()
+                        .rounded_xl()
+                        .cursor_pointer()
+                        .hover(move |d| d.bg(p.hover))
+                        .child(channels::ringed_avatar(s, px(62.), channels::is_fresh(newest.get(&s.channel_id).copied()), cx))
+                        .child(div().w_full().px_1().truncate().text_center().text_xs().text_color(p.text2).child(s.name.clone()))
+                        .on_click(move |_, window, cx| navigate(Route::Channel(id.clone()), window, cx))
+                }))),
+        )
+    }
+
     fn update_rows(&mut self, rows: Vec<SubscriptionRow>, width: Pixels, window: &mut Window, cx: &Context<Self>) {
         if self.rows.as_ref() == &rows && self.row_width == width {
             return;
@@ -325,8 +381,8 @@ impl Render for FeedPage {
                         }),
                     )
                     .child(pill("refresh", Some("refresh-cw"), "Refresh", cx).on_click(cx.listener(|t, _, _, cx| t.refresh(cx))))
-                    .child(pill("manage", Some("users"), "Manage", cx).on_click(|_, window, cx| navigate(Route::Channels, window, cx))),
             );
+        let strip = self.channel_strip(cx);
         let videos = self.feed.videos.clone();
         let filtered = videos.iter().enumerate()
             .filter(|(_, v)| !store::is_filtered(v, &s))
@@ -382,7 +438,8 @@ impl Render for FeedPage {
         let can_load_older = self.profile.is_none()
             && self.account_feed.as_ref().is_some_and(|feed| feed.continuation.is_some());
         div().size_full().flex().flex_col()
-            .child(div().flex_none().px_6().pt_4().child(header))
+            .children(strip)
+            .child(div().flex_none().px_6().pt_3().child(header))
             .child(div().relative().min_h_0().flex_1().child(scroll_viewport("feed-scroll", &self.scroll, body, window, cx)))
             .when(can_load_older, |page| {
                 let loading = self.loading_older || self.refreshing;
@@ -449,6 +506,7 @@ mod feed_selection_tests {
             rows: Arc::new(Vec::new()),
             row_width: px(0.),
             loading_older: false,
+            strip: ScrollHandle::new(),
         };
 
         page.receive_feed(None, feed("account"), Some(Arc::new(())), Some("cursor".into()));
@@ -479,152 +537,5 @@ mod feed_selection_tests {
             SubscriptionRow::Videos(indices) => Some(indices.len()),
             SubscriptionRow::Heading(_) => None,
         }).sum::<usize>(), 400);
-    }
-}
-
-// ───────────────────────── manage channels & profiles ─────────────────────────
-
-pub struct ChannelsPage {
-    filter: Entity<InputState>,
-    scroll: ScrollHandle,
-    profile: Option<i64>,
-}
-
-impl ChannelsPage {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let filter = cx.new(|cx| InputState::new(window, cx).placeholder(t("Filter channels")));
-        cx.observe(&filter, |_, _, cx| cx.notify()).detach();
-        Self { filter, scroll: ScrollHandle::new(), profile: None }
-    }
-}
-
-impl Render for ChannelsPage {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if crate::incognito::active() {
-            return incognito_state("Subscriptions are hidden while Incognito is on.", cx).into_any_element();
-        }
-        localize_placeholder(&self.filter, "Filter channels", window, cx);
-        let p = pal(cx);
-        let q = self.filter.read(cx).value().to_lowercase();
-        let subs: Vec<store::Subscription> = store::subscriptions().into_iter().filter(|s| q.is_empty() || s.name.to_lowercase().contains(&q)).collect();
-        let profiles = store::profiles();
-        let cur_profile = self.profile.and_then(|id| profiles.iter().find(|p| p.id == id).cloned());
-        let mut pbar = div().flex().items_center().gap_2().flex_wrap().child(chip("mp-none", t("All"), self.profile.is_none(), cx).on_click(cx.listener(|t, _, _, cx| {
-            t.profile = None;
-            cx.notify();
-        })));
-        for pr in &profiles {
-            let id = pr.id;
-            pbar = pbar.child(
-                chip(SharedString::from(format!("mp-{id}")), format!("{} ({})", pr.name, pr.channels.len()), self.profile == Some(id), cx).on_click(cx.listener(move |t, _, _, cx| {
-                    t.profile = Some(id);
-                    cx.notify();
-                })),
-            );
-        }
-        pbar = pbar
-            .child(pill("mp-new", Some("plus"), "New profile", cx).on_click(|_, window, cx| {
-                prompt_text("New profile", "Profile name (e.g. Music, Tech)", window, cx, |name, _, cx| {
-                    let colors = [0x3ea6ff, 0xff4e45, 0x2ba640, 0xffa000, 0xab47bc, 0x26c6da];
-                    let c = colors[store::profiles().len() % colors.len()];
-                    store::create_profile(&name, c);
-                    cx.refresh_windows();
-                });
-            }))
-            .when_some(self.profile, |d, id| {
-                d.child(pill("mp-del", Some("trash-2"), "Delete profile", cx).on_click(cx.listener(move |t, _, window, cx| {
-                    let ent = cx.entity().downgrade();
-                    confirm("Delete profile?", "Channels stay subscribed.", "Delete", window, cx, move |_, cx| {
-                        store::delete_profile(id);
-                        if let Some(e) = ent.upgrade() {
-                            e.update(cx, |t, cx| {
-                                t.profile = None;
-                                cx.notify();
-                            });
-                        }
-                    });
-                    let _ = t;
-                })))
-            });
-        let mut list = div().flex().flex_col().gap_1();
-        for s in &subs {
-            let cid = s.channel_id.clone();
-            let cid2 = s.channel_id.clone();
-            let name = s.name.clone();
-            let in_profile = cur_profile.as_ref().map(|pr| pr.channels.contains(&s.channel_id));
-            let pid = self.profile;
-            list = list.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_4()
-                    .px_3()
-                    .py_2()
-                    .rounded_lg()
-                    .hover(move |st| st.bg(p.surface))
-                    .child(avatar(s.avatar.as_deref(), px(48.), &s.name, cx))
-                    .child(
-                        div()
-                            .id(SharedString::from(format!("mc-{}", s.channel_id)))
-                            .flex_1()
-                            .text_base()
-                            .text_color(p.text)
-                            .cursor_pointer()
-                            .child(s.name.clone())
-                            .on_click(move |_, window, cx| navigate(Route::Channel(cid.clone()), window, cx)),
-                    )
-                    .when_some(in_profile.zip(pid), |d, (inp, pid)| {
-                        let cid3 = s.channel_id.clone();
-                        d.child(
-                            pill(SharedString::from(format!("mpt-{}", s.channel_id)), Some(if inp { "square-check" } else { "square" }), "In profile", cx).on_click(move |_, _, cx| {
-                                store::set_profile_channel(pid, &cid3, !inp);
-                                cx.refresh_windows();
-                            }),
-                        )
-                    })
-                    .child(
-                        icon_button(SharedString::from(format!("mpm-{}", s.channel_id)), "ellipsis-vertical", cx).on_click(move |ev, window, cx| {
-                            let mut items = Vec::new();
-                            for pr in store::profiles() {
-                                let member = pr.channels.contains(&cid2);
-                                let c = cid2.clone();
-                                items.push(MenuItem::new(if member { "square-check" } else { "square" }, tf!("Profile: {0}", pr.name), move |_, cx| {
-                                    store::set_profile_channel(pr.id, &c, !member);
-                                    cx.refresh_windows();
-                                }));
-                            }
-                            let c = cid2.clone();
-                            let n = name.clone();
-                            items.push(MenuItem::new("user-minus", t("Unsubscribe"), move |_, cx| {
-                                store::unsubscribe(&c);
-                                crate::ui::cards::sync_subscription(c.clone(), false, cx);
-                                toast(cx, tf!("Unsubscribed from {0}", n));
-                                cx.refresh_windows();
-                            }));
-                            open_menu(ev.position(), items, window, cx);
-                        }),
-                    ),
-            );
-        }
-        page_scroll("chans-scroll", &self.scroll).child(
-            div().flex().justify_center().px_6().pt_6().pb_24().child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_4()
-                    .w(px(900.))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child(section_title(tf!("Subscriptions ({0})", store::subscriptions().len()), cx))
-                            .child(div().w(px(260.)).px_3().py_1().rounded_full().border_1().border_color(p.border).child(Input::new(&self.filter).appearance(false).cleanable(true))),
-                    )
-                    .child(pbar)
-                    .child(list),
-            ),
-        )
-        .into_any_element()
     }
 }

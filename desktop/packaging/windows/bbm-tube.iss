@@ -1,6 +1,6 @@
 ; One installer for every Windows PC: it holds the app for Intel and AMD (x64) and for
 ; Qualcomm Snapdragon (ARM64), and puts the right one in place.
-; ISCC /DVersion=1.0.6 /DX64=folder /DArm64=folder /O<out> bbm-tube.iss
+; ISCC /DVersion=1.0.7 /DX64=folder /DArm64=folder /O<out> bbm-tube.iss
 [Setup]
 AppId={{6A8C5D0E-1E0B-4B8F-9E6C-BB7B1006F1A4}
 AppName=BBM-Tube

@@ -1,5 +1,8 @@
 package com.streamtube.app.ui.components
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -84,10 +87,20 @@ fun Modifier.shimmer(shape: androidx.compose.ui.graphics.Shape = RoundedCornerSh
 }
 
 @Composable
-fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+fun Avatar(url: String?, size: Dp, modifier: Modifier = Modifier, name: String? = null, onClick: (() -> Unit)? = null) {
     val m = modifier.size(size).clip(CircleShape).background(StreamTubeTheme.extra.skeleton)
         .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-    AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = m)
+    // Without a picture, or until it is there: the first letter of the name.
+    val letter = remember(name) { name?.firstOrNull { it.isLetterOrDigit() }?.uppercase() }
+    if (letter == null) { AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = m); return }
+    var loaded by remember(url) { mutableStateOf(false) }
+    Box(m, contentAlignment = Alignment.Center) {
+        if (!loaded) Text(
+            letter, Modifier.clearAndSetSemantics { }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold,
+            fontSize = with(LocalDensity.current) { (size * 0.42f).toSp() },
+        )
+        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onSuccess = { loaded = true })
+    }
 }
 
 @Composable
@@ -126,6 +139,21 @@ fun Chip(label: String, selected: Boolean, leading: ImageVector? = null, woven: 
             }
             Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
+    }
+}
+
+/** The one main thing to do on a page or sheet, in the accent's colours. */
+@Composable
+fun BrandButton(label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
+    val glow = StreamTubeTheme.extra.glow
+    val ink = MaterialTheme.colorScheme.onPrimary
+    Row(
+        modifier.pressable(onClick = onClick, sink = 0.96f, corner = 26.dp, highlight = false).clip(CircleShape)
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(glow)).heightIn(min = 52.dp).padding(horizontal = 24.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) { Icon(icon, null, Modifier.size(20.dp), tint = ink); Spacer(Modifier.width(10.dp)) }
+        Text(label, color = ink, style = MaterialTheme.typography.titleSmall, maxLines = 1)
     }
 }
 

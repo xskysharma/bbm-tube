@@ -86,7 +86,7 @@ internal fun GroupsEditor(groups: Map<String, Set<String>>, subs: List<Subscript
                     val on = s.channelUrl in members
                     fun toggle() = onChange(groups + (group to if (on) members - s.channelUrl else members + s.channelUrl))
                     Row(Modifier.fillMaxWidth().clickable { toggle() }.padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(s.avatar, 36.dp)
+                        Avatar(s.avatar, 36.dp, name = s.name)
                         Spacer(Modifier.width(12.dp))
                         Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Checkbox(on, { toggle() })

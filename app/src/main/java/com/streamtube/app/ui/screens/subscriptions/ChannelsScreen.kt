@@ -1,0 +1,339 @@
+package com.streamtube.app.ui.screens.subscriptions
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SortByAlpha
+import androidx.compose.material.icons.outlined.Subscriptions
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.streamtube.app.data.SubOrder
+import com.streamtube.app.data.db.Subscription
+import com.streamtube.app.data.model.VideoItem
+import com.streamtube.app.data.prefs.K
+import com.streamtube.app.ui.LocalActions
+import com.streamtube.app.ui.LocalBarInset
+import com.streamtube.app.ui.LocalContainer
+import com.streamtube.app.ui.LocalSettings
+import com.streamtube.app.ui.components.Avatar
+import com.streamtube.app.ui.components.BackTopBar
+import com.streamtube.app.ui.components.Chip
+import com.streamtube.app.ui.components.GlassMenu
+import com.streamtube.app.ui.components.StateMessage
+import com.streamtube.app.ui.components.SubscribeButton
+import com.streamtube.app.ui.components.pressable
+import com.streamtube.app.ui.screens.tv.TvChannel
+import com.streamtube.app.ui.screens.tv.TvPills
+import com.streamtube.app.ui.theme.StreamTubeTheme
+import com.streamtube.app.util.Format
+import kotlinx.coroutines.launch
+
+private val SubOrder.icon: ImageVector
+    get() = when (this) {
+        SubOrder.Name, SubOrder.NameBack -> Icons.Outlined.SortByAlpha
+        SubOrder.Latest -> Icons.Outlined.NewReleases
+        SubOrder.Added, SubOrder.Oldest -> Icons.Outlined.History
+    }
+
+/** Each channel's newest upload in the feed. What is still to come doesn't count. */
+internal fun newestUploads(feed: List<VideoItem>): Map<String, Long> {
+    val now = System.currentTimeMillis()
+    val newest = HashMap<String, Long>()
+    for (v in feed) v.uploadedAt?.takeIf { it <= now }?.let { at -> if (at > (newest[v.channelUrl] ?: 0)) newest[v.channelUrl] = at }
+    return newest
+}
+
+internal fun isFresh(at: Long?) = at != null && System.currentTimeMillis() - at < 86_400_000L
+
+/** The orders to choose from, in a menu under whatever opens it. */
+@Composable
+internal fun OrderMenu(open: Boolean, onClose: () -> Unit) {
+    val c = LocalContainer.current
+    val chosen = SubOrder.of(LocalSettings.current.subOrder)
+    GlassMenu(open, onClose) {
+        SubOrder.entries.forEach { o ->
+            DropdownMenuItem(
+                text = {
+                    Column(Modifier.padding(vertical = 4.dp)) {
+                        Text(o.label, fontWeight = if (o == chosen) FontWeight.Bold else FontWeight.Medium)
+                        Text(o.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                },
+                onClick = { onClose(); c.scope.launch { c.settings.set(K.subOrder, o.key) } },
+                leadingIcon = { Icon(o.icon, null, tint = if (o == chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
+                trailingIcon = { if (o == chosen) Icon(Icons.Outlined.Check, "Chosen", tint = MaterialTheme.colorScheme.primary) },
+            )
+        }
+    }
+}
+
+/** Says how the channels are sorted, and opens the other orders. */
+@Composable
+internal fun OrderPill(modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    val order = SubOrder.of(LocalSettings.current.subOrder)
+    Box(modifier) {
+        Row(
+            Modifier.clip(CircleShape).background(StreamTubeTheme.extra.chip).pressable(onClick = { open = true }, sink = 0.94f, corner = 18.dp)
+                .semantics { contentDescription = "Sort: ${order.label}" }.heightIn(min = 36.dp).padding(start = 12.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(order.icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(order.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(start = 7.dp, end = 2.dp).clearAndSetSemantics {})
+            Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        OrderMenu(open) { open = false }
+    }
+}
+
+/** A channel's picture; one with a video from the last day has a ring in the accent's colours. */
+@Composable
+internal fun RingedAvatar(url: String?, size: Dp, fresh: Boolean, name: String) {
+    val ring = if (fresh) Brush.linearGradient(StreamTubeTheme.extra.glow) else SolidColor(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+    Box(Modifier.size(size).border(if (fresh) 2.5.dp else 1.dp, ring, CircleShape).padding(if (fresh) 5.dp else 3.dp)) {
+        Avatar(url, size - if (fresh) 10.dp else 6.dp, name = name)
+    }
+}
+
+private sealed interface Entry {
+    data class Letter(val letter: String) : Entry
+    data class Channel(val channel: Subscription) : Entry
+}
+
+/** Every subscribed channel: searched, sorted, and by name under its letter with the alphabet at the side. */
+@Composable
+fun ChannelsScreen() {
+    val c = LocalContainer.current
+    val actions = LocalActions.current
+    val order = SubOrder.of(LocalSettings.current.subOrder)
+    val television = com.streamtube.app.ui.LocalTelevision.current
+    val subs by c.library.subscriptions.collectAsState(null)
+    val feed by c.feed.feed.collectAsState(emptyList())
+    var query by rememberSaveable { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val grid = rememberLazyGridState()
+
+    val newest = remember(feed) { newestUploads(feed) }
+    val shown = remember(subs, query, order, newest) {
+        order.sort(subs.orEmpty().filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }, newest)
+    }
+    val lettered = order.byName && query.isBlank() && shown.size >= 8
+    val entries = remember(shown, lettered) {
+        if (!lettered) shown.map { Entry.Channel(it) }
+        else shown.groupBy { SubOrder.letter(it.name) }.flatMap { (letter, list) -> listOf(Entry.Letter(letter)) + list.map { Entry.Channel(it) } }
+    }
+    val letters = remember(entries) { entries.withIndex().mapNotNull { (i, e) -> (e as? Entry.Letter)?.let { it.letter to i } } }
+
+    fun choose(o: SubOrder) {
+        c.scope.launch { c.settings.set(K.subOrder, o.key) }
+        scope.launch { grid.scrollToItem(0) }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        BackTopBar(if (television) "Your channels" else "Subscriptions", subs?.let { "${it.size} channel${if (it.size == 1) "" else "s"}" }) {
+            IconButton(onClick = { actions.openSettings("backup") }) { Icon(Icons.Outlined.FileUpload, "Import or export") }
+        }
+        if (subs?.isEmpty() == true) {
+            StateMessage(
+                Icons.Outlined.Subscriptions, "No subscriptions",
+                "Import them from YouTube (Google Takeout), NewPipe, FreeTube or an OPML file.",
+                actionLabel = "Import", onAction = { actions.openSettings("backup") }, woven = com.streamtube.app.R.drawable.woven_subscriptions,
+            )
+            return
+        }
+        if (television) TvPills(SubOrder.entries.map { it.label }, order.ordinal) { choose(SubOrder.entries[it]) }
+        else {
+            SearchField(query, { query = it }, Modifier.padding(horizontal = com.streamtube.app.ui.sideRoom()).padding(horizontal = 16.dp, vertical = 6.dp))
+            LazyRow(
+                Modifier.padding(top = 4.dp, bottom = 8.dp), contentPadding = PaddingValues(horizontal = 16.dp + com.streamtube.app.ui.sideRoom()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(SubOrder.entries.size) { i -> SubOrder.entries[i].let { o -> Chip(o.label, o == order, o.icon) { choose(o) } } }
+            }
+        }
+        if (subs != null && shown.isEmpty()) {
+            StateMessage(Icons.Outlined.Search, "No channel by that name", "Check the spelling, or look for it on YouTube.", actionLabel = "Search YouTube", onAction = { actions.openSearch(query.trim()) })
+            return
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            val room = if (television) 0.dp else com.streamtube.app.ui.sideRoom()
+            LazyVerticalGrid(
+                if (television) GridCells.Adaptive(96.dp) else GridCells.Adaptive(330.dp), Modifier.fillMaxSize(), state = grid,
+                contentPadding = PaddingValues(start = room + 8.dp, end = room + if (lettered && !television) 32.dp else 8.dp, bottom = 16.dp + LocalBarInset.current),
+            ) {
+                items(
+                    entries, key = { if (it is Entry.Channel) it.channel.channelUrl else "letter ${(it as Entry.Letter).letter}" },
+                    span = { GridItemSpan(if (it is Entry.Letter) maxLineSpan else 1) }, contentType = { it is Entry.Letter },
+                ) { e ->
+                    when (e) {
+                        is Entry.Letter -> LetterHeading(e.letter)
+                        is Entry.Channel -> if (television) Box(contentAlignment = Alignment.Center) {
+                            TvChannel(e.channel.name, e.channel.avatar) { actions.openChannel(e.channel.channelUrl, e.channel.name) }
+                        } else ChannelRow(e.channel, newest[e.channel.channelUrl], Modifier.animateItem()) {
+                            scope.launch { c.library.unsubscribe(e.channel.channelUrl) }
+                            actions.toast("Unsubscribed from ${e.channel.name}", "Undo") { c.scope.launch { c.db.subscriptions().upsert(e.channel) } }
+                        }
+                    }
+                }
+            }
+            if (lettered && !television && letters.size > 1) {
+                val here by remember(letters) { derivedStateOf { letters.lastOrNull { it.second <= grid.firstVisibleItemIndex }?.first } }
+                LetterRail(letters.map { it.first }, here, Modifier.align(Alignment.CenterEnd).padding(end = room, bottom = LocalBarInset.current)) { letter ->
+                    letters.firstOrNull { it.first == letter }?.let { scope.launch { grid.scrollToItem(it.second) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier) = Row(
+    modifier.fillMaxWidth().height(48.dp).background(StreamTubeTheme.extra.chip, CircleShape)
+        .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), CircleShape).padding(start = 16.dp, end = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Box(Modifier.weight(1f).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+        if (query.isEmpty()) Text("Search your channels", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        BasicTextField(
+            query, onQuery, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Close, "Clear", Modifier.size(20.dp)) }
+}
+
+@Composable
+private fun LetterHeading(letter: String) = Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(letter, style = TextStyle(brush = Brush.linearGradient(StreamTubeTheme.extra.glow), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold))
+    Spacer(Modifier.width(12.dp))
+    Box(Modifier.weight(1f).height(1.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)))
+}
+
+@Composable
+private fun ChannelRow(s: Subscription, newest: Long?, modifier: Modifier, onUnsubscribe: () -> Unit) {
+    val actions = LocalActions.current
+    val fresh = isFresh(newest)
+    Row(
+        modifier.fillMaxWidth().pressable(onClick = { actions.openChannel(s.channelUrl, s.name) }, sink = 0.98f, corner = 18.dp).padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RingedAvatar(s.avatar, 54.dp, fresh, s.name)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(s.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Format.uploadTime(LocalResources.current, newest, null)?.let {
+                Text("Last video $it", style = MaterialTheme.typography.bodySmall, color = if (fresh) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        SubscribeButton(true, onUnsubscribe, compact = true)
+    }
+}
+
+/** The alphabet at the side: a finger on it, or moving along it, brings the list to that letter. */
+@Composable
+private fun LetterRail(letters: List<String>, here: String?, modifier: Modifier, onLetter: (String) -> Unit) {
+    var held by remember { mutableStateOf<String?>(null) }
+    val haptics = LocalHapticFeedback.current
+    val glow = StreamTubeTheme.extra.glow
+    Box(modifier.fillMaxHeight(), contentAlignment = Alignment.CenterEnd) {
+        AnimatedVisibility(held != null, Modifier.align(Alignment.Center).padding(end = 96.dp), enter = fadeIn(), exit = fadeOut()) {
+            Box(Modifier.size(72.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(glow)), contentAlignment = Alignment.Center) {
+                Text(held ?: "", color = MaterialTheme.colorScheme.onPrimary, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+        Column(
+            Modifier.width(32.dp).heightIn(max = 21.dp * letters.size).semantics { contentDescription = "Letters" }.pointerInput(letters) {
+                awaitEachGesture {
+                    fun at(y: Float) = letters[(y / size.height * letters.size).toInt().coerceIn(0, letters.lastIndex)]
+                    fun go(letter: String) { if (letter != held) { held = letter; haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onLetter(letter) } }
+                    val down = awaitFirstDown(); down.consume(); go(at(down.position.y))
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        change.consume(); go(at(change.position.y))
+                    }
+                    held = null
+                }
+            },
+        ) {
+            letters.forEach { l ->
+                val on = l == (held ?: here)
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(19.dp).clip(CircleShape).then(if (on) Modifier.background(Brush.linearGradient(glow)) else Modifier), contentAlignment = Alignment.Center) {
+                        Text(
+                            l, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 13.sp,
+                            fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.clearAndSetSemantics {},
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

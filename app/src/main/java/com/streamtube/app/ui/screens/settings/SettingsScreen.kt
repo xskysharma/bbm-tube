@@ -693,7 +693,7 @@ private fun ConnectionRow(s: AppSettings) {
 private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
     PrefItem.Custom("BBM-Tube", "version") { AboutHeader() },
     PrefItem.Custom("App updates", "version new check") { UpdateRow(e) },
-    PrefItem.Toggle("Check for app updates", "Looks once a day and asks before installing", "Only when you check by hand", s.checkUpdates) { e.set(K.checkUpdates, it) },
+    PrefItem.Toggle("Check for app updates", "Looks each time you open the app, and asks before installing", "Only when you check by hand", s.checkUpdates) { e.set(K.checkUpdates, it) },
     PrefItem.Input("Update source", s.updateRepo, e.c.updater.repo.ifEmpty { "Not set. The GitHub repository your new versions are published in" }, "owner/name") { typed ->
         val repo = com.streamtube.app.data.update.AppUpdater.cleanRepo(typed)
         if (typed.isBlank() || repo != null) e.set(K.updateRepo, repo.orEmpty()) else e.actions.toast("Type it as owner/name")
@@ -738,7 +738,7 @@ private fun AboutHeader() {
         Spacer(Modifier.height(4.dp))
         Text("Developed by Aakash Sharma", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(8.dp))
-        Text("Android • Android TV • Linux", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Android • Android TV • Windows • Linux", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

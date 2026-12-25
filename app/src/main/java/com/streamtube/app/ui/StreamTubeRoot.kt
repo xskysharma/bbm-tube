@@ -101,7 +101,7 @@ import com.streamtube.app.ui.icons.AppIcons
 import com.streamtube.app.ui.screens.channel.ChannelScreen
 import com.streamtube.app.ui.screens.downloads.DownloadsScreen
 import com.streamtube.app.ui.screens.home.HomeScreen
-import com.streamtube.app.ui.screens.library.ChannelsScreen
+import com.streamtube.app.ui.screens.subscriptions.ChannelsScreen
 import com.streamtube.app.ui.screens.library.HistoryScreen
 import com.streamtube.app.ui.screens.library.LibraryScreen
 import com.streamtube.app.ui.screens.library.LocalPlaylistScreen
