@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.NativeKeyEvent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -313,5 +314,10 @@ class TvScreensTest {
         assertEquals(1.25f, nextSpeed(1f)); assertEquals(1f, nextSpeed(0.75f)); assertEquals(1f, nextSpeed(3f))
         val s = PlayerState(videos[1], queue = videos, queueIndex = 1)
         assertEquals(videos.drop(2).map { it.id }, upNextList(s).map { it.id })
+    }
+
+    @Test fun transferCode() {
+        com.streamtube.app.data.transfer.HomeNetwork.forTests = java.net.InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+        try { show("streamtube://open/transfer"); compose.onNodeWithText("Close").assertExists(); shotAll("transfer") } finally { com.streamtube.app.data.transfer.HomeNetwork.forTests = null }
     }
 }

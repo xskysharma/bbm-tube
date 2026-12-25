@@ -165,6 +165,7 @@ class ScreensTest {
         override fun openSearch(query: String?) { opened += "search:$query" }
         override fun listen(search: ((String) -> Unit)?) { opened += "listen"; search?.invoke("spoken words") }
         override fun openSettings(category: String?) { opened += "settings:$category" }
+        override fun moveChannels(code: String?) {}
         override fun openHistory() { opened += "history" }
         override fun openAccount() { opened += "account" }
         override fun openDownloads() { opened += "downloads" }

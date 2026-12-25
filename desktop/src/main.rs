@@ -22,6 +22,7 @@ mod player;
 mod recommend;
 mod spare;
 mod store;
+mod transfer;
 mod taskbar_progress;
 #[cfg(windows)]
 mod tray;

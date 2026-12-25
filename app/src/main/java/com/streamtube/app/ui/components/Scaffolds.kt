@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -150,7 +151,9 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
             }) { Icon(Icons.Outlined.VisibilityOff, "Incognito is on. Turn it off", tint = MaterialTheme.colorScheme.primary) }
         }
         IconButton(onClick = { actions.openSearch() }) { Icon(Icons.Outlined.Search, stringResource(R.string.action_search), Modifier.size(22.dp)) }
-        IconButton(onClick = { actions.listen() }) { Icon(Icons.Outlined.Mic, "Search by voice", Modifier.size(22.dp)) }
+        IconButton(onClick = { actions.moveChannels() }) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.size(22.dp)) }
+        // With Incognito's button the row is full on a phone; the microphone is in the bottom bar too.
+        if (!com.streamtube.app.ui.LocalSettings.current.incognito) IconButton(onClick = { actions.listen() }) { Icon(Icons.Outlined.Mic, "Search by voice", Modifier.size(22.dp)) }
         IconButton(onClick = { actions.openSettings() }) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings), Modifier.size(22.dp)) }
     }
 }

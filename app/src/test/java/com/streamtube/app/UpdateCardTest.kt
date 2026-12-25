@@ -43,8 +43,24 @@ class UpdateCardTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     @Before fun warmUp() = warmUpNativeGraphics()
 
-    private val notes = "BBM-Tube 1.0.9 brings more.\nChoose your file\nWhat's new\n• Opens faster. The first page is there almost at once.\n• Smoother player. It follows your finger without a hitch.\n" +
-        "• New small window. Three sizes, with Pause and Stop always in reach.\n• Sharper thumbnails on large screens.\n• Better subtitles in every language.\nGood to know\n• Install over the old version."
+    private val notes = """
+        ## What's new
+
+        - **Move your channels with a QR code.** Scan it to bring your subscriptions from a TV to a phone, or back. No account needed.
+        - **A sharper player.** Thinner controls that leave the video free.
+        - **Smoother videos.** The picture steps down by itself before a video stutters.
+        - **A new home on Android TV.** Everything is one press away, and Subscribe is in the player.
+        - **A small window you can resize.** Drag its corner on Windows and Linux.
+        - Many small fixes
+
+        ## Downloads
+
+        | File | For |
+        | --- | --- |
+        - Another point
+
+        Independently developed and maintained by **Somebody**.
+    """.trimIndent()
     private val release = AppRelease("1.0.9", notes, "BBM-Tube-1.0.9.apk", "https://example.com/a.apk", 117_000_000, "a".repeat(64))
 
     private fun card(name: String, state: UpdateState, television: Boolean = false, theme: String = "dark", press: String? = null): Int {
@@ -71,8 +87,16 @@ class UpdateCardTest {
     @Test @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi") fun tv() = assertEquals(1, card("tv", UpdateState.Available(release), television = true, press = "Update now"))
 
     @Test fun onlyTheChangesAreListed() {
-        assertEquals(5, AppUpdater.highlights(notes).size)
-        assertEquals(listOf("One", "Two"), AppUpdater.highlights("Hello\n• One\n• Two"))
-        assertEquals(listOf("Fixes"), AppUpdater.highlights("Fixes"))
+        val c = AppUpdater.changes(notes)
+        assertEquals(6, c.size)
+        assertEquals(com.streamtube.app.data.update.Change("Move your channels with a QR code", "Scan it to bring your subscriptions from a TV to a phone, or back. No account needed."), c[0])
+        assertEquals("Many small fixes", c[5].title)
+        fun titles(t: String) = AppUpdater.changes(t).map { it.title }
+        assertEquals(listOf("One", "Two"), titles("Hello\n* One\n- Two"))
+        assertEquals(listOf("Fixes"), titles("Fixes"))
+        assertEquals(listOf("Works on Android 8.0 and later"), titles("- Works on Android 8.0 and later"))
+        // The headings inside "What's New" are part of it; the page's other parts and who made it are not.
+        assertEquals(listOf("Sorting", "Upload rings"), titles("# App 1.0.7\n## What\u2019s New\n### Subscriptions\n- **Sorting:** by name\n### Rings\n- Upload rings\n## Security\n- Signed\n\nIndependently developed and maintained by **Somebody**."))
+        assertEquals(listOf("Fixes"), titles("Fixes\n\nIndependently developed and maintained by **Somebody**.\n\u00a9 2026 Somebody"))
     }
 }

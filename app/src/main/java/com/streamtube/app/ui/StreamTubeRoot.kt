@@ -3,6 +3,7 @@ package com.streamtube.app.ui
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Subscriptions
@@ -171,6 +172,9 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         var saveFor by remember { mutableStateOf<VideoItem?>(null) }
         var downloadFor by remember { mutableStateOf<VideoItem?>(null) }
         var listening by remember { mutableStateOf(false) }
+        // Whether channels are being moved, and the code of the link that was opened for it.
+        var movingChannels by remember { mutableStateOf(false) }
+        var movingCode by remember { mutableStateOf<String?>(null) }
         var searchBySpeech by remember { mutableStateOf<((String) -> Unit)?>(null) }
         var shortsSession by remember { mutableStateOf<ShortsSession?>(null) }
         val reselect = remember { kotlinx.coroutines.flow.MutableSharedFlow<Any>(extraBufferCapacity = 4) }
@@ -203,6 +207,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 override fun openSearch(query: String?) { collapsePlayer(); nav.navigate(SearchRoute(query)) }
                 override fun listen(search: ((String) -> Unit)?) { searchBySpeech = search; listening = true }
                 override fun openSettings(category: String?) { collapsePlayer(); nav.navigate(SettingsRoute(category)) }
+                override fun moveChannels(code: String?) { movingCode = code; movingChannels = true }
                 override fun openHistory() { nav.navigate(HistoryRoute) }
                 override fun openAccount() { collapsePlayer(); nav.navigate(AccountRoute) { launchSingleTop = true } }
                 override fun openDownloads() { collapsePlayer(); nav.navigate(DownloadsRoute) }
@@ -260,6 +265,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 when {
                     it == "streamtube://open/search" -> actions.openSearch()
                     it == "streamtube://open/voice" -> actions.listen()
+                    it == "streamtube://open/transfer" -> actions.moveChannels()
+                    it.startsWith(com.streamtube.app.data.transfer.TransferCode.LINK, ignoreCase = true) -> actions.moveChannels(it)
                     it == "streamtube://open/downloads" -> actions.openDownloads()
                     it == "streamtube://open/history" -> actions.openHistory()
                     it == "streamtube://open/incognito" -> {
@@ -479,6 +486,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                             before = listOf(
                                 place("search", "Search", Icons.Rounded.Search) { if (dest?.hasRoute<SearchRoute>() != true) nav.navigate(SearchRoute(null)) else enter++ },
                                 place("voice", "Voice", Icons.Rounded.Mic) { actions.listen() },
+                                place("move", "Move channels by QR code", Icons.Rounded.QrCode2) { actions.moveChannels() },
                                 place("spare", "Time to spare", Icons.Rounded.HourglassTop) { go(HomeRoute); spare++ },
                             ),
                             places = buildList {
@@ -511,6 +519,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                             if (inDock) add("playing", "Now playing", R.drawable.woven_player) { runCatching { dockFocus.requestFocus() } }
                             add("search", "Search", R.drawable.woven_search) { if (dest?.hasRoute<SearchRoute>() != true) nav.navigate(SearchRoute(null)) else enter++ }
                             add("voice", "Voice", R.drawable.woven_voice) { actions.listen() }
+                            add("move", "Move channels", R.drawable.woven_backup) { actions.moveChannels() }
                             add("home", "Home", R.drawable.woven_home) { go(HomeRoute) }
                             if (!settings.hideShortsNavButton) add("shorts", "Shorts", R.drawable.woven_shorts) { go(ShortsRoute) }
                             add("subs", "Subscriptions", R.drawable.woven_subscriptions) { go(SubscriptionsRoute) }
@@ -637,6 +646,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             com.streamtube.app.ui.components.UpdateDialog(container.updater, free = !overHalf && !inShorts)
             downloadFor?.let { v -> DownloadDialog(v) { downloadFor = null } }
             }
+            if (movingChannels) com.streamtube.app.ui.transfer.TransferPanel(movingCode) { movingChannels = false }
             if (listening) VoicePanel { said, resume ->
                 listening = false
                 val ask = said?.let { VoiceAsk.of(it, playing = manager.state.value.current != null) }

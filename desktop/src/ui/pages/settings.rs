@@ -1521,6 +1521,12 @@ impl SettingsPage {
             .flex_col()
             .gap_6()
             .child(div().text_sm().text_color(p.text2).child(tf!("{0} subscriptions, {1} history entries, {2} playlists, stored in {3}", n_subs, n_hist, n_pl, store::data_dir().display())))
+            .child(card(cx).child(row(
+                "Move channels by QR code",
+                "To or from a phone, TV or computer on the same network",
+                pill("move-channels", Some("qr-code"), "Open", cx).on_click(|_, window, cx| window.defer(cx, crate::ui::app::open_transfer)),
+                cx,
+            )))
             .child(
                 card(cx)
                     .child(row(

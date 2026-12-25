@@ -1057,6 +1057,24 @@ pub fn subscribe(channel_id: &str, name: &str, avatar: Option<&str>) {
     bump_generation();
 }
 
+/// Adds channels that aren't followed yet, with the day they were followed elsewhere; how many were new.
+pub fn subscribe_all(list: &[Subscription]) -> usize {
+    let mut conn = db().lock();
+    let Ok(tx) = conn.transaction() else { return 0 };
+    let added = list
+        .iter()
+        .filter(|s| {
+            tx.execute("INSERT OR IGNORE INTO subscriptions(channel_id, name, avatar, added_at) VALUES (?1, ?2, ?3, ?4)", params![s.channel_id, s.name, s.avatar, s.added_at]).unwrap_or(0) > 0
+        })
+        .count();
+    let added = if tx.commit().is_ok() { added } else { 0 };
+    drop(conn);
+    if added > 0 {
+        bump_generation();
+    }
+    added
+}
+
 /// Adds the picture of a channel that was followed without one. Says nothing to the pages yet.
 pub fn set_channel_picture(channel_id: &str, avatar: &str) {
     let _ = db().lock().execute("UPDATE subscriptions SET avatar=?2 WHERE channel_id=?1 AND avatar IS NULL", params![channel_id, avatar]);

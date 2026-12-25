@@ -38,6 +38,10 @@ import okhttp3.Request
 import java.io.File
 import java.security.MessageDigest
 
+/** One thing that is new: a few words, and a line about it if there is one. */
+data class Change(val title: String, val text: String)
+
+/** [notes] is the release's text as it stands on GitHub, in Markdown. */
 data class AppRelease(val version: String, val notes: String, val apkName: String, val apkUrl: String, val apkSize: Long, val sha256: String)
 
 sealed interface UpdateState {
@@ -264,7 +268,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             val name = a.text("name").orEmpty()
             return AppRelease(
                 version = VERSION.find(name)?.value ?: VERSION.find(tag)?.value ?: return null,
-                notes = plainNotes(release.text("body").orEmpty()),
+                notes = release.text("body").orEmpty(),
                 apkName = name, apkUrl = a.text("browser_download_url").orEmpty(),
                 apkSize = a["size"]?.jsonPrimitive?.longOrNull ?: 0, sha256 = sha,
             )
@@ -292,19 +296,31 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             else -> null
         }
 
-        /** Release notes as plain text: GitHub's Markdown without its marks. */
-        internal fun plainNotes(markdown: String): String = markdown.lines().map { it.trim() }.filterNot { it.startsWith("|") }
-            .joinToString("\n") { line ->
-                line.replace(Regex("^#+ "), "").replace(Regex("^[-*] "), "• ").replace("**", "").replace("`", "")
-                    .replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")
-            }.replace(Regex("\n{2,}"), "\n").trim()
+        private val CREDIT = Regex("(developed|maintained|created|made|built|designed|released|published) (and \\w+ )?by|copyright|\u00a9|not affiliated|star(ring)? the repo", RegexOption.IGNORE_CASE)
 
-        /** The changes alone: the points under "What's new", or every point, or the notes as they are. */
-        internal fun highlights(notes: String): List<String> {
-            val lines = notes.lines()
-            val from = lines.indexOfFirst { it.startsWith("What's new", true) }
-            val points = if (from >= 0) lines.drop(from + 1).takeWhile { it.startsWith("•") } else emptyList()
-            return points.ifEmpty { lines.filter { it.startsWith("•") } }.ifEmpty { lines.filter { it.isNotBlank() } }.map { it.removePrefix("•").trim() }
+        /**
+         * The changes alone, from the release's Markdown: the points under "What's new", or every point, or the
+         * lines as they are. Who made the app, download tables and other parts of the page don't belong here.
+         */
+        internal fun changes(markdown: String): List<Change> {
+            val lines = markdown.lines().map { it.trim() }
+            val from = lines.indexOfFirst { it.replace('\u2019', '\'').replace(Regex("^#+ *"), "").startsWith("what's new", true) }
+            val level = lines.getOrNull(from)?.takeWhile { it == '#' }?.length ?: 0
+            val part = if (from < 0) lines else lines.drop(from + 1).let { rest ->
+                if (level == 0) rest.takeWhile { it.isBlank() || point(it) != null } else rest.takeWhile { l -> l.takeWhile { it == '#' }.length.let { it == 0 || it > level } }
+            }
+            val points = part.mapNotNull(::point).ifEmpty { lines.mapNotNull(::point) }
+                .ifEmpty { lines.filterNot { it.isBlank() || it[0] in "#|<>-" } }
+            return points.filterNot { CREDIT.containsMatchIn(it) }.map(::change).filter { it.title.isNotBlank() }
+        }
+
+        private fun point(line: String): String? = Regex("^[-*\u2022] +(.+)").find(line)?.groupValues?.get(1)
+
+        /** "**Smoother player:** it follows your finger" and "Smoother player. It follows..." are a title and a line under it. */
+        private fun change(point: String): Change {
+            val plain = point.replace(Regex("<[^>]+>"), "").replace("**", "").replace("`", "").replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1").trim()
+            val cut = Regex("(?<=[^.\\d])[:.] +(?=\\S)").find(plain)?.takeIf { it.range.first in 3..60 }
+            return if (cut == null) Change(plain, "") else Change(plain.substring(0, cut.range.first), plain.substring(cut.range.last + 1).replaceFirstChar { it.uppercase() })
         }
     }
 }

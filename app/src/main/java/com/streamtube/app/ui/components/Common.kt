@@ -195,6 +195,9 @@ fun StateMessage(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     woven: Int? = null,
+    /** A second way on, under the first. */
+    secondLabel: String? = null,
+    onSecond: (() -> Unit)? = null,
 ) {
     Column(
         modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
@@ -220,6 +223,7 @@ fun StateMessage(
                 Text(actionLabel)
             }
         }
+        if (secondLabel != null && onSecond != null) androidx.compose.material3.TextButton(onClick = onSecond, modifier = Modifier.padding(top = 4.dp)) { Text(secondLabel) }
     }
 }
 

@@ -22,7 +22,7 @@ class AppUpdaterTest {
         )!!
         assertEquals("1.10.0", r.version)
         assertEquals("BBM-Tube-1.10.0-arm64-v8a.apk", r.apkName)
-        assertEquals("New\n• Faster", r.notes)
+        assertEquals(listOf("Faster"), AppUpdater.changes(r.notes).map { it.title })
     }
 
     @Test fun phonesAndTelevisionsEachGetTheirOwnFile() {

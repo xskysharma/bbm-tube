@@ -2,6 +2,7 @@ package com.streamtube.app
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -163,4 +164,32 @@ class ScreenSizesTest {
     @Test @Config(qualifiers = PHONE) fun settingsPhone() = settings("settings_phone")
     @Test @Config(qualifiers = TABLET) fun settingsTablet() = settings("settings_tablet")
     @Test @Config(qualifiers = COVER) fun settingsCover() = settings("settings_cover")
+
+    // Moving channels by QR code
+    private fun atHome() {
+        com.streamtube.app.data.transfer.HomeNetwork.forTests = java.net.NetworkInterface.getNetworkInterfaces().asSequence().flatMap { it.inetAddresses.asSequence() }.firstOrNull { it is java.net.Inet4Address && (it.isSiteLocalAddress || it.isLinkLocalAddress) } ?: java.net.InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+        org.robolectric.Shadows.shadowOf(c.context.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY, true)
+    }
+    @org.junit.After fun leaveHome() { com.streamtube.app.data.transfer.HomeNetwork.forTests = null }
+    @Test @Config(qualifiers = PHONE) fun transferScan() { atHome(); show("transfer_scan", "streamtube://open/transfer") }
+    @Test @Config(qualifiers = PHONE) fun transferCode() {
+        atHome(); show("transfer_code", "streamtube://open/transfer", tap = "Show my code")
+        // As a camera sees it: rounded corners, the logo's colours and all.
+        val seen = com.streamtube.app.ui.transfer.readCode(android.graphics.BitmapFactory.decodeFile("screenshots/size_transfer_code.png"))
+        org.junit.Assert.assertTrue("read: $seen", seen!!.startsWith(com.streamtube.app.data.transfer.TransferCode.LINK) && seen.length == 44)
+    }
+    @Test @Config(qualifiers = TABLET) fun transferTablet() { atHome(); show("transfer_tablet", "streamtube://open/transfer", tap = "Show my code") }
+    @Test @Config(qualifiers = PHONE) fun transferLinkAsksFirst() {
+        atHome()
+        show("transfer_link", com.streamtube.app.data.transfer.TransferCode.new(java.net.InetAddress.getByAddress(byteArrayOf(10, 0, 0, 7)), 50000).link)
+        compose.onNodeWithText("Connect").assertExists()
+    }
+    @Test @Config(qualifiers = PHONE) fun transferChoices() = runBlocking {
+        atHome()
+        fun ch(n: Int) = com.streamtube.app.data.db.Subscription("https://www.youtube.com/channel/UC" + "$n".padStart(22, 'a'), "UC" + "$n".padStart(22, 'a'), "Channel $n", null)
+        c.db.subscriptions().insertAll((1..12).map(::ch))
+        val here = com.streamtube.app.data.transfer.HomeNetwork.address(c.context)!!
+        org.junit.Assume.assumeFalse(here.isLoopbackAddress)
+        com.streamtube.app.data.transfer.TransferHost(here, "Living room TV", true, { (9..60).map(::ch) }, { it.size }) {}.use { h -> show("transfer_choices", h.code.link, tap = "Connect") }
+    }
 }

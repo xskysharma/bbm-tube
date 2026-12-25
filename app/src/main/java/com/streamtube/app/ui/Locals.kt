@@ -26,6 +26,8 @@ interface AppActions {
     /** Opens the voice window; the words of a search go to [search], or to the search page. */
     fun listen(search: ((String) -> Unit)? = null)
     fun openSettings(category: String? = null)
+    /** Moves subscriptions to or from another device with a QR code; [code] is one that was opened as a link. */
+    fun moveChannels(code: String? = null)
     fun openHistory()
     fun openAccount()
     fun openDownloads()

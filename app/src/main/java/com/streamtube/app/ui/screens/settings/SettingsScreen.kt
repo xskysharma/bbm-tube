@@ -75,6 +75,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.Speed
@@ -214,6 +215,7 @@ class SettingsEnv(
     val scope: CoroutineScope,
     val context: Context,
     val pickImport: () -> Unit,
+    val moveChannels: () -> Unit,
     val pickRestore: () -> Unit,
     val export: (ExportKind) -> Unit,
 ) {
@@ -645,6 +647,7 @@ private fun backupItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf
             if (s.lastAutoBackup > 0) " Last one: " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(s.lastAutoBackup) + "." else "",
     ) { e.set(K.autoBackupDays, BACKUP_DAYS[it].first) },
     PrefItem.Group(e.context.getString(R.string.settings_group_import)),
+    PrefItem.Action("Move channels by QR code", "To or from a phone, TV or computer on the same Wi-Fi", Icons.Outlined.QrCode2) { e.moveChannels() },
     PrefItem.Action("Import subscriptions", "Google Takeout CSV, NewPipe JSON, FreeTube, OPML or a BBM-Tube backup", Icons.Outlined.FileDownload) { e.pickImport() },
     PrefItem.Action("Restore full backup", "Subscriptions, history, playlists and settings", Icons.Outlined.RestartAlt) { e.pickRestore() },
     PrefItem.Group(e.context.getString(R.string.settings_group_export)),
@@ -981,6 +984,7 @@ fun SettingsScreen(category: String?) {
     }
     val env = SettingsEnv(
         c, actions, scope, context,
+        moveChannels = { actions.moveChannels() },
         pickImport = { importLauncher.launch(arrayOf("*/*")) },
         pickRestore = { restoreLauncher.launch(arrayOf("application/json", "*/*")) },
         export = { kind -> pendingExport = kind; exportLauncher.launch(kind.fileName) },

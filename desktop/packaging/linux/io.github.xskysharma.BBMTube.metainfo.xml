@@ -28,7 +28,7 @@
   <releases>
     <release version="1.0.9" date="2026-12-25" type="stable">
       <description>
-        <p>Playback that tries other sources and a lower quality by itself, a small window that takes any size you drag it to, "Time to spare", which picks videos that fit the minutes you have, new dialogs, menus and notices, a Home that brings the videos of the channels you follow, and a proxy for blocked videos alone.</p>
+        <p>Moving subscriptions between phones, TVs and computers with a QR code, playback that tries other sources and a lower quality by itself, a small window that takes any size you drag it to, "Time to spare", which picks videos that fit the minutes you have, new dialogs, menus and notices, a Home that brings the videos of the channels you follow, and a proxy for blocked videos alone.</p>
       </description>
     </release>
     <release version="1.0.7" date="2026-12-25" type="stable">

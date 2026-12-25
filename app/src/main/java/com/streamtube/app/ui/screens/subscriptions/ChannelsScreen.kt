@@ -45,6 +45,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SortByAlpha
 import androidx.compose.material.icons.outlined.Subscriptions
@@ -232,13 +233,14 @@ fun ChannelsScreen() {
             if (!television) IconButton(onClick = { c.scope.launch { c.settings.set(K.subTiles, !tiles) } }) {
                 Icon(if (tiles) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView, if (tiles) "Show as a list" else "Show as large pictures")
             }
+            IconButton(onClick = { actions.moveChannels() }) { Icon(Icons.Outlined.QrCode2, "Move channels by QR code") }
             IconButton(onClick = { actions.openSettings("backup") }) { Icon(Icons.Outlined.FileUpload, "Import or export") }
         }
         if (subs?.isEmpty() == true) {
             StateMessage(
                 Icons.Outlined.Subscriptions, "No subscriptions",
                 "Import them from YouTube (Google Takeout), NewPipe, FreeTube or an OPML file.",
-                actionLabel = "Import", onAction = { actions.openSettings("backup") }, woven = com.streamtube.app.R.drawable.woven_subscriptions,
+                actionLabel = "Move from another device", onAction = { actions.moveChannels() }, secondLabel = "Import a file", onSecond = { actions.openSettings("backup") }, woven = com.streamtube.app.R.drawable.woven_subscriptions,
             )
             return
         }

@@ -19,6 +19,7 @@ BBM-Tube is an independent YouTube client without adverts, and you don't need a 
 
 ## New in 1.0.9
 
+- **Move your channels with a QR code.** Press the QR button beside Search: one device shows a code, a phone or tablet scans it, and subscriptions go from the old device to the new one, back, or both ways. It works between phones, tablets, TVs, Windows and Linux on the same Wi-Fi, encrypted, without a Google account or a server. Computers can type the code instead. Channels are only added, never removed.
 - **A sleeker Android app.** The player's controls are a fine line and one slim row of icons, with no panel over the picture. Video lists have no boxes around them, details fit on one line, and buttons, chips and the bottom bar are slimmer.
 - **Android TV, redesigned.** The menu runs along the top with every name in view, so pages have the whole width. **Subscribe** and the channel are in the player, and holding OK on a video offers Subscribe too. **Settings → TV screen** has the menu at the side for those who prefer it.
 - **A way back from the TV's small window.** It has a **Back to BBM-Tube** button. Press Home twice to bring its buttons up, or open the app to return to the video.
@@ -28,6 +29,7 @@ BBM-Tube is an independent YouTube client without adverts, and you don't need a 
 - **Time to spare.** Turn a dial to the minutes you have, and BBM-Tube picks videos from your Home page and Watch later that end on time. It is first in the row above Home, and at the top right of the TV app.
 - **Home follows your channels.** Subscribe to a channel and its videos join Home, on every page as you scroll. New uploads come first, channels you watch often or have just followed get more room, and one busy channel can't fill the page. Watched videos stay away. **Settings → Your channels on Home** says how much: a little, balanced or a lot.
 - **A better channel list on Android.** Full names, the title of each channel's latest video, pictures for imported channels too, a **New today** filter, and a second view with large pictures. Everything else is behind the three dots.
+- **A new update window.** It lists what changed, each with its own icon, and nothing else from the release page.
 - **New dialogs, sheets and menus** on every platform: floating panels with large rows and wide buttons. On tablets and TVs they open at the side, within reach.
 - **Android TV details** show what plays next, and the TV can match its refresh rate to the video (**Settings → TV screen**, off at first).
 - **Blocked videos.** Windows and Linux can keep a proxy for those videos alone, as Android does, and Android now offers other uploads of the video too.
@@ -80,6 +82,7 @@ BBM-Tube is an independent YouTube client without adverts, and you don't need a 
 | Listen with the screen off | Choose **Headphones** on Android for background audio. |
 | Change the small window's size | Android: pinch it or drag a lower corner; double-tap for the next of three sizes. Windows and Linux: drag an edge or corner, use its size button, or press **S**. |
 | Fill the minutes you have | Press **Time to spare** on Home and turn the dial. **Others** picks again. |
+| Move channels to another device | Press the QR button beside Search on both. Scan the code, or type its 26 characters on a computer. Both devices must be on the same Wi-Fi; one phone's hotspot works too. The camera is used only for this, and no picture is kept. |
 | Search by voice | Press the microphone. Windows and Linux understand you on the computer itself, after one download of about 250 MB. Android uses the speech service of your device: from Android 13 the one that works on the device where there is one, otherwise the usual service, which may send the recording to its maker. |
 | Use the TV remote | **OK** pauses or resumes, **Left** and **Right** skip 10 seconds, **Down** opens the buttons and Up next. **Back** keeps the video playing at the foot of the page, with Pause, Full screen and Stop. |
 | Fit the app to a TV | **Settings → TV screen**: interface size, room at the edges, card size and side menu. |

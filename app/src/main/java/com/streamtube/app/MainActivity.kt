@@ -124,7 +124,7 @@ class MainActivity : ComponentActivity(), ActivityHooks {
             Intent.ACTION_VIEW -> intent.dataString?.let { d ->
                 // Any web page can open these links, so they lead to YouTube and the app's own pages only.
                 // Links to other sites are looked up at once, and come from "Share" or are typed in.
-                if (d.startsWith("streamtube://open/")) d
+                if (d.startsWith("streamtube://open/") || d.startsWith(com.streamtube.app.data.transfer.TransferCode.LINK, ignoreCase = true)) d
                 else (if (d.startsWith("streamtube://")) runCatching { android.net.Uri.parse(d).getQueryParameter("url") }.getOrNull() else d)?.takeIf(::isYouTubeLink)
             }
             else -> null

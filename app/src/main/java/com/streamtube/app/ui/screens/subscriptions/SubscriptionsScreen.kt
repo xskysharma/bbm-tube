@@ -194,8 +194,8 @@ fun SubscriptionsScreen() {
             list.isEmpty() -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 StateMessage(
                     Icons.Outlined.Subscriptions, "No subscriptions yet",
-                    "Subscribe to channels to see their latest videos here, or import your subscriptions from YouTube, NewPipe or FreeTube.",
-                    actionLabel = "Import subscriptions", onAction = { actions.openSettings("backup") },
+                    "Subscribe to channels to see their latest videos here. Scan a code to bring the ones on your TV, old phone or computer, or import a file from YouTube, NewPipe or FreeTube.",
+                    actionLabel = "Move from another device", onAction = { actions.moveChannels() }, secondLabel = "Import a file", onSecond = { actions.openSettings("backup") },
                 )
             }
             else -> {

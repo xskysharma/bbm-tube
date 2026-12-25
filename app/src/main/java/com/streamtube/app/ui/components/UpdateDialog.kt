@@ -1,5 +1,31 @@
 package com.streamtube.app.ui.components
 
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Subscriptions
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.contentDescription
+import com.streamtube.app.data.update.Change
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -9,7 +35,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,20 +101,26 @@ fun UpdateDialog(updater: AppUpdater, free: Boolean = true) {
     }
 }
 
-/** The card itself: the badge in a pulsing light, what changed, and one large button. */
+/** The card itself: the badge in its light, the way from one version to the next, what changed, and the answer. */
 @Composable
 internal fun UpdateCard(release: AppRelease, state: UpdateState, onUpdate: () -> Unit, onLater: () -> Unit) {
     val screen = androidx.compose.ui.platform.LocalConfiguration.current
     // A TV, or a phone on its side, is wide and low: the badge stands beside the changes instead of over them.
     val beside = LocalTelevision.current || (screen.screenWidthDp > screen.screenHeightDp && screen.screenHeightDp < 560)
     val low = !beside && screen.screenHeightDp < 620
-    val card = Modifier.widthIn(max = if (beside) 720.dp else 440.dp).fillMaxWidth().panel(PanelShape)
+    val glow = StreamTubeTheme.extra.glow
+    val card = Modifier.widthIn(max = if (beside) 760.dp else 440.dp).fillMaxWidth().panel(PanelShape).drawBehind {
+        // The accent's light comes in from above and fades out before the text.
+        val h = if (beside) size.height else 210.dp.toPx()
+        drawRect(Brush.verticalGradient(listOf(glow.first().copy(alpha = 0.26f), Color.Transparent), endY = h), size = androidx.compose.ui.geometry.Size(size.width, h))
+        drawCircle(Brush.radialGradient(listOf(glow.last().copy(alpha = 0.34f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width * 0.92f, 0f), 200.dp.toPx()), 200.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width * 0.92f, 0f))
+    }
     val body = @Composable {
         if (beside) Row(card, verticalAlignment = Alignment.CenterVertically) {
-            Hero(release, false, Modifier.weight(0.42f).padding(vertical = 16.dp))
-            Column(Modifier.weight(0.58f).padding(top = 24.dp, end = 24.dp, bottom = 22.dp)) { Changes(release, Modifier.weight(1f, fill = false)); Foot(state, onUpdate, onLater) }
+            Hero(release, false, Modifier.weight(0.38f).padding(start = 20.dp, top = 16.dp, bottom = 16.dp))
+            Column(Modifier.weight(0.62f).padding(start = 20.dp, top = 22.dp, end = 24.dp, bottom = 20.dp)) { Changes(release, Modifier.weight(1f, fill = false)); Foot(state, onUpdate, onLater) }
         } else Column(card) {
-            Hero(release, low, Modifier.fillMaxWidth().padding(top = if (low) 16.dp else 28.dp, bottom = if (low) 10.dp else 18.dp))
+            Hero(release, low, Modifier.fillMaxWidth().padding(top = if (low) 14.dp else 26.dp, bottom = if (low) 8.dp else 16.dp))
             Column(Modifier.weight(1f, fill = false).padding(start = 22.dp, end = 22.dp, bottom = 20.dp)) { Changes(release, Modifier.weight(1f, fill = false)); Foot(state, onUpdate, onLater) }
         }
     }
@@ -99,41 +130,86 @@ internal fun UpdateCard(release: AppRelease, state: UpdateState, onUpdate: () ->
 @Composable
 private fun Hero(release: AppRelease, low: Boolean, modifier: Modifier) {
     val glow = StreamTubeTheme.extra.glow
+    val ink = MaterialTheme.colorScheme.onSurface
     val beat = rememberInfiniteTransition(label = "badge").animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearOutSlowInEasing), RepeatMode.Restart), label = "ring")
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(
-            Modifier.size(if (low) 76.dp else 132.dp).drawBehind {
-                drawCircle(Brush.radialGradient(listOf(glow.first().copy(alpha = 0.55f), glow.last().copy(alpha = 0.16f), Color.Transparent), radius = size.width * 0.72f), size.width * 0.72f)
+        if (!low) Box(
+            Modifier.size(104.dp).drawBehind {
+                drawCircle(Brush.radialGradient(listOf(glow.first().copy(alpha = 0.55f), glow.last().copy(alpha = 0.16f), Color.Transparent), radius = size.width * 0.78f), size.width * 0.78f)
                 // Two rings of light leave the badge, one half a beat behind the other.
                 for (late in 0..1) {
                     val t = (beat.value + late * 0.5f) % 1f
-                    drawCircle(glow.last().copy(alpha = 0.5f * (1f - t)), size.width * (0.33f + 0.30f * t), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+                    drawCircle(glow.last().copy(alpha = 0.5f * (1f - t)), size.width * (0.36f + 0.32f * t), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
                 }
             },
             contentAlignment = Alignment.Center,
-        ) { Image(wovenPicture(R.drawable.ic_logo_badge), null, Modifier.size(if (low) 50.dp else 84.dp)) }
-        if (!low) Text("Update available", Modifier.padding(top = 10.dp).clip(CircleShape).background(Brush.linearGradient(glow)).padding(horizontal = 12.dp, vertical = 4.dp),
-            color = MaterialTheme.colorScheme.onPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Text("BBM-Tube ${release.version}", Modifier.padding(top = 8.dp).semantics { heading() }, color = MaterialTheme.colorScheme.onSurface, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("You have ${BuildConfig.VERSION_NAME} \u2022 ${release.apkSize / 1_048_576} MB", Modifier.padding(top = 3.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+        ) { Image(wovenPicture(R.drawable.ic_logo_badge), null, Modifier.size(72.dp)) }
+        Text("A new BBM-Tube is here", Modifier.padding(top = if (low) 0.dp else 12.dp, start = 12.dp, end = 12.dp).semantics { heading() }, color = ink, fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Row(Modifier.padding(top = 10.dp).semantics(mergeDescendants = true) { contentDescription = "From version ${BuildConfig.VERSION_NAME.substringBefore('-')} to ${release.version}, ${release.apkSize / 1_048_576} megabytes" }, verticalAlignment = Alignment.CenterVertically) {
+            Text(BuildConfig.VERSION_NAME.substringBefore('-'), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.padding(horizontal = 7.dp).size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(release.version, Modifier.clip(CircleShape).background(Brush.linearGradient(glow)).padding(horizontal = 11.dp, vertical = 3.dp), color = MaterialTheme.colorScheme.onPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("${release.apkSize / 1_048_576} MB", Modifier.padding(start = 10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+        }
+    }
+}
+
+/** A picture for a change, by what it is about. */
+private fun pictureFor(c: Change): ImageVector {
+    val t = (c.title + " " + c.text).lowercase()
+    fun has(vararg w: String) = w.any { Regex("\\b$it").containsMatchIn(t) }
+    return when {
+        has("qr", "scan") -> Icons.Rounded.QrCode2
+        has("small window", "floating", "picture-in-picture", "pip\\b") -> Icons.Rounded.PictureInPictureAlt
+        has("android tv", "tv\\b", "remote") -> Icons.Rounded.Tv
+        has("subscri", "channel") -> Icons.Rounded.Subscriptions
+        has("secur", "privat", "encrypt", "safe") -> Icons.Rounded.Shield
+        has("download") -> Icons.Rounded.Download
+        has("subtitle", "caption") -> Icons.Rounded.ClosedCaption
+        has("fast", "smooth", "lag", "stutter", "performance", "quick") -> Icons.Rounded.Bolt
+        has("fix", "bug", "error", "repair") -> Icons.Rounded.Build
+        has("design", "look", "panel", "theme", "colour", "screen") -> Icons.Rounded.Palette
+        has("play", "video", "live") -> Icons.Rounded.PlayArrow
+        else -> Icons.Rounded.AutoAwesome
     }
 }
 
 @Composable
 private fun Changes(release: AppRelease, modifier: Modifier) {
-    val points = AppUpdater.highlights(release.notes)
-    if (points.isEmpty()) return
+    val changes = remember(release.notes) { AppUpdater.changes(release.notes) }
+    if (changes.isEmpty()) return
     val glow = StreamTubeTheme.extra.glow
     val ink = MaterialTheme.colorScheme.onSurface
+    val at = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val television = LocalTelevision.current
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(ink.copy(alpha = 0.06f)).border(1.dp, ink.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
-            .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        // The list fades where it goes on, so nobody takes a cut line for the end.
+        modifier.fillMaxWidth().then(
+            // A remote reads on with up and down, and leaves the list at its ends.
+            if (!television || at.maxValue == 0) Modifier else Modifier.onKeyEvent { e ->
+                val by = when (e.key) { Key.DirectionDown -> 240f; Key.DirectionUp -> -240f; else -> return@onKeyEvent false }
+                if (if (by > 0) !at.canScrollForward else !at.canScrollBackward) return@onKeyEvent false
+                if (e.type == KeyEventType.KeyDown) scope.launch { at.animateScrollBy(by) }
+                true
+            }.focusable()
+        ).graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen).drawWithContent {
+            drawContent()
+            val f = 26.dp.toPx()
+            if (at.canScrollForward) drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), size.height - f, size.height), topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - f), size = androidx.compose.ui.geometry.Size(size.width, f), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            if (at.canScrollBackward) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, f), size = androidx.compose.ui.geometry.Size(size.width, f), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        }.verticalScroll(at).padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        points.forEach { point ->
-            Row {
-                Box(Modifier.padding(top = 6.dp).size(7.dp).clip(CircleShape).background(Brush.linearGradient(glow)))
-                Text(point, Modifier.padding(start = 11.dp), color = ink, fontSize = 14.sp, lineHeight = 20.sp)
+        changes.forEach { c ->
+            Row(verticalAlignment = if (c.text.isEmpty()) Alignment.CenterVertically else Alignment.Top) {
+                Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(Brush.linearGradient(glow.map { it.copy(alpha = 0.24f) })), contentAlignment = Alignment.Center) {
+                    Icon(pictureFor(c), null, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.primary)
+                }
+                Column(Modifier.padding(start = 13.dp)) {
+                    Text(c.title, color = ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+                    if (c.text.isNotEmpty()) Text(c.text, Modifier.padding(top = 1.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp)
+                }
             }
         }
     }
@@ -147,12 +223,15 @@ private fun Foot(state: UpdateState, onUpdate: () -> Unit, onLater: () -> Unit) 
         is UpdateState.Downloading -> "You can go on watching. The download continues."
         else -> "Your subscriptions, history and settings stay."
     }
-    Text(note, Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp), color = if (state is UpdateState.Error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-    when (state) {
-        is UpdateState.Downloading, is UpdateState.Installing -> Filling(if (state is UpdateState.Downloading) state.progress else 1f, state is UpdateState.Installing)
-        else -> Pill(if (state is UpdateState.Error) "Try again" else "Update now", if (state is UpdateState.Error) Icons.Rounded.Refresh else Icons.Rounded.Download, Modifier.remoteLands(), main = true, onClick = onUpdate)
+    Text(note, Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp), color = if (state is UpdateState.Error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    if (state is UpdateState.Downloading || state is UpdateState.Installing) {
+        Filling(if (state is UpdateState.Downloading) state.progress else 1f, state is UpdateState.Installing)
+        Pill("Hide", null, Modifier.padding(top = 8.dp).fillMaxWidth(), main = false, onClick = onLater)
+    } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Pill("Later", null, Modifier.weight(0.38f), main = false, onClick = onLater)
+        val failed = state is UpdateState.Error
+        Pill(if (failed) "Try again" else "Update now", if (failed) Icons.Rounded.Refresh else Icons.Rounded.Download, Modifier.weight(0.62f).remoteLands(), main = true, onClick = onUpdate)
     }
-    Pill(if (state is UpdateState.Available || state is UpdateState.Error) "Later" else "Hide", null, Modifier.padding(top = 8.dp), main = false, onClick = onLater)
 }
 
 /** The button turned into the download's progress. */
@@ -180,7 +259,7 @@ private fun Pill(label: String, icon: ImageVector?, modifier: Modifier, main: Bo
     val ink = if (main) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
     val shape = RoundedCornerShape(26.dp)
     Row(
-        modifier.fillMaxWidth().height(if (main) 52.dp else 44.dp).pressable(onClick = onClick, corner = 26.dp).clip(shape)
+        modifier.height(50.dp).pressable(onClick = onClick, corner = 26.dp).clip(shape)
             .then(if (main) Modifier.background(Brush.linearGradient(glow)) else Modifier.background(ink.copy(alpha = 0.08f))),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {

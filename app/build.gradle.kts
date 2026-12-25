@@ -191,6 +191,12 @@ dependencies {
     implementation(libs.ytdlp.ffmpeg)
     implementation(libs.mlkit.translate)
     implementation(libs.haze)
+    // The QR code that moves subscriptions: drawn and read in the app itself. Only phones have the camera part.
+    implementation(libs.zxing.core)
+    "phoneImplementation"(libs.camera.core)
+    "phoneImplementation"(libs.camera.camera2)
+    "phoneImplementation"(libs.camera.lifecycle)
+    "phoneImplementation"(libs.camera.compose)
     implementation(libs.media3.database)
     implementation(libs.media3.datasource)
 

@@ -575,6 +575,8 @@ pub enum Dialog {
     Voice,
     /// how long someone has, and what fits, see [`crate::spare`]
     Spare,
+    /// moving channels to and from another device, see [`crate::transfer`]
+    Transfer,
 }
 
 /// State of the TV device-code sign-in shown in the sign-in dialog.
@@ -782,6 +784,60 @@ pub fn open_download_dialog(v: VideoItem, window: &mut Window, cx: &mut App) {
     let format = store::kv_get("download_choice").unwrap_or_else(|| "mp4".into());
     cx.set_global(DownloadChoice(DOWNLOAD_CHOICES.iter().map(|c| c.0).find(|f| *f == format).unwrap_or("mp4")));
     open_dialog(Dialog::Download(v), window, cx);
+}
+
+/// The window that moves channels: it shows this computer's code, and takes the code of another device.
+pub fn open_transfer(window: &mut Window, cx: &mut App) {
+    open_dialog(Dialog::Transfer, window, cx);
+    let Some(app) = cx.try_global::<AppHandle>().and_then(|h| h.0.upgrade()) else { return };
+    app.update(cx, |a, cx| {
+        a.dialog_input.update(cx, |i, cx| i.set_placeholder(t("Code from the other device").to_string(), window, cx));
+        let round = a.transfer.round + 1;
+        a.transfer = crate::transfer::State { round, ..Default::default() };
+        cx.spawn(async move |this, cx| {
+            let mut asked: Option<std::net::Ipv4Addr> = None;
+            for turn in 0u32.. {
+                // The network can come later, or change while the window is open.
+                let at = if turn % 8 == 0 { blocking(crate::transfer::home_address).await } else { asked };
+                let on = this.update(cx, |a, cx| {
+                    if a.transfer.round != round {
+                        return false;
+                    }
+                    if !matches!(a.dialog, Some(Dialog::Transfer)) {
+                        // Nothing listens once the window is closed.
+                        a.transfer.host = None;
+                        return false;
+                    }
+                    if at != asked || (turn == 0 && at.is_some()) {
+                        a.transfer.host = at.and_then(|at| {
+                            crate::transfer::Host::start(at, crate::transfer::computer_name(), Arc::new(store::subscriptions), Arc::new(|new| store::subscribe_all(&new))).ok()
+                        });
+                        cx.notify();
+                    }
+                    let news: Vec<_> = a.transfer.host.iter().flat_map(|h| h.events.try_iter()).collect();
+                    for event in news {
+                        if matches!(event, crate::transfer::Event::Received(_, n) if n > 0) {
+                            a.reload_page = true;
+                        }
+                        a.transfer.news = Some(event);
+                        cx.notify();
+                    }
+                    true
+                });
+                if !matches!(on, Ok(true)) {
+                    break;
+                }
+                asked = at;
+                cx.background_executor().timer(std::time::Duration::from_millis(400)).await;
+            }
+        })
+        .detach();
+        cx.notify();
+    });
+}
+
+fn channels_text(n: usize) -> String {
+    if n == 1 { t("1 channel").to_string() } else { tf!("{0} channels", n) }
 }
 
 /// "Time to spare": asks how long there is, and lines up videos that fit.
@@ -1616,6 +1672,7 @@ pub struct AppView {
     pending_watch_sync: Option<String>,
     login: LoginFlow,
     spare: crate::spare::State,
+    transfer: crate::transfer::State,
     web_login: WebLoginFlow,
     reload_page: bool,
     rebuild_page: bool,
@@ -2027,6 +2084,7 @@ impl AppView {
             pending_watch_sync: None,
             login: LoginFlow::default(),
             spare: Default::default(),
+            transfer: Default::default(),
             web_login: WebLoginFlow::default(),
             reload_page: false,
             rebuild_page: false,
@@ -3170,6 +3228,201 @@ impl AppView {
         cx.notify();
     }
 
+    fn connect_transfer(&mut self, cx: &mut Context<Self>) {
+        use crate::transfer::{Code, Guest, Phase};
+        let Some(code) = Code::read(&self.dialog_input.read(cx).value()) else {
+            self.transfer.phase = Phase::Failed(t("That isn't a BBM-Tube code. It has 26 letters and numbers, under the QR code on the other device.").into());
+            cx.notify();
+            return;
+        };
+        let round = self.transfer.round;
+        self.transfer.phase = Phase::Connecting;
+        let guest = Guest { code, name: crate::transfer::computer_name() };
+        cx.spawn(async move |this, cx| {
+            let g = guest.clone();
+            let res = blocking(move || g.hello()).await;
+            let _ = this.update(cx, |a, cx| {
+                if a.transfer.round == round {
+                    a.transfer.phase = match res {
+                        Ok(peer) => Phase::Found(guest, peer),
+                        Err(_) => Phase::Failed(t("Couldn't reach the other device. Check that both are on the same network and that its code is still on the screen.").into()),
+                    };
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn move_channels(&mut self, bring: bool, give: bool, cx: &mut Context<Self>) {
+        use crate::transfer::{Phase, missing};
+        let Phase::Found(guest, peer) = std::mem::replace(&mut self.transfer.phase, Phase::Moving) else { return };
+        let round = self.transfer.round;
+        cx.spawn(async move |this, cx| {
+            let name = peer.name.clone();
+            let res = blocking(move || -> anyhow::Result<(usize, usize)> {
+                let went = if give { guest.give(&missing(&store::subscriptions(), &peer.subs))? } else { 0 };
+                let came = if bring { store::subscribe_all(&peer.subs) } else { 0 };
+                if bring {
+                    let _ = guest.took(came);
+                }
+                Ok((came, went))
+            })
+            .await;
+            let _ = this.update(cx, |a, cx| {
+                a.reload_page = true;
+                if a.transfer.round == round {
+                    a.transfer.phase = match res {
+                        Ok((came, went)) => Phase::Done { name, came, went },
+                        Err(_) => Phase::Failed(t("The connection was lost. Channels that had arrived already are kept; you can simply try again.").into()),
+                    };
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn render_transfer(&self, cx: &mut Context<Self>) -> AnyElement {
+        use crate::transfer::{Event, Phase, missing};
+        let p = pal(cx);
+        let close = icon_button("transfer-close", "x", cx).on_click(cx.listener(|this, _, _, cx| {
+            this.dialog = None;
+            cx.notify();
+        }));
+        let head = div().flex().items_start().gap_4().child(
+            div().flex_1().min_w_0()
+                .child(div().text_xl().font_weight(FontWeight::BOLD).text_color(p.text).child(t("Move your channels")))
+                .child(div().mt_0p5().text_sm().text_color(p.text2).child(t("Between phones, TVs and computers on the same Wi-Fi. No Google account needed."))),
+        ).child(close);
+
+        let size = 236f32;
+        let code = match &self.transfer.host {
+            Some(host) => {
+                let link = host.code.link();
+                div().flex_none().p(px(16.)).rounded(px(20.)).bg(white()).child(canvas(
+                    move |_, _, _| qrcodegen::QrCode::encode_text(&link, qrcodegen::QrCodeEcc::Medium).ok(),
+                    |bounds, qr, window, _| {
+                        let Some(qr) = qr else { return };
+                        // Whole pixels of the screen: a hair of white between two squares makes it harder to read.
+                        let scale = window.scale_factor();
+                        let n = qr.size();
+                        let each = (f32::from(bounds.size.width) * scale / n as f32).floor().max(1.) / scale;
+                        let snap = |v: f32| (v * scale).round() / scale;
+                        let left = snap(f32::from(bounds.origin.x) + (f32::from(bounds.size.width) - each * n as f32) / 2.);
+                        let top = snap(f32::from(bounds.origin.y) + (f32::from(bounds.size.height) - each * n as f32) / 2.);
+                        for y in 0..n {
+                            let mut x = 0;
+                            while x < n {
+                                let from = x;
+                                while x < n && qr.get_module(x, y) {
+                                    x += 1;
+                                }
+                                if x > from {
+                                    let at = Bounds::new(point(px(left + each * from as f32), px(top + each * y as f32)), gpui_kit::size(px(each * (x - from) as f32), px(each)));
+                                    window.paint_quad(fill(at, rgb(0x0a0a0f)));
+                                }
+                                x += 1;
+                            }
+                        }
+                    },
+                ).size(px(size)))
+            }
+            None => div().flex_none().size(px(size + 32.)).rounded(px(20.)).bg(p.chip).flex().flex_col().items_center().justify_center().p_5().gap_2()
+                .child(div().text_center().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(t("Connect to your home network first")))
+                .child(div().text_center().text_sm().text_color(p.text2).child(t("The code appears as soon as this computer is on the same network as the other device."))),
+        };
+
+        let step = |n: usize, text: &'static str| {
+            div().flex().items_center().gap_3()
+                .child(div().flex_none().size(px(24.)).rounded_full().bg(p.sheen()).flex().items_center().justify_center().text_xs().font_weight(FontWeight::BOLD).text_color(p.on_accent).child(n.to_string()))
+                .child(div().flex_1().min_w_0().text_sm().text_color(p.text).child(t(text)))
+        };
+        let button = |id: &'static str, label: String, main: bool| {
+            div().id(id).flex().items_center().justify_center().h(px(42.)).px_4().rounded_full().cursor_pointer().text_sm().font_weight(FontWeight::SEMIBOLD)
+                .map(|d| if main { d.bg(p.sheen()).text_color(p.on_accent) } else { d.bg(p.chip).text_color(p.text) })
+                .hover(|s| s.opacity(0.88))
+                .child(label)
+        };
+        let note = |text: String| div().text_sm().text_color(p.text2).child(text);
+        let title = |text: String| div().text_lg().font_weight(FontWeight::BOLD).text_color(p.text).child(text);
+        let again = cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.transfer.phase = Phase::Waiting;
+            cx.notify();
+        });
+
+        let mut side = div().flex_1().min_w(px(220.)).flex().flex_col().gap_3();
+        side = match &self.transfer.phase {
+            Phase::Waiting => {
+                let (done, text) = match &self.transfer.news {
+                    None => (false, t("Waiting for the other device…").to_string()),
+                    Some(Event::Joined(name)) => (false, tf!("{0} is connected. Choose there what to move.", name)),
+                    Some(Event::Received(name, 0)) => (true, tf!("{0} had nothing new for this computer", name)),
+                    Some(Event::Received(name, n)) => (true, tf!("Added {0} from {1}", channels_text(*n), name)),
+                    Some(Event::Given(name, n)) => (true, tf!("{0} now has {1} from here", name, channels_text(*n))),
+                };
+                side.child(step(1, "Open BBM-Tube on your phone, on the same Wi-Fi."))
+                    .child(step(2, "Press the QR button beside Search and point the camera here."))
+                    .child(step(3, "Choose on the phone which way the channels go."))
+                    .when(self.transfer.host.is_some(), |d| {
+                        d.child(
+                            div().flex().items_center().gap_2().px_3().py_2().rounded(px(14.)).map(|d| if done { d.bg(p.wash(0.30)) } else { d.bg(p.chip) })
+                                .child(icon(if done { "check" } else { "loader" }).size_4().text_color(if done { p.accent } else { p.text2 }))
+                                .child(div().flex_1().min_w_0().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.text).child(text)),
+                        )
+                    })
+            }
+            Phase::Connecting => side.child(title(t("Connecting…").into())),
+            Phase::Moving => side.child(title(t("Moving your channels…").into())),
+            Phase::Found(_, peer) => {
+                let here = store::subscriptions();
+                let (come, go) = (missing(&peer.subs, &here).len(), missing(&here, &peer.subs).len());
+                side.child(div().flex().items_center().gap_2().child(icon(if peer.tv { "tv" } else { "globe" }).size_5().text_color(p.accent)).child(title(peer.name.clone())))
+                    .child(note(tf!("{0} there, {1} here", channels_text(peer.subs.len()), channels_text(here.len()))))
+                    .when(come == 0 && go == 0, |d| d.child(note(t("Both already follow the same channels.").into())).child(button("transfer-back", t("Done").into(), true).on_click(again)))
+                    .when(come > 0 && go > 0, |d| d.child(button("transfer-both", t("Both ways: the same list on both").into(), true).on_click(cx.listener(|this, _, _, cx| this.move_channels(true, true, cx)))))
+                    .when(come > 0, |d| d.child(button("transfer-come", tf!("Bring {0} here", channels_text(come)), go == 0).on_click(cx.listener(|this, _, _, cx| this.move_channels(true, false, cx)))))
+                    .when(go > 0, |d| d.child(button("transfer-go", tf!("Send {0} to {1}", channels_text(go), peer.name), come == 0).on_click(cx.listener(|this, _, _, cx| this.move_channels(false, true, cx)))))
+                    .when(come + go > 0, |d| d.child(note(t("Channels are only added. Nothing is removed from either device.").into())))
+            }
+            Phase::Done { name, came, went } => side
+                .child(title(t("Your channels have moved").into()))
+                .when(*came > 0, |d| d.child(note(tf!("{0} added here", channels_text(*came)))))
+                .when(*went > 0, |d| d.child(note(tf!("{0} added on {1}", channels_text(*went), name))))
+                .when(came + went == 0, |d| d.child(note(t("Both devices had them already.").into())))
+                .child(button("transfer-done", t("Done").into(), true).on_click(cx.listener(|this, _, _, cx| {
+                    this.dialog = None;
+                    cx.notify();
+                }))),
+            Phase::Failed(why) => side.child(note(why.clone())).child(button("transfer-again", t("Try again").into(), true).on_click(again)),
+        };
+
+        let foot = matches!(self.transfer.phase, Phase::Waiting).then(|| {
+            div().flex().flex_col().gap_3()
+                .when_some(self.transfer.host.as_ref(), |d, host| {
+                    let link = host.code.typed();
+                    d.child(div().flex().items_center().gap_2().text_sm().text_color(p.text2).child(t("This computer's code:"))
+                        .child(div().flex_1().min_w_0().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(link.clone()))
+                        .child(icon_button("transfer-copy", "copy", cx).on_click(move |_, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(link.clone()));
+                            toast(cx, t("Code copied"));
+                        })))
+                })
+                .child(div().flex().gap_3().items_center()
+                    .child(div().flex_1().min_w_0().rounded_full().border_1().border_color(p.border).bg(p.chip).px_4().py_1().child(Input::new(&self.dialog_input).appearance(false)))
+                    .child(button("transfer-connect", t("Connect").into(), false).flex_none().on_click(cx.listener(|this, _, _, cx| this.connect_transfer(cx)))))
+                .child(div().text_xs().text_color(p.text3).child(if cfg!(windows) { t("If Windows asks, allow BBM-Tube on private networks. The window listens only while it is open.") } else { t("If the phone can't connect, a firewall on this computer may be in the way. The window listens only while it is open.") }))
+        });
+
+        div().id("transfer-body").min_h_0().flex().flex_col().gap_5().p_6().overflow_y_scroll()
+            .child(head)
+            .child(div().flex().flex_wrap().gap_6().items_center().justify_center().child(code).child(side))
+            .children(foot)
+            .into_any_element()
+    }
+
     fn render_spare(&self, cx: &mut Context<Self>) -> AnyElement {
         use crate::spare::{STOPS, minutes_text};
         let p = pal(cx);
@@ -4219,6 +4472,15 @@ impl AppView {
                             })),
                     )
                     .child(
+                        icon_button("transfer-btn", "qr-code", cx)
+                            .ml_2()
+                            .flex_none()
+                            .size_10()
+                            .bg(p.chip)
+                            .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Move your channels to or from another device")).build(window, cx))
+                            .on_click(|_, window, cx| window.defer(cx, open_transfer)),
+                    )
+                    .child(
                         icon_button("voice-btn", "mic", cx)
                             .ml_2()
                             .flex_none()
@@ -4934,90 +5196,78 @@ impl AppView {
                 return div().p_5().text_sm().text_color(p.text2).child(t("No update available")).into_any_element();
             }
         };
-        // release notes are Markdown; long ones are cut at a line break
-        let mut notes = strip_download_section(&rel.notes.replace("\r\n", "\n"));
-        if notes.chars().count() > 1400 {
-            let cut: String = notes.chars().take(1400).collect();
-            notes = cut.rsplit_once('\n').map(|(a, _)| a.to_string()).unwrap_or(cut) + "\n\n…";
-        }
+        let changes = crate::updater::changes(&rel.notes);
         let has_installer = crate::updater::Install::current().updates_itself() && rel.asset.is_some();
         let size = rel.asset.as_ref().map(|a| a.size).filter(|s| *s > 0).map(|s| format!("{:.0} MB", s as f64 / 1_048_576.0));
         let version = rel.name.trim_start_matches("BBM-Tube").trim().trim_start_matches('v').to_string();
         let accent = crate::ui::app_icon::icon_accent(store::settings_snapshot().accent);
         let [c0, _, c2] = crate::ui::app_icon::accent_stops(accent);
-        let mut meta = vec![tf!("You have {0}", crate::updater::current_version())];
-        if rel.prerelease {
-            meta.push(t("Pre-release").into());
-        }
-        if let Some(sz) = size {
-            meta.push(sz);
-        }
-
-        // hero: accent gradient, glowing logo, the new version in big type
+        // the badge in its light, the way from one version to the next
         let hero = div()
-            .relative()
+            .flex_none()
             .flex()
-            .flex_col()
             .items_center()
-            .gap_2()
-            .pt_8()
-            .pb_6()
+            .gap_5()
             .px_6()
-            .overflow_hidden()
-            .bg(linear_gradient(135., linear_color_stop(rgb(c0), 0.), linear_color_stop(rgb(c2), 1.)))
-            // soft light spots
-            .child(div().absolute().top(px(-60.)).left(px(-40.)).size(px(180.)).rounded_full().bg(hsla(0., 0., 1., 0.12)))
-            .child(div().absolute().bottom(px(-80.)).right(px(-30.)).size(px(220.)).rounded_full().bg(hsla(0., 0., 0., 0.12)))
+            .pt_6()
+            .pb_5()
+            .bg(linear_gradient(180., linear_color_stop(p.accent.opacity(0.24), 0.), linear_color_stop(p.accent.opacity(0.), 1.)))
             .child(
                 div()
                     .relative()
+                    .flex_none()
                     .size(px(84.))
                     .flex()
                     .items_center()
                     .justify_center()
                     .child(
-                        div().absolute().inset_0().rounded_full().bg(hsla(0., 0., 1., 0.25)).with_animation(
+                        div().absolute().inset_0().rounded_full().bg(p.accent.opacity(0.35)).with_animation(
                             "upd-glow",
                             Animation::new(std::time::Duration::from_millis(1800)).repeat().with_easing(pulsating_between(0.0, 1.0)),
                             |d, t| d.opacity(0.25 + 0.55 * t),
                         ),
                     )
-                    .child(crate::ui::logo(px(64.))),
+                    .child(crate::ui::logo(px(62.))),
             )
             .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .gap_1p5()
-                    .mt_2()
-                    .px_3()
-                    .py_0p5()
-                    .rounded_full()
-                    .bg(hsla(0., 0., 1., 0.18))
-                    .text_xs()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(white())
-                    .child(icon("sparkles").size_3p5().text_color(white()))
-                    .child(t("New version")),
-            )
-            .child(div().text_3xl().font_weight(FontWeight::BOLD).text_color(white()).child(format!("BBM-Tube {version}")))
-            .child(div().text_sm().text_color(hsla(0., 0., 1., 0.85)).child(meta.join(", ")));
-
-        let mut body = div().flex().flex_col().gap_4().p_6();
-        if !notes.trim().is_empty() {
-            body = body.child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t("WHAT'S NEW"))).child(
-                div()
-                    .id("upd-notes")
-                    .when(notes.len() > 280, |d| d.h(px(230.)))
-                    .flex_none()
-                    .overflow_y_scroll()
-                    .pr_2()
-                    .text_sm()
-                    .text_color(p.text)
-                    .child(gpui_kit::base::TextView::markdown("upd-notes-md", notes).on_link_click(|url, _, _, _| {
-                        open_web(url.as_ref());
-                    })),
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().text_2xl().font_weight(FontWeight::BOLD).text_color(p.text).child(t("A new BBM-Tube is here")))
+                    .child(
+                        div()
+                            .mt_2()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_sm()
+                            .text_color(p.text2)
+                            .child(crate::updater::current_version())
+                            .child(icon("arrow-right").size_3p5().text_color(p.text2))
+                            .child(div().px_2p5().py_0p5().rounded_full().bg(p.sheen()).text_color(p.on_accent).font_weight(FontWeight::BOLD).child(version))
+                            .when(rel.prerelease, |d| d.child(t("Pre-release")))
+                            .children(size.map(|s| div().ml_1().child(s))),
+                    ),
             );
+
+        let mut body = div().flex().flex_col().min_h_0().gap_4().px_6().pb_6();
+        if !changes.is_empty() {
+            body = body.child(div().id("upd-notes").min_h_0().overflow_y_scroll().flex().flex_col().gap_3p5().pr_2().children(changes.into_iter().map(|(title, text)| {
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_start()
+                    .gap_3p5()
+                    .child(
+                        div().flex_none().size(px(36.)).rounded(px(11.)).bg(p.wash(0.55)).flex().items_center().justify_center()
+                            .child(icon(picture_for(&title, &text)).size(px(18.)).text_color(p.text)),
+                    )
+                    .child(
+                        div().flex_1().min_w_0()
+                            .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(title))
+                            .when(!text.is_empty(), |d| d.child(div().text_sm().text_color(p.text2).child(text))),
+                    )
+            })));
         }
         if let Some(f) = progress {
             let f = f.clamp(0.0, 1.0);
@@ -5060,10 +5310,11 @@ impl AppView {
                     )
                     .child(div().text_xs().text_color(p.text2).child(t("BBM-Tube restarts by itself when it's done."))),
             );
-            return div().flex().flex_col().child(hero).child(body).into_any_element();
+            return div().flex().flex_col().min_h_0().child(hero).child(body).into_any_element();
         }
         body = body.child(
             div()
+                .flex_none()
                 .flex()
                 .items_center()
                 .justify_between()
@@ -5111,7 +5362,7 @@ impl AppView {
                         })),
                 ),
         );
-        div().flex().flex_col().child(hero).child(body).into_any_element()
+        div().flex().flex_col().min_h_0().child(hero).child(body).into_any_element()
     }
 
     fn render_download(&self, v: &VideoItem, cx: &mut Context<Self>) -> AnyElement {
@@ -5247,7 +5498,8 @@ impl AppView {
     fn render_dialog(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let p = pal(cx);
         let d = self.dialog.as_ref()?;
-        let hero = matches!(d, Dialog::Update | Dialog::Download(_) | Dialog::Voice | Dialog::Spare);
+        let hero = matches!(d, Dialog::Update | Dialog::Download(_) | Dialog::Voice | Dialog::Spare | Dialog::Transfer);
+        let wide = matches!(d, Dialog::Transfer);
         let asks = matches!(d, Dialog::Download(_));
         let body: AnyElement = match d {
             Dialog::SignIn => self.render_sign_in(cx),
@@ -5444,6 +5696,7 @@ impl AppView {
             Dialog::Download(v) => self.render_download(v, cx),
             Dialog::Voice => self.render_voice(cx),
             Dialog::Spare => self.render_spare(cx),
+            Dialog::Transfer => self.render_transfer(cx),
             Dialog::Confirm { title, body, confirm, .. } => div()
                 .flex()
                 .flex_col()
@@ -5478,7 +5731,8 @@ impl AppView {
                     .child(
                         div()
                             .id("dialog")
-                            .w(px(if hero { 520. } else { 440. }))
+                            .w(px(if wide { 680. } else if hero { 520. } else { 440. }))
+                            .max_w(relative(0.96))
                             .max_h(px(if hero { 640. } else { 520. }))
                             .when(!hero, |d| d.overflow_y_scroll().p_6())
                             .when(hero, |d| d.flex().flex_col().overflow_hidden())
@@ -5809,28 +6063,28 @@ pub fn toggle_maximize(window: &mut Window) {
 }
 
 /// Release notes without their "Download" section (the app installs the update itself).
-fn strip_download_section(notes: &str) -> String {
-    // our own releases have the changes under a heading: the dialog needs nothing else
-    let news: Vec<&str> = notes
-        .lines()
-        .skip_while(|l| !(l.starts_with("## ") && l.to_lowercase().replace('\u{2019}', "'").contains("what's new")))
-        .skip(1)
-        .take_while(|l| !l.starts_with("## "))
-        .collect();
-    if news.iter().any(|l| !l.trim().is_empty()) {
-        return news.join("\n").trim().to_string();
+/// A picture for a change in the update window, by what it is about.
+fn picture_for(title: &str, text: &str) -> &'static str {
+    let all = format!("{title} {text}").to_lowercase();
+    let words: Vec<&str> = all.split(|c: char| !c.is_alphanumeric()).collect();
+    let has = |starts: &[&str]| starts.iter().any(|s| words.iter().any(|w| w.starts_with(s)));
+    if has(&["qr", "scan"]) {
+        "qr-code"
+    } else if all.contains("small window") || has(&["floating", "pip"]) {
+        "picture-in-picture"
+    } else if words.contains(&"tv") || has(&["remote", "subscri", "channel"]) {
+        "tv"
+    } else if has(&["secur", "privat", "encrypt", "safe"]) {
+        "lock"
+    } else if has(&["download"]) {
+        "download"
+    } else if has(&["fast", "smooth", "lag", "stutter", "performance", "quick"]) {
+        "zap"
+    } else if has(&["fix", "bug", "error", "repair"]) {
+        "check"
+    } else {
+        "sparkles"
     }
-    let mut out = Vec::new();
-    let mut skipping = false;
-    for line in notes.lines() {
-        if line.starts_with("## ") {
-            skipping = line.trim_start_matches('#').trim().eq_ignore_ascii_case("download");
-        }
-        if !skipping {
-            out.push(line);
-        }
-    }
-    out.join("\n").trim().to_string()
 }
 
 fn hide_to_tray(window: &Window) -> bool {

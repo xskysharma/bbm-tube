@@ -466,9 +466,66 @@ fn run_setup(path: &std::path::Path, rel: Release, cx: &mut App) {
     }
 }
 
+/// The changes alone, from a release's Markdown, each as a title and a line about it: the points under
+/// "What's new", or every point, or the lines as they are. Who made the app, download tables and other
+/// parts of the page don't belong in the update window. The Android app reads them the same way.
+pub fn changes(markdown: &str) -> Vec<(String, String)> {
+    use regex::Regex;
+    use std::sync::LazyLock;
+    static CREDIT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)(developed|maintained|created|made|built|designed|released|published) (and \w+ )?by|copyright|\u{a9}|not affiliated|star(ring)? the repo").unwrap()
+    });
+    static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[([^\]]+)\]\([^)]+\)").unwrap());
+    static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]+>").unwrap());
+    static CUT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[^.\d]([:.] +)\S").unwrap());
+    let level = |l: &str| l.chars().take_while(|c| *c == '#').count();
+    let point = |l: &str| ["- ", "* ", "\u{2022} "].iter().find_map(|m| l.strip_prefix(m)).map(|l| l.trim().to_string()).filter(|l| !l.is_empty());
+    let lines: Vec<&str> = markdown.lines().map(str::trim).collect();
+    let from = lines.iter().position(|l| l.trim_start_matches('#').trim().to_lowercase().replace('\u{2019}', "'").starts_with("what's new"));
+    let part: Vec<&str> = match from {
+        None => lines.clone(),
+        Some(i) if level(lines[i]) == 0 => lines[i + 1..].iter().copied().take_while(|l| l.is_empty() || point(l).is_some()).collect(),
+        Some(i) => lines[i + 1..].iter().copied().take_while(|l| level(l) == 0 || level(l) > level(lines[i])).collect(),
+    };
+    let mut points: Vec<String> = part.iter().filter_map(|l| point(l)).collect();
+    if points.is_empty() {
+        points = lines.iter().filter_map(|l| point(l)).collect();
+    }
+    if points.is_empty() {
+        points = lines.iter().filter(|l| !l.is_empty() && !l.starts_with(['#', '|', '<', '>', '-'])).map(|l| l.to_string()).collect();
+    }
+    points
+        .into_iter()
+        .filter(|p| !CREDIT.is_match(p))
+        .map(|p| {
+            let plain = LINK.replace_all(&TAG.replace_all(&p, ""), "$1").replace("**", "").replace('`', "").trim().to_string();
+            match CUT.captures(&plain).and_then(|c| c.get(1)).filter(|m| (3..=60).contains(&plain[..m.start()].chars().count())) {
+                Some(m) => {
+                    let rest = &plain[m.end()..];
+                    let first = rest.chars().next().map(|c| c.to_uppercase().collect::<String>()).unwrap_or_default();
+                    (plain[..m.start()].to_string(), first + rest.chars().next().map(|c| &rest[c.len_utf8()..]).unwrap_or(""))
+                }
+                None => (plain, String::new()),
+            }
+        })
+        .filter(|(title, _)| !title.is_empty())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Install, installer_command, is_newer, newest_release, pick_asset};
+    use super::{Install, changes, installer_command, is_newer, newest_release, pick_asset};
+
+    #[test]
+    fn only_the_changes_are_listed() {
+        let titles = |t: &str| changes(t).into_iter().map(|c| c.0).collect::<Vec<_>>();
+        let notes = "# App\r\n## What\u{2019}s New\r\n### Lists\r\n- **Sorting:** by name\r\n### Rings\r\n- Upload rings\r\n## Security\r\n- Signed\r\n\r\nIndependently developed and maintained by **Somebody**.";
+        assert_eq!(changes(notes), [("Sorting".to_string(), "By name".to_string()), ("Upload rings".into(), String::new())]);
+        assert_eq!(titles("Hello\n* One\n- Two"), ["One", "Two"]);
+        assert_eq!(titles("- Works on Windows 10.0 and later"), ["Works on Windows 10.0 and later"]);
+        assert_eq!(titles("Fixes\n\nIndependently developed and maintained by **Somebody**."), ["Fixes"]);
+        assert!(changes("").is_empty());
+    }
 
     #[test]
     fn portable_update_targets_the_running_copy() {
