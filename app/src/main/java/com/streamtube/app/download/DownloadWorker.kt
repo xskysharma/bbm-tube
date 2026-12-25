@@ -120,7 +120,12 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 if (percent > 0f && percent / 100f > best) best = percent / 100f
                 val merging = line.startsWith("[Merger]") || line.startsWith("[Extract") || line.startsWith("[ModifyChapters]") || line.startsWith("[Metadata]")
                 report(entity, if (merging) 0.98f else best * 0.95f)
-                if (!isStopped) SpeedMeter.read(line)?.let { container.downloads.setPace(entity.id, Pace(it, eta)) }
+                if (!isStopped && merging) container.downloads.setPace(entity.id, null)
+                else if (!isStopped && line.contains("[download]")) {
+                    val size = SpeedMeter.partSize(line) ?: -1L
+                    val received = if (size > 0 && percent in 0f..100f) (size * (percent / 100.0)).toLong() else -1L
+                    container.downloads.setPace(entity.id, Pace(SpeedMeter.read(line) ?: 0L, eta, received, size, part = true))
+                }
             }) { DownloadPlan.apply(this, p.options(template, container.settings.current.sbServer)) }
         }
         try {
@@ -161,13 +166,14 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
         val parts = listOfNotNull(if (muxed == null) video else muxed, if (muxed == null) audio else null)
         if (parts.isEmpty()) throw IOException("No downloadable streams for this video")
-        val total = parts.sumOf { it.contentLength.coerceAtLeast(1) }
+        val total = if (parts.all { it.contentLength > 0 }) parts.sumOf { it.contentLength } else 0L
         var doneBytes = 0L
         val files = parts.mapIndexed { i, s ->
             val f = File(work, "part$i")
             fetch(s, f) { got ->
-                val p = (doneBytes + got).toFloat() / total
-                updateProgress(entity, p * 0.97f, total)
+                val received = doneBytes + got
+                val p = if (total > 0) (received.toFloat() / total).coerceIn(0f, 1f) else 0f
+                updateProgress(entity, p * 0.97f, total, received)
             }
             doneBytes += f.length()
             f
@@ -202,11 +208,11 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
     @Volatile private var lastUpdate = 0L
     private val meter = SpeedMeter()
-    private suspend fun updateProgress(entity: DownloadEntity, p: Float, total: Long) {
+    private suspend fun updateProgress(entity: DownloadEntity, p: Float, total: Long, received: Long) {
         val now = System.currentTimeMillis()
         if (now - lastUpdate < 500) return
         lastUpdate = now
-        container.downloads.setPace(entity.id, meter.add((p / 0.97f * total).toLong(), total, now))
+        container.downloads.setPace(entity.id, meter.add(received, total, android.os.SystemClock.elapsedRealtime()))
         dao.progress(entity.id, p, DownloadEntity.RUNNING, total)
         setForegroundSafely(entity, p)
     }
@@ -234,9 +240,24 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 coroutineContext.ensureActive()
                 val req = Request.Builder().url(s.url).header("Range", "bytes=$pos-${pos + chunk - 1}").header("User-Agent", Http.BROWSER_UA).build()
                 var got = 0L
+                var wholeResponse = false
+                var expected = -1L
+                var resourceSize = -1L
                 Http.mediaClient.newCall(req).execute().use { r ->
                     if (r.code == 416 && pos > 0) return@withContext
                     if (!r.isSuccessful) throw IOException("Server answered HTTP ${r.code}")
+                    wholeResponse = r.code == 200
+                    if (wholeResponse && pos != 0L) throw IOException("Server stopped honoring ranges")
+                    if (r.code == 206) {
+                        val range = Regex("""bytes (\d+)-(\d+)/(\d+|\*)""").matchEntire(r.header("Content-Range").orEmpty())
+                            ?: throw IOException("Missing byte range")
+                        val start = range.groupValues[1].toLongOrNull()
+                        val end = range.groupValues[2].toLongOrNull()
+                        resourceSize = range.groupValues[3].toLongOrNull() ?: -1L
+                        if (start != pos || end == null || end < pos || end - pos >= chunk ||
+                            (resourceSize >= 0 && end >= resourceSize)) throw IOException("Unexpected byte range")
+                        expected = end - pos + 1
+                    } else if (!wholeResponse) throw IOException("Unexpected download response")
                     r.body.byteStream().use { input ->
                         while (true) {
                             val n = input.read(buf)
@@ -249,7 +270,8 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     }
                 }
                 if (got == 0L && pos == 0L) throw IOException("The download stopped before it was complete")
-                if (got < chunk) break
+                if (expected >= 0 && got != expected) throw IOException("Truncated download range")
+                if (wholeResponse || pos == resourceSize || got == 0L) break
             }
         }
     }

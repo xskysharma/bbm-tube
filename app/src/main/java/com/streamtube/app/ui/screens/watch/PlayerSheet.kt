@@ -247,9 +247,10 @@ fun PlayerSheet(
         val p = sheet.progress.value
         val fullW = maxWidth
         val fullH = maxHeight
-        val wide = !fs && Adaptive.watchBeside(fullW, fullH)
+        
         // Half folded on a table: the picture stays on the upright half.
         val hinge = rememberTabletopHinge()?.let { with(density) { it.toDp() } }?.takeIf { it > 120.dp && it < fullH - 120.dp }
+        val wide = !fs && hinge == null && Adaptive.watchBeside(fullW, fullH)
         val split = !fs && hinge == null && sheet.panel != null && Adaptive.watchSplits(fullW, fullH)
         val splitW by androidx.compose.animation.core.animateDpAsState(if (split) Adaptive.splitVideoWidth(fullW) else fullW, spring(dampingRatio = 0.9f, stiffness = 420f), label = "split")
         val videoWExpanded = if (wide) Adaptive.watchVideoWidth(fullW, fullH) else if (fs) fullW else splitW.coerceAtMost(fullW)
@@ -258,7 +259,7 @@ fun PlayerSheet(
             fs -> fullH
             wide -> videoWExpanded * 9f / 16f
             hinge != null -> hinge - statusTop
-            else -> (videoWExpanded / aspect).coerceIn(videoWExpanded * 9f / 16f, fullH * 0.6f)
+            else -> minOf(maxOf(videoWExpanded / aspect, videoWExpanded * 9f / 16f), fullH * 0.6f)
         }
         // "youtube": the floating window of YouTube's app; else the classic bar docked above the tabs.
         val floating = settings.miniPlayerStyle == "youtube"
@@ -266,12 +267,14 @@ fun PlayerSheet(
         val miniW = miniH * 16f / 9f
         // Floating window: a 16:9 video the user can move, pinch to resize and tuck into an edge.
         val floatMargin = 10.dp
-        val floatW = (fullW * sheet.floatScale).coerceIn(150.dp, (fullW - floatMargin * 2).coerceAtLeast(150.dp))
+        val floatLimit = (fullW - floatMargin * 2).coerceAtLeast(1.dp)
+        val floatW = (fullW * sheet.floatScale).coerceIn(minOf(150.dp, floatLimit), floatLimit)
         val floatH = floatW * 9f / 16f
         val floatMinY = statusTop + floatMargin
         val besideBar = Adaptive.miniBesideBar(fullW, floatW)
         val floatMaxY = (fullH - (if (besideBar) bottomEdge else bottomBarHeight) - floatH - floatMargin).coerceAtLeast(floatMinY)
-        val floatXDp = if (sheet.floatX.isNaN()) fullW - floatW - floatMargin else with(density) { sheet.floatX.toDp() }
+        val rawX = if (sheet.floatX.isNaN()) fullW - floatW - floatMargin else with(density) { sheet.floatX.toDp() }
+        val floatXDp = if (sheet.tucked != 0) rawX else rawX.coerceIn(0.dp, (fullW - floatW).coerceAtLeast(0.dp))
         val floatYDp = if (sheet.floatY.isNaN()) floatMaxY else with(density) { sheet.floatY.toDp() }.coerceIn(floatMinY, if (sheet.dismiss > 0f) fullH else floatMaxY)
         val dock = when {
             !floating || !besideBar || sheet.tucked != 0 || floatYDp + floatH < fullH - bottomBarHeight -> 0
@@ -421,9 +424,9 @@ fun PlayerSheet(
                             if (travel.getDistance() > viewConfiguration.touchSlop || zoom != 1f) moved = true
                         }
                         if (moved) {
-                            val oldW = with(density) { (fullW * sheet.floatScale).coerceIn(150.dp, fullW - floatMargin * 2).toPx() }
+                            val oldW = with(density) { (fullW * sheet.floatScale).coerceIn(150.dp, (fullW - floatMargin * 2).coerceAtLeast(150.dp)).toPx() }
                             if (zoom != 1f) sheet.floatScale = (sheet.floatScale * zoom).coerceIn(sheet.minFloatScale, 0.9f)
-                            val newW = with(density) { (fullW * sheet.floatScale).coerceIn(150.dp, fullW - floatMargin * 2).toPx() }
+                            val newW = with(density) { (fullW * sheet.floatScale).coerceIn(150.dp, (fullW - floatMargin * 2).coerceAtLeast(150.dp)).toPx() }
                             val x0 = if (sheet.floatX.isNaN()) fullWPx - oldW - marginPx else sheet.floatX
                             val y0 = if (sheet.floatY.isNaN()) maxYPx else sheet.floatY
                             sheet.floatX = x0 + pan.x - (newW - oldW) / 2f
@@ -500,7 +503,7 @@ fun PlayerSheet(
             // Video.
             // In fullscreen a side panel (comments, chapters, chat) takes the right of the screen and the
             // picture moves into the space left of it, whole, like YouTube's.
-            val panelW = (fullW * 0.42f).coerceIn(300.dp, 440.dp)
+            val panelW = if (fullW < 560.dp) fullW else (fullW * 0.38f).coerceIn(264.dp, 440.dp)
             val sideW by androidx.compose.animation.core.animateDpAsState(if (fs && sheet.panel != null) panelW else 0.dp, label = "sidePanel")
             var moreVideos by remember { mutableStateOf(false) }
             LaunchedEffect(sheet.fullscreen, current.id) { moreVideos = false }
@@ -517,7 +520,7 @@ fun PlayerSheet(
                     }
                     .background(Color.Black).then(if (floatingRest) floatGestures else dragModifier)
             ) {
-                Box(Modifier.fillMaxSize().padding(end = sideW, bottom = if (fs && hinge != null) fullH - hinge else 0.dp)) {
+                Box(Modifier.fillMaxSize().padding(end = if (fullW < 560.dp) 0.dp else sideW.coerceIn(0.dp, fullW), bottom = if (fs && hinge != null) fullH - hinge else 0.dp)) {
                     Box(Modifier.fillMaxSize().then(if (videoGlass != null) Modifier.hazeSource(videoGlass) else Modifier).background(Color.Black)) {
                     if (state.audioOnly || state.details == null && state.loading) {
                         com.streamtube.app.ui.components.Poster(current.thumbnail, Modifier.fillMaxSize())

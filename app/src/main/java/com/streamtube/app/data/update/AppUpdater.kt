@@ -138,10 +138,13 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     private fun download(release: AppRelease): File {
         dir.deleteRecursively()
         dir.mkdirs()
+        val maxBytes = 512L * 1024 * 1024
+        if (release.apkSize !in 1..maxBytes) error("Invalid update size")
         val dest = File(dir, "update.apk")
         val digest = MessageDigest.getInstance("SHA-256")
         Http.mediaClient.newCall(Request.Builder().url(release.apkUrl).header("User-Agent", "BBM-Tube").build()).execute().use { r ->
             if (!r.isSuccessful) error("The download failed (HTTP ${r.code})")
+            if (!r.request.url.isHttps) error("Insecure update redirect")
             var written = 0L
             var shown = 0
             dest.outputStream().use { out ->
@@ -150,17 +153,17 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
                     while (true) {
                         val n = input.read(buf)
                         if (n < 0) break
+                        if (n > release.apkSize - written) error("Update exceeds its expected size")
                         out.write(buf, 0, n)
                         digest.update(buf, 0, n)
                         written += n
-                        if (release.apkSize > 0 && written > release.apkSize) error("The download is larger than it should be")
                         val pct = if (release.apkSize > 0) (written * 100 / release.apkSize).toInt() else 0
                         if (pct != shown) { shown = pct; _state.value = UpdateState.Downloading(release, pct / 100f) }
                     }
                 }
             }
         }
-        if (digest.digest().joinToString("") { "%02x".format(it) } != release.sha256) {
+        if (dest.length() != release.apkSize || digest.digest().joinToString("") { "%02x".format(it) } != release.sha256) {
             dest.delete()
             error("The download is damaged: its checksum doesn't match")
         }
@@ -190,8 +193,8 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(file.length())
-            // Once BBM-Tube has installed itself one time, Android lets it update without asking again.
-            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            // Ask Android to confirm each install, even when the installer is this app.
+            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
         }
         val id = installer.createSession(params)
         try {

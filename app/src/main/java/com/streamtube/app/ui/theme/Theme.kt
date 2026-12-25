@@ -60,10 +60,10 @@ object StreamTubeTheme {
     val extra: ExtraColors @Composable get() = LocalExtraColors.current
 }
 
-private fun onColorFor(c: Color) = if (c.luminance() > 0.55f) Color(0xFF0F0F0F) else Color.White
+private fun onColorFor(c: Color) = if (c.luminance() > 0.55f) Color(0xFF0A0E19) else Color.White
 
 private fun darkScheme(accent: Color, amoled: Boolean): ColorScheme {
-    val bg = if (amoled) Color.Black else Color(0xFF0F0F0F)
+    val bg = if (amoled) Color.Black else Color(0xFF0A0E19)
     return darkColorScheme(
         primary = accent,
         onPrimary = onColorFor(accent),
@@ -71,24 +71,24 @@ private fun darkScheme(accent: Color, amoled: Boolean): ColorScheme {
         onPrimaryContainer = Color.White,
         secondary = Color(0xFF3EA6FF),
         onSecondary = Color.Black,
-        secondaryContainer = Color(0xFF272727),
-        onSecondaryContainer = Color(0xFFF1F1F1),
+        secondaryContainer = Color(0xFF202839),
+        onSecondaryContainer = Color(0xFFF3F6FF),
         tertiary = accent,
         background = bg,
-        onBackground = Color(0xFFF1F1F1),
+        onBackground = Color(0xFFF3F6FF),
         surface = bg,
-        onSurface = Color(0xFFF1F1F1),
-        surfaceVariant = Color(0xFF272727),
-        onSurfaceVariant = Color(0xFFAAAAAA),
+        onSurface = Color(0xFFF3F6FF),
+        surfaceVariant = Color(0xFF202839),
+        onSurfaceVariant = Color(0xFFB5C0D8),
         surfaceContainerLowest = bg,
-        surfaceContainerLow = if (amoled) Color(0xFF0A0A0A) else Color(0xFF181818),
-        surfaceContainer = if (amoled) Color(0xFF121212) else Color(0xFF212121),
-        surfaceContainerHigh = if (amoled) Color(0xFF1A1A1A) else Color(0xFF282828),
-        surfaceContainerHighest = if (amoled) Color(0xFF222222) else Color(0xFF303030),
-        inverseSurface = Color(0xFFF1F1F1),
-        inverseOnSurface = Color(0xFF0F0F0F),
-        outline = Color(0xFF4A4A4A),
-        outlineVariant = Color(0xFF303030),
+        surfaceContainerLow = if (amoled) Color(0xFF0A0A0A) else Color(0xFF131928),
+        surfaceContainer = if (amoled) Color(0xFF121212) else Color(0xFF192133),
+        surfaceContainerHigh = if (amoled) Color(0xFF1A1A1A) else Color(0xFF212A3E),
+        surfaceContainerHighest = if (amoled) Color(0xFF222222) else Color(0xFF29344A),
+        inverseSurface = Color(0xFFF3F6FF),
+        inverseOnSurface = Color(0xFF0A0E19),
+        outline = Color(0xFF465774),
+        outlineVariant = Color(0xFF29344A),
         error = Color(0xFFFF6B6B),
         scrim = Color.Black,
     )
@@ -98,27 +98,27 @@ private fun lightScheme(accent: Color): ColorScheme = lightColorScheme(
     primary = accent,
     onPrimary = onColorFor(accent),
     primaryContainer = accent.copy(alpha = 0.14f).compositeOver(Color.White),
-    onPrimaryContainer = Color(0xFF0F0F0F),
+    onPrimaryContainer = Color(0xFF0A0E19),
     secondary = Color(0xFF065FD4),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFF2F2F2),
-    onSecondaryContainer = Color(0xFF0F0F0F),
+    secondaryContainer = Color(0xFFEDF1FA),
+    onSecondaryContainer = Color(0xFF0A0E19),
     tertiary = accent,
-    background = Color.White,
-    onBackground = Color(0xFF0F0F0F),
-    surface = Color.White,
-    onSurface = Color(0xFF0F0F0F),
-    surfaceVariant = Color(0xFFF2F2F2),
-    onSurfaceVariant = Color(0xFF606060),
+    background = Color(0xFFF7F9FF),
+    onBackground = Color(0xFF0A0E19),
+    surface = Color(0xFFF7F9FF),
+    onSurface = Color(0xFF0A0E19),
+    surfaceVariant = Color(0xFFEDF1FA),
+    onSurfaceVariant = Color(0xFF505F78),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF9F9F9),
-    surfaceContainer = Color(0xFFF2F2F2),
-    surfaceContainerHigh = Color(0xFFEBEBEB),
-    surfaceContainerHighest = Color(0xFFE5E5E5),
-    inverseSurface = Color(0xFF0F0F0F),
+    surfaceContainerLow = Color(0xFFF4F7FD),
+    surfaceContainer = Color(0xFFEDF1FA),
+    surfaceContainerHigh = Color(0xFFE5ECF8),
+    surfaceContainerHighest = Color(0xFFDCE4F3),
+    inverseSurface = Color(0xFF0A0E19),
     inverseOnSurface = Color.White,
     outline = Color(0xFFCCCCCC),
-    outlineVariant = Color(0xFFE5E5E5),
+    outlineVariant = Color(0xFFDCE4F3),
     error = Color(0xFFCC0000),
 )
 
@@ -145,8 +145,8 @@ val AppTypography = Typography(
 val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
     small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
     extraLarge = RoundedCornerShape(28.dp),
 )
 
@@ -247,15 +247,15 @@ private fun AppColors(settings: AppSettings, dark: Boolean, content: @Composable
     val extra = ExtraColors(
         isDark = dark,
         textSecondary = scheme.onSurfaceVariant,
-        chip = if (dark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.05f),
-        chipSelected = if (dark) Color(0xFFF1F1F1) else Color(0xFF0F0F0F),
-        onChipSelected = if (dark) Color(0xFF0F0F0F) else Color.White,
+        chip = if (dark) Color(0xFF202A40) else Color(0xFFEAF0FC),
+        chipSelected = if (dark) Color(0xFFF3F6FF) else Color(0xFF0A0E19),
+        onChipSelected = if (dark) Color(0xFF0A0E19) else Color.White,
         divider = if (dark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.1f),
         skeleton = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f),
         badge = Color.Black.copy(alpha = 0.8f),
         live = Color(0xFFCC0000),
-        subscribe = if (dark) Color(0xFFF1F1F1) else Color(0xFF0F0F0F),
-        onSubscribe = if (dark) Color(0xFF0F0F0F) else Color.White,
+        subscribe = if (dark) Color(0xFFF3F6FF) else Color(0xFF0A0E19),
+        onSubscribe = if (dark) Color(0xFF0A0E19) else Color.White,
     )
     CompositionLocalProvider(LocalExtraColors provides extra) {
         MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes) {

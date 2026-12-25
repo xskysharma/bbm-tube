@@ -30,7 +30,7 @@ object Posters {
             widthPx > 336 -> listOf(of("hq720"), of("sddefault"))
             else -> emptyList()
         }
-        return (large.filter { it !in missing } + url).distinct()
+        return large.filter { it != url && it !in missing } + url
     }
 
     fun gone(url: String) { if (missing.size < 5_000) missing += url }

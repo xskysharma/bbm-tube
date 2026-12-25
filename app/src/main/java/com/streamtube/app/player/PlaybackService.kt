@@ -30,7 +30,7 @@ class PlaybackService : MediaSessionService() {
             // playback. Other installed apps may not.
             @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
             override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
-                if (controller.isTrusted || controller.packageName == packageName || controller.packageName == MediaSession.ControllerInfo.LEGACY_CONTROLLER_PACKAGE_NAME) super.onConnect(session, controller)
+                if (controller.isTrusted || controller.uid == android.os.Process.myUid()) super.onConnect(session, controller)
                 else MediaSession.ConnectionResult.reject()
         }).build()
     }

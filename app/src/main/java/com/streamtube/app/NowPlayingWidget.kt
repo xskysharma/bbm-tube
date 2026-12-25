@@ -110,6 +110,11 @@ class NowPlayingWidget : AppWidgetProvider() {
                 val back = if (large || small) cover else soft
                 if (back != null && Build.VERSION.SDK_INT >= 31) setImageViewBitmap(R.id.widget_backdrop, back) else setImageViewResource(R.id.widget_backdrop, android.R.color.transparent)
                 setOnClickPendingIntent(android.R.id.background, open(context))
+                setContentDescription(R.id.widget_toggle, when {
+                    shown == null -> "Open BBM-Tube"
+                    shown.playing -> "Pause"
+                    else -> "Play"
+                })
                 setImageViewResource(R.id.widget_toggle, if (shown?.playing == true) R.drawable.ic_widget_pause else R.drawable.ic_widget_play)
                 setOnClickPendingIntent(R.id.widget_toggle, if (shown == null) open(context) else command(context, "toggle"))
                 if (small) return@apply

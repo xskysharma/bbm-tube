@@ -46,20 +46,20 @@ import dev.chrisbanes.haze.hazeEffect
 /** The running video, for controls that blur it; null where there is no blur (before Android 12, or glass turned off). */
 val LocalVideoGlass = compositionLocalOf<HazeState?> { null }
 
-private val Rim = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.06f)))
+private val Rim = Brush.linearGradient(listOf(Color(0x80E8F3FF), Color(0x146B8DCA), Color(0x4DCCCAFF)))
 
 /** Clear dark glass over the video. The tint alone keeps white icons readable over a white picture. */
 @Composable
 internal fun Modifier.videoGlass(shape: Shape): Modifier {
     val state = LocalVideoGlass.current
-    val filled = if (state == null) clip(shape).background(Color.Black.copy(alpha = 0.5f)) else clip(shape).background(Color.Black.copy(alpha = 0.4f)).hazeEffect(state) {
-        blurRadius = 22.dp
+    val filled = if (state == null) clip(shape).background(Color(0xC4101526)) else clip(shape).background(Color.Black.copy(alpha = 0.4f)).hazeEffect(state) {
+        blurRadius = 18.dp
         noiseFactor = 0f
         // A third of the size is plenty for a blur, and keeps the video smooth.
         inputScale = HazeInputScale.Fixed(0.33f)
         backgroundColor = Color.Black
-        tints = listOf(HazeTint(Color.Black.copy(alpha = 0.42f)))
-        fallbackTint = HazeTint(Color.Black.copy(alpha = 0.55f))
+        tints = listOf(HazeTint(Color(0xB30D1223)))
+        fallbackTint = HazeTint(Color(0xC4101526))
     }
     return filled.border(0.8.dp, Rim, shape)
 }

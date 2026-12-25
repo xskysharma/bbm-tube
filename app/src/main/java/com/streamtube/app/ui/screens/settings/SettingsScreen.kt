@@ -669,7 +669,9 @@ private fun AboutHeader() {
         Spacer(Modifier.height(10.dp))
         Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(4.dp))
-        Text("A private YouTube client. No ads, no account, no tracking.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Developed by Aakash Sharma", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(8.dp))
+        Text("Android • Android TV • Linux", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -908,7 +910,8 @@ fun SettingsScreen(category: String?) {
 
     val categories = settingsCategories(context)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (!Adaptive.settingsBeside(maxWidth)) {
+        val textScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+        if (!Adaptive.settingsBeside(maxWidth / textScale)) {
             val cat = categories.firstOrNull { it.key == category }
             Column(Modifier.fillMaxSize()) {
                 if (cat == null) RootSettings(s, env, categories, null) { actions.openSettings(it) } else {
