@@ -167,12 +167,15 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         val st = pager.state.value
         if (!st.loaded || st.loading || st.refreshing) return
         val g = gridStates[HomeTab.ForYou]
-        if (g != null && g.firstVisibleItemIndex > 2) return
+        val reading = g != null && g.firstVisibleItemIndex > 2
         viewModelScope.launch {
             val latest = c.db.history().recent(1).firstOrNull()?.videoId
             val channels = c.db.subscriptions().list().map { it.channelUrl }.toHashSet()
             val watched = latest != null && latest != personal.builtFrom && c.settings.current.homeFeed != "subscriptions"
-            if (watched || channels != builtWith) pager.load(refresh = true)
+            if (reading) {
+                // Keep the reader's place and warm the subscription shelf for the next visit.
+                if (channels != builtWith) c.feed.ready(4_000)
+            } else if (watched || channels != builtWith) pager.load(refresh = true)
         }
     }
 
@@ -239,6 +242,10 @@ fun HomeScreen() {
         lifecycle.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { vm.refreshIfWatchedSince() }
     }
     // Only which video plays matters here, not each time it pauses or loads.
+    LaunchedEffect(vm) {
+        c.library.subscriptions.map { rows -> rows.map { it.channelUrl }.toSet() }
+            .distinctUntilChanged().collect { vm.refreshIfWatchedSince() }
+    }
     LaunchedEffect(Unit) { c.player.state.map { it.current?.id }.distinctUntilChanged().collect { if (it == null) vm.refreshIfWatchedSince() } }
     com.streamtube.app.ui.OnTabReselect(com.streamtube.app.ui.HomeRoute) {
         val g = gridStates[tab]
