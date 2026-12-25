@@ -288,6 +288,8 @@ class ScreensTest {
     @Test
     @Config(qualifiers = "ru-rRU-w411dp-h891dp-port")
     fun settingsSearchMatchesTranslatedGroupAndColumnOption() {
+        // A TV has "Video cards" in place of the number of columns.
+        org.junit.Assume.assumeFalse(BuildConfig.TELEVISION)
         host { SettingsScreen(null) }
         compose.onNode(hasSetTextAction()).performTextInput("компоновка 3 столбца")
         compose.onNode(hasText("Общие")).assertExists()

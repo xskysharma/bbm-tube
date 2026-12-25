@@ -518,8 +518,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                             fun add(key: String, label: String, icon: Int, open: () -> Unit) = add(com.streamtube.app.ui.screens.tv.TvEntry(key, label, icon, open))
                             if (inDock) add("playing", "Now playing", R.drawable.woven_player) { runCatching { dockFocus.requestFocus() } }
                             add("search", "Search", R.drawable.woven_search) { if (dest?.hasRoute<SearchRoute>() != true) nav.navigate(SearchRoute(null)) else enter++ }
-                            add("voice", "Voice", R.drawable.woven_voice) { actions.listen() }
                             add("move", "Move channels", R.drawable.woven_backup) { actions.moveChannels() }
+                            add("voice", "Voice", R.drawable.woven_voice) { actions.listen() }
                             add("home", "Home", R.drawable.woven_home) { go(HomeRoute) }
                             if (!settings.hideShortsNavButton) add("shorts", "Shorts", R.drawable.woven_shorts) { go(ShortsRoute) }
                             add("subs", "Subscriptions", R.drawable.woven_subscriptions) { go(SubscriptionsRoute) }
