@@ -253,6 +253,23 @@ fn open_pip(cx: &mut App, take_focus: bool) {
         ..Default::default()
     };
     let res = gpui_kit::open_window(opts, cx, |window, cx| {
+        // Some Windows backends only keep a popup above its owner.
+        // Promote just this native PiP after GPUI finishes creating it.
+        #[cfg(windows)]
+        {
+            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            #[link(name = "user32")]
+            unsafe extern "system" {
+                fn SetWindowPos(hwnd: isize, after: isize, x: i32, y: i32, w: i32, h: i32, flags: u32) -> i32;
+            }
+            if let Ok(RawWindowHandle::Win32(w)) = HasWindowHandle::window_handle(&*window).map(|h| h.as_raw()) {
+                let hwnd = w.hwnd.get();
+                cx.spawn(async move |_| {
+                    // SAFETY: HWND_TOPMOST, no move, resize or focus change.
+                    unsafe { SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0013); }
+                }).detach();
+            }
+        }
         let pl = active.clone();
         let view = cx.new(|cx| {
             let mut v = PlayerView::new(pl.clone(), false, cx);
