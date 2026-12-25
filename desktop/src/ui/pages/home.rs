@@ -349,19 +349,23 @@ impl HomePage {
                 if chip == 0 && crate::recommend::available() {
                     // no account: videos related to what was watched and searched here,
                     // with new uploads from local subscriptions mixed in
+                    let followed = !store::subscriptions().is_empty();
+                    // the channels are brought up to date while the rest loads
+                    let (done, ready) = std::sync::mpsc::channel();
+                    if followed && crate::feed::cached_feed(None).1.is_none_or(|o| crate::api::json::now() - o > 1800) {
+                        std::thread::spawn(move || {
+                            crate::feed::refresh(None, |_, _| {});
+                            let _ = done.send(());
+                        });
+                    } else {
+                        let _ = done.send(());
+                    }
                     let mut picks = crate::recommend::for_you();
                     if !picks.is_empty() {
-                        if !store::subscriptions().is_empty() {
-                            let (feed, _) = crate::feed::cached_feed(None);
-                            let mut subs = feed.into_iter().take(30).map(Item::Video);
-                            let mut out = Vec::new();
-                            for (i, it) in picks.drain(..).enumerate() {
-                                out.push(it);
-                                if i % 3 == 2 {
-                                    out.extend(subs.next());
-                                }
-                            }
-                            picks = out;
+                        if followed {
+                            // what comes later than this is there next time
+                            let _ = ready.recv_timeout(std::time::Duration::from_secs(3));
+                            picks = crate::recommend::with_followed(picks);
                         }
                         return Ok((freshen(picks), None));
                     }
@@ -382,7 +386,10 @@ impl HomePage {
                             // in here read as random videos in the feed
                             let items: Vec<Item> = feed.into_iter().take(80).map(Item::Video).collect();
                             // newest first, but one channel that uploads a lot doesn't fill the screen (#309)
-                            return Ok((freshen(crate::recommend::spread_by_channel(items)), None));
+                            if !items.is_empty() {
+                                return Ok((freshen(crate::recommend::spread_by_channel(items)), None));
+                            }
+                            // nothing could be collected: popular videos rather than an empty page
                         }
                     }
                     // no subscriptions: popular from several categories, interleaved

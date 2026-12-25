@@ -1269,6 +1269,8 @@ impl SettingsPage {
             .gap_6()
             .child(
                 card(cx)
+                    .child(row("Your channels on Home", "How much of Home comes from channels you subscribe to",
+                        segmented("home-share", &[("few".to_string(), "A little"), ("some".to_string(), "Balanced"), ("many".to_string(), "A lot")], s.home_share.clone(), |s, v| s.home_share = v, cx), cx))
                     .child(row("Hide Home feed", "Keep recommendations off Home until you select a category", switch("hhf", s.hide_home_feed, |s, v| s.hide_home_feed = v, cx), cx))
                     .child(row("Hide Shorts", "", switch("hs", s.hide_shorts, |s, v| s.hide_shorts = v, cx), cx))
                     .child(row("Hide live streams", "", switch("hl", s.hide_live, |s, v| s.hide_live = v, cx), cx))

@@ -76,7 +76,12 @@ class LibraryRepository(private val db: AppDatabase, private val settings: Setti
     fun isSubscribed(url: String): Flow<Boolean> = db.subscriptions().isSubscribed(url)
 
     suspend fun subscribe(url: String, name: String, avatar: String?) {
-        db.subscriptions().upsert(Subscription(channelUrl = url, channelId = url.substringAfterLast('/'), name = name, avatar = avatar))
+        // Followed already, as every account sync finds most channels: the day it was followed stays.
+        val old = db.subscriptions().get(url)
+        db.subscriptions().upsert(
+            old?.copy(name = name.ifBlank { old.name }, avatar = avatar ?: old.avatar)
+                ?: Subscription(channelUrl = url, channelId = url.substringAfterLast('/'), name = name, avatar = avatar),
+        )
     }
 
     suspend fun subscribe(c: ChannelItem) = subscribe(c.url, c.name, c.avatar)

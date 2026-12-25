@@ -210,6 +210,9 @@ interface SubscriptionDao {
     @Query("SELECT * FROM subscriptions")
     suspend fun list(): List<Subscription>
 
+    @Query("SELECT * FROM subscriptions WHERE channelUrl = :url")
+    suspend fun get(url: String): Subscription?
+
     @Query("SELECT EXISTS(SELECT 1 FROM subscriptions WHERE channelUrl = :url)")
     fun isSubscribed(url: String): Flow<Boolean>
 

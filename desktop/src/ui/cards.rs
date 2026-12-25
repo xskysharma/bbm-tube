@@ -993,6 +993,9 @@ fn bell_ring(channel_id: &str) -> Option<u64> {
 pub(crate) fn set_subscribed(c: &ChannelItem, on: bool, cx: &mut App) {
     if on {
         store::subscribe(&c.id, &c.name, c.avatar.as_deref());
+        // its videos are there by the time Home is opened again
+        let id = c.id.clone();
+        std::thread::spawn(move || crate::feed::refresh(Some(vec![id]), |_, _| {}));
         let mut last = JUST_SUBSCRIBED.lock();
         let serial = last.as_ref().map_or(0, |(_, serial, _)| serial + 1);
         *last = Some((c.id.clone(), serial, std::time::Instant::now()));

@@ -250,7 +250,7 @@ private fun ChannelBubble(s: Subscription, fresh: Boolean, onClick: () -> Unit) 
         Modifier.width(74.dp).pressable(onClick = onClick, sink = 0.93f, corner = 16.dp).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        RingedAvatar(s.avatar, 60.dp, fresh, s.name)
+        RingedAvatar(pictureOf(s), 60.dp, fresh, s.name)
         Spacer(Modifier.height(5.dp))
         Text(
             s.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,

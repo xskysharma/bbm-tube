@@ -28,7 +28,7 @@
   <releases>
     <release version="1.0.9" date="2026-12-25" type="stable">
       <description>
-        <p>A small window that takes any size you drag it to, "Time to spare", which picks videos that fit the minutes you have, new dialogs, menus and notices, and a proxy for blocked videos alone.</p>
+        <p>A small window that takes any size you drag it to, "Time to spare", which picks videos that fit the minutes you have, new dialogs, menus and notices, a Home that brings the videos of the channels you follow, and a proxy for blocked videos alone.</p>
       </description>
     </release>
     <release version="1.0.7" date="2026-12-25" type="stable">

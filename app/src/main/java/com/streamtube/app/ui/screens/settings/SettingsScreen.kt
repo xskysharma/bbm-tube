@@ -387,6 +387,10 @@ private fun contentItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
             "Home feed", feeds.map { it.second }, idx(feeds, s.homeFeed),
             optionDescriptions = listOf("Related to what you watch, mixed with new uploads from subscriptions", "Only the latest videos from channels you follow"),
         ) { e.set(K.homeFeed, feeds[it].first) },
+        *(if (s.homeFeed == "subscriptions") emptyArray() else arrayOf<PrefItem>(PrefItem.Choice(
+            "Your channels on Home", com.streamtube.app.data.HomeShare.entries.map { it.label }, com.streamtube.app.data.HomeShare.of(s.homeShare).ordinal,
+            description = "How much of Home comes from channels you subscribe to.", optionDescriptions = com.streamtube.app.data.HomeShare.entries.map { it.detail },
+        ) { e.set(K.homeShare, com.streamtube.app.data.HomeShare.entries[it].key) })),
         PrefItem.Toggle("Hide Explore chips", "Home shows only All and Recently uploaded", "Home shows Gaming, Music, Podcasts, Live and Movies", s.hideExplore) { e.set(K.hideExplore, it) },
         PrefItem.Group(e.context.getString(R.string.settings_group_hidden_videos)),
         PrefItem.Toggle("Hide Shorts", "Shorts are hidden from feeds, search and the Shorts shelf", "Shorts are shown", s.hideShorts) { e.set(K.hideShorts, it) },

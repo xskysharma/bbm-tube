@@ -31,6 +31,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.PersonRemove
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Check
@@ -87,7 +95,6 @@ import com.streamtube.app.ui.components.BackTopBar
 import com.streamtube.app.ui.components.Chip
 import com.streamtube.app.ui.components.GlassMenu
 import com.streamtube.app.ui.components.StateMessage
-import com.streamtube.app.ui.components.SubscribeButton
 import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.screens.tv.TvChannel
 import com.streamtube.app.ui.screens.tv.TvPills
@@ -108,6 +115,26 @@ internal fun newestUploads(feed: List<VideoItem>): Map<String, Long> {
     val newest = HashMap<String, Long>()
     for (v in feed) v.uploadedAt?.takeIf { it <= now }?.let { at -> if (at > (newest[v.channelUrl] ?: 0)) newest[v.channelUrl] = at }
     return newest
+}
+
+/** Each channel's newest upload, as the video itself. */
+internal fun newestVideos(feed: List<VideoItem>): Map<String, VideoItem> {
+    val now = System.currentTimeMillis()
+    return feed.filter { (it.uploadedAt ?: Long.MAX_VALUE) <= now }.groupBy { it.channelUrl }.mapValues { (_, v) -> v.maxBy { it.uploadedAt ?: 0 } }
+}
+
+/**
+ * The channel's picture. An imported list has none, so it is looked up the first time the channel is on
+ * the screen, and kept with the subscription.
+ */
+@Composable
+internal fun pictureOf(s: Subscription): String? {
+    val c = LocalContainer.current
+    val found by androidx.compose.runtime.produceState(s.avatar ?: c.youtube.knownAvatar(s.channelUrl), s.channelUrl, s.avatar) {
+        if (s.avatar != null) { value = s.avatar; return@produceState }
+        value = c.youtube.channelAvatar(s.channelUrl)?.also { c.db.subscriptions().setAvatar(s.channelUrl, it) }
+    }
+    return found
 }
 
 internal fun isFresh(at: Long?) = at != null && System.currentTimeMillis() - at < 86_400_000L
@@ -181,10 +208,14 @@ fun ChannelsScreen() {
     val grid = rememberLazyGridState()
 
     val newest = remember(feed) { newestUploads(feed) }
-    val shown = remember(subs, query, order, newest) {
-        order.sort(subs.orEmpty().filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }, newest)
+    val latest = remember(feed) { newestVideos(feed) }
+    val tiles = LocalSettings.current.subTiles && !television
+    var onlyNew by rememberSaveable { mutableStateOf(false) }
+    val fresh = remember(subs, newest) { subs.orEmpty().count { isFresh(newest[it.channelUrl]) } }
+    val shown = remember(subs, query, order, newest, onlyNew) {
+        order.sort(subs.orEmpty().filter { (query.isBlank() || it.name.contains(query.trim(), ignoreCase = true)) && (!onlyNew || isFresh(newest[it.channelUrl])) }, newest)
     }
-    val lettered = order.byName && query.isBlank() && shown.size >= 8
+    val lettered = order.byName && query.isBlank() && !onlyNew && !tiles && shown.size >= 8
     val entries = remember(shown, lettered) {
         if (!lettered) shown.map { Entry.Channel(it) }
         else shown.groupBy { SubOrder.letter(it.name) }.flatMap { (letter, list) -> listOf(Entry.Letter(letter)) + list.map { Entry.Channel(it) } }
@@ -197,7 +228,10 @@ fun ChannelsScreen() {
     }
 
     Column(Modifier.fillMaxSize()) {
-        BackTopBar(if (television) "Your channels" else "Subscriptions", subs?.let { "${it.size} channel${if (it.size == 1) "" else "s"}" }) {
+        BackTopBar(if (television) "Your channels" else "Subscriptions", subs?.let { "${it.size} channel${if (it.size == 1) "" else "s"}" + if (fresh > 0) ", $fresh with a new video" else "" }) {
+            if (!television) IconButton(onClick = { c.scope.launch { c.settings.set(K.subTiles, !tiles) } }) {
+                Icon(if (tiles) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView, if (tiles) "Show as a list" else "Show as large pictures")
+            }
             IconButton(onClick = { actions.openSettings("backup") }) { Icon(Icons.Outlined.FileUpload, "Import or export") }
         }
         if (subs?.isEmpty() == true) {
@@ -215,18 +249,23 @@ fun ChannelsScreen() {
                 Modifier.padding(top = 4.dp, bottom = 8.dp), contentPadding = PaddingValues(horizontal = 16.dp + com.streamtube.app.ui.sideRoom()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(SubOrder.entries.size) { i -> SubOrder.entries[i].let { o -> Chip(o.label, o == order, o.icon) { choose(o) } } }
+                item { OrderPill() }
+                item { Chip("All", !onlyNew) { onlyNew = false } }
+                if (fresh > 0 || onlyNew) item { Chip("New today  $fresh", onlyNew, Icons.Outlined.NewReleases) { onlyNew = !onlyNew; scope.launch { grid.scrollToItem(0) } } }
             }
         }
+        androidx.compose.runtime.LaunchedEffect(order) { if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0) }
         if (subs != null && shown.isEmpty()) {
+            if (onlyNew && query.isBlank()) { StateMessage(Icons.Outlined.Subscriptions, "Nothing new today", "Channels with a video from the last day show up here.", actionLabel = "Show all", onAction = { onlyNew = false }); return }
             StateMessage(Icons.Outlined.Search, "No channel by that name", "Check the spelling, or look for it on YouTube.", actionLabel = "Search YouTube", onAction = { actions.openSearch(query.trim()) })
             return
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val room = if (television) 0.dp else com.streamtube.app.ui.sideRoom()
             LazyVerticalGrid(
-                if (television) GridCells.Adaptive(96.dp) else GridCells.Adaptive(330.dp), Modifier.fillMaxSize(), state = grid,
-                contentPadding = PaddingValues(start = room + 8.dp, end = room + if (lettered && !television) 32.dp else 8.dp, bottom = 16.dp + LocalBarInset.current),
+                if (television) GridCells.Adaptive(96.dp) else if (tiles) GridCells.Adaptive(104.dp) else GridCells.Adaptive(330.dp), Modifier.fillMaxSize(), state = grid,
+                horizontalArrangement = Arrangement.spacedBy(if (television) 0.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(if (television) 0.dp else 8.dp),
+                contentPadding = PaddingValues(start = room + if (television) 8.dp else 14.dp, end = room + if (television) 8.dp else if (lettered) 34.dp else 14.dp, top = if (television) 0.dp else 4.dp, bottom = 16.dp + LocalBarInset.current),
             ) {
                 items(
                     entries, key = { if (it is Entry.Channel) it.channel.channelUrl else "letter ${(it as Entry.Letter).letter}" },
@@ -235,16 +274,26 @@ fun ChannelsScreen() {
                     when (e) {
                         is Entry.Letter -> LetterHeading(e.letter)
                         is Entry.Channel -> if (television) Box(contentAlignment = Alignment.Center) {
-                            TvChannel(e.channel.name, e.channel.avatar) { actions.openChannel(e.channel.channelUrl, e.channel.name) }
-                        } else ChannelRow(e.channel, newest[e.channel.channelUrl], Modifier.animateItem()) {
-                            scope.launch { c.library.unsubscribe(e.channel.channelUrl) }
-                            actions.toast("Unsubscribed from ${e.channel.name}", "Undo") { c.scope.launch { c.db.subscriptions().upsert(e.channel) } }
+                            TvChannel(e.channel.name, pictureOf(e.channel)) { actions.openChannel(e.channel.channelUrl, e.channel.name) }
+                        } else {
+                            val leave = {
+                                scope.launch { c.library.unsubscribe(e.channel.channelUrl) }
+                                actions.toast("Unsubscribed from ${e.channel.name}", "Undo") { c.scope.launch { c.db.subscriptions().upsert(e.channel) } }
+                            }
+                            val at = newest[e.channel.channelUrl]; val video = latest[e.channel.channelUrl]
+                            if (tiles) ChannelTile(e.channel, at, video, Modifier.animateItem(), leave) else ChannelRow(e.channel, at, video, Modifier.animateItem(), leave)
                         }
                     }
                 }
             }
             if (lettered && !television && letters.size > 1) {
-                val here by remember(letters) { derivedStateOf { letters.lastOrNull { it.second <= grid.firstVisibleItemIndex }?.first } }
+                val here by remember(letters) { derivedStateOf { 
+                    // The letter most of the page is about: the one a fifth of the way down, not the last row of the one before.
+                    val info = grid.layoutInfo
+                    val line = info.viewportStartOffset + (info.viewportEndOffset - info.viewportStartOffset) / 5
+                    val at = info.visibleItemsInfo.lastOrNull { it.offset.y <= line }?.index ?: grid.firstVisibleItemIndex
+                    letters.lastOrNull { it.second <= at }?.first
+                } }
                 LetterRail(letters.map { it.first }, here, Modifier.align(Alignment.CenterEnd).padding(end = room, bottom = LocalBarInset.current)) { letter ->
                     letters.firstOrNull { it.first == letter }?.let { scope.launch { grid.scrollToItem(it.second) } }
                 }
@@ -271,28 +320,81 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modi
 }
 
 @Composable
-private fun LetterHeading(letter: String) = Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun LetterHeading(letter: String) = Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 0.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(letter, style = TextStyle(brush = Brush.linearGradient(StreamTubeTheme.extra.glow), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold))
     Spacer(Modifier.width(12.dp))
     Box(Modifier.weight(1f).height(1.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)))
 }
 
+/** What can be done with a channel, behind one small button, so that its name has the room. */
 @Composable
-private fun ChannelRow(s: Subscription, newest: Long?, modifier: Modifier, onUnsubscribe: () -> Unit) {
+private fun ChannelMenu(s: Subscription, video: VideoItem?, open: Boolean, onClose: () -> Unit, onUnsubscribe: () -> Unit) {
+    val actions = LocalActions.current
+    GlassMenu(open, onClose) {
+        if (video != null) DropdownMenuItem({ Text("Play the newest video") }, { onClose(); actions.playVideo(video) }, leadingIcon = { Icon(Icons.Outlined.PlayArrow, null) })
+        DropdownMenuItem({ Text("Open channel") }, { onClose(); actions.openChannel(s.channelUrl, s.name) }, leadingIcon = { Icon(Icons.Outlined.Person, null) })
+        DropdownMenuItem({ Text("Share channel") }, { onClose(); actions.share(s.name, s.channelUrl) }, leadingIcon = { Icon(Icons.Outlined.Share, null) })
+        DropdownMenuItem({ Text("Unsubscribe") }, { onClose(); onUnsubscribe() }, leadingIcon = { Icon(Icons.Outlined.PersonRemove, null) })
+    }
+}
+
+@Composable
+private fun cardColour(fresh: Boolean) =
+    if (fresh) Brush.horizontalGradient(StreamTubeTheme.extra.glow.map { it.copy(alpha = 0.13f) }) else SolidColor(StreamTubeTheme.extra.chip.copy(alpha = 0.55f))
+
+@Composable
+private fun ChannelRow(s: Subscription, newest: Long?, video: VideoItem?, modifier: Modifier, onUnsubscribe: () -> Unit) {
     val actions = LocalActions.current
     val fresh = isFresh(newest)
+    var menu by remember { mutableStateOf(false) }
     Row(
-        modifier.fillMaxWidth().pressable(onClick = { actions.openChannel(s.channelUrl, s.name) }, sink = 0.98f, corner = 18.dp).padding(horizontal = 10.dp, vertical = 9.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(cardColour(fresh))
+            .pressable(onClick = { actions.openChannel(s.channelUrl, s.name) }, sink = 0.98f, corner = 22.dp).padding(start = 11.dp, top = 11.dp, bottom = 11.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RingedAvatar(s.avatar, 54.dp, fresh, s.name)
-        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            Text(s.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Format.uploadTime(LocalResources.current, newest, null)?.let {
-                Text("Last video $it", style = MaterialTheme.typography.bodySmall, color = if (fresh) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        RingedAvatar(pictureOf(s), 56.dp, fresh, s.name)
+        Column(Modifier.weight(1f).padding(start = 13.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(s.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (video != null) Text(video.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Format.uploadTime(LocalResources.current, newest, null)?.let { ago ->
+                Text(
+                    ago, style = MaterialTheme.typography.labelMedium, fontWeight = if (fresh) FontWeight.Bold else FontWeight.Medium,
+                    color = if (fresh) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                )
             }
         }
-        SubscribeButton(true, onUnsubscribe, compact = true)
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More about ${s.name}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            ChannelMenu(s, video, menu, { menu = false }, onUnsubscribe)
+        }
+    }
+}
+
+/** A channel as a large picture; holding it opens its menu. */
+@Composable
+private fun ChannelTile(s: Subscription, newest: Long?, video: VideoItem?, modifier: Modifier, onUnsubscribe: () -> Unit) {
+    val actions = LocalActions.current
+    val haptics = LocalHapticFeedback.current
+    val fresh = isFresh(newest)
+    var menu by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cardColour(fresh))
+                .combinedClickable(onLongClickLabel = "More", onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }) { actions.openChannel(s.channelUrl, s.name) }
+                .padding(horizontal = 8.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            RingedAvatar(pictureOf(s), 72.dp, fresh, s.name)
+            Text(
+                s.name, Modifier.padding(top = 9.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, minLines = 2, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            Text(
+                Format.uploadTime(LocalResources.current, newest, null) ?: "", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (fresh) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        ChannelMenu(s, video, menu, { menu = false }, onUnsubscribe)
     }
 }
 

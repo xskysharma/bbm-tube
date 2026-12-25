@@ -21,6 +21,8 @@ BBM-Tube is an independent YouTube client without adverts, and you don't need a 
 
 - **Resize the small window.** On Windows and Linux, drag any edge or corner; the picture keeps its shape, and **Shift** lets you change it. On Android, pinch the app's own small window or drag one of its lower corners. The size is remembered.
 - **Time to spare.** Turn a dial to the minutes you have, and BBM-Tube picks videos from your Home page and Watch later that end on time. It is first in the row above Home, and at the top right of the TV app.
+- **Home follows your channels.** Subscribe to a channel and its videos join Home, on every page as you scroll. New uploads come first, channels you watch often or have just followed get more room, and one busy channel can't fill the page. Watched videos stay away. **Settings → Your channels on Home** says how much: a little, balanced or a lot.
+- **A better channel list on Android.** Full names, the title of each channel's latest video, pictures for imported channels too, a **New today** filter, and a second view with large pictures. Everything else is behind the three dots.
 - **New dialogs, sheets and menus** on every platform: floating panels with large rows and wide buttons. On tablets and TVs they open at the side, within reach.
 - **Android TV.** Details show what plays next, the player's text stands out on bright pictures, and the TV can match its refresh rate to the video (**Settings → TV screen**, off at first).
 - **Blocked videos.** Windows and Linux can keep a proxy for those videos alone, as Android does, and Android now offers other uploads of the video too.

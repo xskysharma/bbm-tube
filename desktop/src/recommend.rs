@@ -109,6 +109,69 @@ fn channel_key(v: &VideoItem) -> String {
     v.channel_id.clone().filter(|id| !id.is_empty()).unwrap_or_else(|| v.channel_name.clone())
 }
 
+/// Home's picks with videos of followed channels in between, as many as Settings says.
+pub fn with_followed(picks: Vec<Item>) -> Vec<Item> {
+    let history = crate::store::history_list("", 1000);
+    let mut watches: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for h in &history {
+        *watches.entry(channel_key(&h.video)).or_default() += 1;
+    }
+    let mut skip: HashSet<String> = history.into_iter().map(|h| h.video.id).collect();
+    skip.extend(picks.iter().filter_map(|i| i.as_video()).map(|v| v.id.clone()));
+    let (feed, _) = crate::feed::cached_feed(None);
+    let line = followed_line(feed, &crate::store::subscriptions(), &skip, &watches, crate::api::json::now());
+    let every = match crate::store::settings_snapshot().home_share.as_str() { "few" => 5, "some" => 3, _ => 2 };
+    weave(picks, line, every)
+}
+
+/// Followed channels' videos in the order Home brings them: new ones first, more from channels that are
+/// watched often or were just followed, and a channel's third video far behind its first.
+fn followed_line(feed: Vec<VideoItem>, subs: &[crate::store::Subscription], skip: &HashSet<String>, watches: &std::collections::HashMap<String, usize>, now: i64) -> Vec<Item> {
+    const DAY: f64 = 86400.;
+    let weights: std::collections::HashMap<&str, (f64, bool)> = subs
+        .iter()
+        .map(|s| {
+            let just = ((now - s.added_at) as f64) < 7. * DAY;
+            let often = (1. + watches.get(&s.channel_id).copied().unwrap_or(0) as f64).ln().min(3.);
+            (s.channel_id.as_str(), (1. + often + if just { 2. } else { 0. }, just))
+        })
+        .collect();
+    let mut nth: std::collections::HashMap<String, i32> = std::collections::HashMap::new();
+    let mut scored: Vec<(f64, VideoItem)> = Vec::new();
+    // the feed comes newest first
+    for v in feed {
+        if v.is_short || v.is_upcoming || skip.contains(&v.id) {
+            continue;
+        }
+        let Some(&(weight, just)) = v.channel_id.as_deref().and_then(|id| weights.get(id)) else { continue };
+        let n = nth.entry(channel_key(&v)).or_default();
+        let age = v.published_ts.map_or(30. * DAY, |at| ((now - at) as f64).max(0.));
+        let turn = *n;
+        *n += 1;
+        // the latest two always count: a channel that rarely uploads would never be seen otherwise
+        if age > 45. * DAY && !just && turn > 1 {
+            continue;
+        }
+        scored.push((weight * 0.55f64.powi(turn) / (1. + age / (4. * DAY)), v));
+    }
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+    spread_by_channel(scored.into_iter().map(|(_, v)| Item::Video(v)).collect())
+}
+
+/// One of `mine` in every `every`; of what is left of `mine`, a few more rows follow.
+fn weave(others: Vec<Item>, mine: Vec<Item>, every: usize) -> Vec<Item> {
+    let mut out = Vec::with_capacity(others.len() + mine.len());
+    let mut mine = mine.into_iter();
+    for (i, item) in others.into_iter().enumerate() {
+        out.push(item);
+        if (i + 1) % (every - 1).max(1) == 0 {
+            out.extend(mine.next());
+        }
+    }
+    out.extend(mine.take(24));
+    out
+}
+
 /// Keeps the order, but holds a channel's video back while that channel already
 /// has two among the last eight, so one channel that uploads a lot can't fill the
 /// screen (#309). Nothing is dropped: held-back videos come once there's room.
@@ -166,6 +229,27 @@ mod tests {
     fn varied_feeds_keep_their_order() {
         let items = vec![v("1", "a"), v("2", "b"), v("3", "a"), v("4", "c")];
         assert_eq!(channels(&spread_by_channel(items)), "abac");
+    }
+
+    #[test]
+    fn followed_channels_share_home() {
+        let now = 1_000_000_000;
+        let video = |ch: &str, n: i64, days: i64| VideoItem { id: format!("{ch}{n}"), channel_id: Some(ch.into()), published_ts: Some(now - days * 86400), ..Default::default() };
+        let sub = |id: &str, days: i64| crate::store::Subscription { channel_id: id.into(), name: id.into(), avatar: None, added_at: now - days * 86400 };
+        let mut feed: Vec<VideoItem> = (0..20).map(|n| video("busy", n, 0)).collect();
+        feed.extend((0..5).map(|n| video("new", n, 60 + n)));
+        feed.extend((0..5).map(|n| video("rare", n, 300 + n)));
+        feed.push(video("gone", 0, 0));
+        let subs = [sub("busy", 100), sub("new", 1), sub("rare", 100)];
+        let line = followed_line(feed, &subs, &HashSet::from(["busy0".to_string()]), &Default::default(), now);
+        let ids: Vec<&str> = line.iter().filter_map(|i| i.as_video()).map(|v| v.id.as_str()).collect();
+        assert!(!ids.contains(&"busy0") && !ids.contains(&"gone0"), "{ids:?}");
+        assert_eq!(ids.iter().filter(|i| i.starts_with("new")).count(), 5);
+        assert_eq!(ids.iter().filter(|i| i.starts_with("rare")).count(), 2);
+        assert!(ids[..4].iter().any(|i| i.starts_with("new")), "{ids:?}");
+        let page = weave((0..6).map(|n| v(&format!("o{n}"), "x")).collect(), line, 2);
+        let from: Vec<bool> = page[..8].iter().filter_map(|i| i.as_video()).map(|v| v.channel_id.as_deref() == Some("x")).collect();
+        assert_eq!(from, [true, false, true, false, true, false, true, false]);
     }
 }
 

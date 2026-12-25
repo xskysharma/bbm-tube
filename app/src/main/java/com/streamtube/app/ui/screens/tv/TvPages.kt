@@ -128,7 +128,7 @@ fun TvSubscriptions(
                 }
                 if (refreshing) Box(Modifier.padding(horizontal = 12.dp).fillMaxWidth(done.coerceIn(0.02f, 1f)).height(3.dp).background(MaterialTheme.colorScheme.primary))
                 LazyRow(Modifier.focusRestorer().focusGroup(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-                    items(subs.orEmpty().size, key = { subs!![it].channelUrl }) { i -> subs!![i].let { ch -> TvChannel(ch.name, ch.avatar) { actions.openChannel(ch.channelUrl, ch.name) } } }
+                    items(subs.orEmpty().size, key = { subs!![it].channelUrl }) { i -> subs!![i].let { ch -> TvChannel(ch.name, com.streamtube.app.ui.screens.subscriptions.pictureOf(ch)) { actions.openChannel(ch.channelUrl, ch.name) } } }
                 }
                 TvPills(chips + groups, if (group != null) chips.size + groups.indexOf(group) else chip) { if (it < chips.size) onChip(it) else onGroup(groups[it - chips.size]) }
             }

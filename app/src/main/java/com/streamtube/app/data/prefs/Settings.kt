@@ -62,6 +62,8 @@ data class AppSettings(
     val contentLanguage: String = "",
     // Feed & layout
     val homeFeed: String = "foryou",
+    /** How much of Home comes from followed channels, see [com.streamtube.app.data.HomeShare]. */
+    val homeShare: String = "many",
     val hideShorts: Boolean = false,
     val hideLive: Boolean = false,
     val hideUpcoming: Boolean = false,
@@ -206,6 +208,8 @@ data class AppSettings(
     val subGroups: String = "",
     /** The order of the subscribed channels, a [com.streamtube.app.data.SubOrder] key. */
     val subOrder: String = "az",
+    /** The channel list as large pictures instead of rows. */
+    val subTiles: Boolean = false,
     val filterComments: Boolean = false,
     /** A [com.streamtube.app.player.SoundPreset]'s key. */
     val equaliser: String = "",
@@ -236,6 +240,7 @@ object K {
     val region = stringPreferencesKey("region")
     val contentLanguage = stringPreferencesKey("content_language")
     val homeFeed = stringPreferencesKey("home_feed")
+    val homeShare = stringPreferencesKey("home_share")
     val hideShorts = booleanPreferencesKey("hide_shorts")
     val hideLive = booleanPreferencesKey("hide_live")
     val hideUpcoming = booleanPreferencesKey("hide_upcoming")
@@ -348,6 +353,7 @@ object K {
     val dlCutSponsors = booleanPreferencesKey("dl_cut_sponsors")
     val subGroups = stringPreferencesKey("sub_groups")
     val subOrder = stringPreferencesKey("sub_order")
+    val subTiles = booleanPreferencesKey("sub_tiles")
     val filterComments = booleanPreferencesKey("filter_comments")
     val equaliser = stringPreferencesKey("equaliser")
     val autoBackupDays = intPreferencesKey("auto_backup_days")
@@ -384,6 +390,7 @@ fun Preferences.toSettings(): AppSettings {
         region = this[K.region] ?: d.region,
         contentLanguage = this[K.contentLanguage] ?: d.contentLanguage,
         homeFeed = this[K.homeFeed] ?: d.homeFeed,
+        homeShare = this[K.homeShare] ?: d.homeShare,
         hideShorts = this[K.hideShorts] ?: d.hideShorts,
         hideLive = this[K.hideLive] ?: d.hideLive,
         hideUpcoming = this[K.hideUpcoming] ?: d.hideUpcoming,
@@ -496,6 +503,7 @@ fun Preferences.toSettings(): AppSettings {
         dlCutSponsors = this[K.dlCutSponsors] ?: d.dlCutSponsors,
         subGroups = this[K.subGroups] ?: d.subGroups,
         subOrder = this[K.subOrder] ?: d.subOrder,
+        subTiles = this[K.subTiles] ?: d.subTiles,
         filterComments = this[K.filterComments] ?: d.filterComments,
         equaliser = this[K.equaliser] ?: d.equaliser,
         autoBackupDays = this[K.autoBackupDays] ?: d.autoBackupDays,

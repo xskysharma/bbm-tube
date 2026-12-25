@@ -32,7 +32,7 @@ class Engagement(private val c: AppContainer) {
     }
 
     suspend fun subscribe(channelUrl: String, name: String, avatar: String?, on: Boolean): String? {
-        if (on) c.library.subscribe(channelUrl, name, avatar) else c.library.unsubscribe(channelUrl)
+        if (on) { c.library.subscribe(channelUrl, name, avatar); c.feed.collect(channelUrl) } else c.library.unsubscribe(channelUrl)
         val id = channelUrl.substringAfter("/channel/", "").substringBefore('/').substringBefore('?')
         if (!c.account.signedIn || !id.startsWith("UC")) return null
         return try { c.account.setSubscribed(id, on); null } catch (e: Exception) { "Saved here, but YouTube didn't update: ${describe(e)}" }

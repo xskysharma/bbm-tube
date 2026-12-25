@@ -223,6 +223,8 @@ pub struct Settings {
     pub ryd: bool,
     // Distraction-free / content filtering
     pub hide_home_feed: bool,
+    /// How much of Home comes from followed channels: "few", "some" or "many".
+    pub home_share: String,
     pub hide_shorts: bool,
     pub hide_live: bool,
     pub hide_upcoming: bool,
@@ -455,6 +457,7 @@ impl Default for Settings {
             dearrow_thumbnails: false,
             ryd: true,
             hide_home_feed: false,
+            home_share: "many".into(),
             hide_shorts: false,
             hide_live: false,
             hide_upcoming: false,

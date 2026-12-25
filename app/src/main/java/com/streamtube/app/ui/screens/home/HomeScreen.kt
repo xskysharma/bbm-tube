@@ -153,11 +153,13 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     private val personal = com.streamtube.app.data.PersonalFeed(
         c.db, c.account,
         search = { q -> c.youtube.search(q, SearchFilter.Videos).items },
+        every = { com.streamtube.app.data.HomeShare.of(c.settings.current.homeShare).every },
+        collect = { c.feed.ready(it) },
     )
 
     /**
-     * Rebuilds "All" when something new was watched since it was built (like YouTube's Home after
-     * watching), unless the user is reading further down the feed.
+     * Rebuilds "All" when something new was watched, or a channel was followed or left, since it was
+     * built (like YouTube's Home after watching), unless the user is reading further down the feed.
      */
     fun refreshIfWatchedSince() {
         val pager = pagers[HomeTab.ForYou] ?: return
@@ -167,20 +169,26 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         if (g != null && g.firstVisibleItemIndex > 2) return
         viewModelScope.launch {
             val latest = c.db.history().recent(1).firstOrNull()?.videoId
-            if (latest != null && latest != personal.builtFrom && c.settings.current.homeFeed != "subscriptions") pager.load(refresh = true)
+            val channels = c.db.subscriptions().list().map { it.channelUrl }.toHashSet()
+            val watched = latest != null && latest != personal.builtFrom && c.settings.current.homeFeed != "subscriptions"
+            if (watched || channels != builtWith) pager.load(refresh = true)
         }
     }
 
     private fun morePage(): org.schabi.newpipe.extractor.Page? =
         if (personal.hasMore) org.schabi.newpipe.extractor.Page("streamtube:home") else null
 
+    private var builtWith: Set<String> = emptySet()
+
     private suspend fun forYou(): List<ContentItem> {
         val s = c.settings.current
+        builtWith = c.db.subscriptions().list().map { it.channelUrl }.toHashSet()
         if (s.homeFeed == "subscriptions") {
+            c.feed.ready(4_000)
             val feed = c.db.feed().latest(200)
             if (feed.isNotEmpty()) {
                 val avatars = c.db.subscriptions().list().associate { it.channelUrl to it.avatar }
-                return feed.map { it.toVideo(avatars[it.channelUrl]) }
+                return com.streamtube.app.data.SubscriptionMix.spread(feed.map { it.toVideo(avatars[it.channelUrl]) }, apart = 1)
             }
         }
         // What the user watched and searched for leads, mixed with the account's recommendations.
