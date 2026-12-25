@@ -1,0 +1,27 @@
+name: BBM 2.10 source snapshot
+on:
+  push:
+    branches: [inspect-2100]
+    paths: ['.github/workflows/android-review.yml']
+permissions:
+  contents: read
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: bc8e1d7d1303a64054bf49e403cc356fda396e35
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sources-2100
+          retention-days: 1
+          path: |
+            app/src/**/*.kt
+            app/build.gradle.kts
+            desktop/src/**/*.rs
+            desktop/Cargo.*
+            .github/workflows/*.yml
+            README.md
+          include-hidden-files: true
