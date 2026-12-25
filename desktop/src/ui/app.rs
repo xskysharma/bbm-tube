@@ -5232,6 +5232,7 @@ impl AppView {
                     .flex_1()
                     .min_w_0()
                     .child(div().text_2xl().font_weight(FontWeight::BOLD).text_color(p.text).child(t("A new BBM-Tube is here")))
+                    .child(div().text_xs().text_color(p.text2).child("Developed by Aakash Sharma"))
                     .child(
                         div()
                             .mt_2()

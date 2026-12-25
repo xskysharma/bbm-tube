@@ -762,14 +762,13 @@ impl Render for PipView {
                     .flex()
                     .items_center()
                     .justify_end()
-                    .invisible()
-                    .group_hover("pip", |s| s.visible())
+                    // Make return and resize discoverable without a mouse.
                     .bg(linear_gradient(
                         180.,
-                        linear_color_stop(hsla(0., 0., 0., 0.6), 0.),
+                        linear_color_stop(hsla(0.64, 0.3, 0.06, 0.82), 0.),
                         linear_color_stop(hsla(0., 0., 0., 0.), 1.),
                     ))
-                    .child(div().pl_1().child(crate::player::view::expand_button(self.player.clone())))
+                    .child(div().pl_1().rounded_full().bg(hsla(0., 0., 0., 0.42)).child(crate::player::view::expand_button(self.player.clone())))
                     .child(strip_button("pip-stop", "stop-fill", "Stop and close").on_click(cx.listener(|this, _, window, cx| {
                         cx.stop_propagation();
                         this.player.update(cx, |p, cx| p.stop(cx));
