@@ -578,7 +578,7 @@ impl Render for HomePage {
         if !s.hide_explore {
             for (i, (name, _)) in EXPLORE.iter().enumerate() {
                 chips.push(
-                    chip(SharedString::from(format!("chip-{i}")), t(name), self.chip == i + 1, cx)
+                    chip_with(SharedString::from(format!("chip-{i}")), ["music", "gaming", "news", "sports", "live", "fashion", "learning"].get(i).copied(), t(name), self.chip == i + 1, cx)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.chip = i + 1;
                             this.load(cx);

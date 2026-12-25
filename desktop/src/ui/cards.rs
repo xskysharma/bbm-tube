@@ -154,10 +154,22 @@ fn badge(v: &VideoItem, cx: &App) -> Option<AnyElement> {
     )
 }
 
+/// The full 1280x720 picture behind a list's small or squeezed copy of it, for videos
+/// that have one of YouTube's usual addresses. Not every video has it.
+fn original(url: &str) -> Option<String> {
+    let (_, rest) = url.split_once(".ytimg.com/vi/").or_else(|| url.split_once(".ytimg.com/vi_webp/"))?;
+    let (id, file) = rest.split_once('/')?;
+    let name = file.split(['?', '.']).next()?;
+    let known = matches!(name, "default" | "mqdefault" | "hqdefault" | "sddefault" | "hq720");
+    (id.len() == 11 && known && file != "hq720.jpg").then(|| format!("https://i.ytimg.com/vi/{id}/hq720.jpg"))
+}
+
 pub fn thumbnail(v: &VideoItem, url: String, w: Pixels, h: Pixels, radius: Pixels, cx: &App) -> Div {
     let p = pal(cx);
     let progress = watched_progress(&v.id, cx);
     let radius = radius * thumbnail_corner_scale();
+    // small ones in side lists are sharp enough as they are
+    let url = if w >= px(240.) && url == v.thumbnail { original(&url).unwrap_or(url) } else { url };
     div()
         .relative()
         .w(w)
@@ -172,7 +184,7 @@ pub fn thumbnail(v: &VideoItem, url: String, w: Pixels, h: Pixels, radius: Pixel
         // overflow_hidden clips to a rectangle, so the image rounds its own corners
         .child({
             let image = img(SharedString::from(url.clone())).lazy().size_full().rounded(radius).aspect_ratio(w / h).object_fit(ObjectFit::Cover);
-            // a DeArrow frame the thumbnail service can't give falls back to YouTube's (#585)
+            // a video without the large picture, or a DeArrow frame the thumbnail service can't give falls back to YouTube's (#585)
             if url != v.thumbnail && !v.thumbnail.is_empty() {
                 let original = SharedString::from(v.thumbnail.clone());
                 image.with_fallback(move || img(original.clone()).lazy().size_full().rounded(radius).aspect_ratio(w / h).object_fit(ObjectFit::Cover).into_any_element())
@@ -198,32 +210,6 @@ pub fn thumbnail(v: &VideoItem, url: String, w: Pixels, h: Pixels, radius: Pixel
                     .child(div().h_full().w(relative(pr)).rounded_full().bg(p.accent)),
             )
         })
-}
-
-pub fn download_menu_items(video: &VideoItem, anchor: Point<Pixels>) -> Vec<MenuItem> {
-    let mut items: Vec<_> = crate::downloads::FORMATS
-        .iter()
-        .map(|&(format, label, group)| {
-            let video = video.clone();
-            let icon = if format == "audio" { "music" } else { "film" };
-            MenuItem::new(icon, t(label), move |_, cx| {
-                crate::downloads::start(video.clone(), Some(format.into()), cx);
-            })
-            // lines between the recommended, MP4, any-codec and audio-only groups
-            .divider(group)
-        })
-        .collect();
-    for (i, &(format, label)) in crate::downloads::TRANSCRIPTS.iter().enumerate() {
-        let video = video.clone();
-        items.push(
-            MenuItem::new("captions", t(label), move |window, cx| {
-                super::transcript_menu::open_picker(anchor, &video, format, window, cx);
-            })
-            // the transcripts are a group of their own
-            .divider(i == 0),
-        );
-    }
-    items
 }
 
 pub fn video_menu_items(v: &VideoItem) -> Vec<MenuItem> {
@@ -277,8 +263,8 @@ fn video_menu_items_with(v: &VideoItem, save_to_watch_later: bool) -> Vec<MenuIt
         crate::ui::app::open_save_dialog(v3.clone(), window, cx);
     }));
     let v4 = v.clone();
-    items.push(MenuItem::new("download", t("Download"), move |_, cx| {
-        crate::downloads::start(v4.clone(), None, cx);
+    items.push(MenuItem::new("download", t("Download…"), move |window, cx| {
+        crate::ui::app::open_download_dialog(v4.clone(), window, cx);
     }));
     let v5 = v.clone();
     extras.push(MenuItem::new("external-link", t("Open in external player"), move |_, cx| {
@@ -477,8 +463,10 @@ fn hover_backdrop(cx: &App) -> impl IntoElement {
         .bottom(px(-8.))
         .left(px(-8.))
         .right(px(-8.))
-        .rounded_xl()
-        .bg(p.surface)
+        .rounded_3xl()
+        .bg(p.wash(0.20))
+        .border_1()
+        .border_color(p.accent.opacity(0.35))
         .invisible()
         .group_hover("card", |s| s.visible())
 }
@@ -595,7 +583,7 @@ pub fn video_card(v: &VideoItem, width: Pixels, show_channel: bool, cx: &mut App
             navigate(route.clone(), window, cx)
         })
         .child(hover_backdrop(cx))
-        .child(thumbnail(v, thumb, width, h, px(12.), cx))
+        .child(thumbnail(v, thumb, width, h, px(16.), cx))
         .when(s.hide_button_on_cards, |d| d.child(hide_button(SharedString::from(format!("vh-{}", v.id)), v, cx)))
         .child(
             div()
@@ -1267,4 +1255,19 @@ pub fn grid_columns(avail: Pixels, min_card: f32, gap: Pixels) -> (usize, Pixels
     let cols = if cfg > 0 { cfg } else { (((w + gap) / (min_card + gap)).floor() as usize).clamp(1, 6) };
     let card = (w - gap * (cols as f32 - 1.0)) / cols as f32;
     (cols, px(card.floor() - 1.0))
+}
+
+#[cfg(test)]
+mod original_tests {
+    use super::original;
+
+    #[test]
+    fn small_copies_lead_to_the_full_picture() {
+        let full = Some("https://i.ytimg.com/vi/dQw4w9WgXcQ/hq720.jpg".to_string());
+        assert_eq!(original("https://i.ytimg.com/vi/dQw4w9WgXcQ/hq720.jpg?sqp=-oay&rs=AOn4"), full);
+        assert_eq!(original("https://i9.ytimg.com/vi_webp/dQw4w9WgXcQ/mqdefault.webp"), full);
+        for same in ["https://i.ytimg.com/vi/dQw4w9WgXcQ/hq720.jpg", "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq720_custom_1.jpg?a", "https://i.ytimg.com/vi/dQw4w9WgXcQ/oar2.jpg", "https://yt3.ggpht.com/abc=s88", ""] {
+            assert_eq!(original(same), None);
+        }
+    }
 }

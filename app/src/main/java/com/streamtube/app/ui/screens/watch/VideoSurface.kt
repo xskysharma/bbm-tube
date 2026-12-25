@@ -3,6 +3,8 @@ package com.streamtube.app.ui.screens.watch
 import android.graphics.Color
 import android.graphics.Typeface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
@@ -20,17 +22,23 @@ fun VideoSurface(
     captionScale: Float = 1f,
     captionBackground: Boolean = true,
     showCaptions: Boolean = true,
+    /** This is the picture that screenshots and the glow are taken from. */
+    main: Boolean = true,
 ) {
+    // The small window over other apps has the picture while it is open.
+    val container = com.streamtube.app.ui.LocalContainer.current
+    val given by container.floating.shown.collectAsState()
+    val mine = player.takeUnless { given && player === container.player.player }
     AndroidView(
         factory = { ctx ->
             (android.view.LayoutInflater.from(ctx).inflate(com.streamtube.app.R.layout.player_texture_view, null, false) as PlayerView).apply {
                 useController = false
-                this.player = player
+                this.player = mine
             }
         },
         update = { view ->
-            if (view.player !== player) view.player = player
-            com.streamtube.app.player.VideoFrames.attach(view.videoSurfaceView as? android.view.TextureView)
+            if (view.player !== mine) view.player = mine
+            if (main) com.streamtube.app.player.VideoFrames.attach(view.videoSurfaceView as? android.view.TextureView)
             view.resizeMode = if (zoom) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
             view.subtitleView?.apply {
                 // WebVTT lines count from the very bottom; keep them off the edge.

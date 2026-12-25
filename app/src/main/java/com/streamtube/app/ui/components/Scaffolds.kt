@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -108,16 +109,16 @@ fun HideOnScrollScaffold(
             Modifier.fillMaxWidth()
                 .offset { IntOffset(0, offset.value.roundToInt()) }
                 .onSizeChanged { headerHeight = it.height }
-                .background(MaterialTheme.colorScheme.background)
+                .background(MaterialTheme.colorScheme.background).pageLight()
         ) { header() }
-        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(MaterialTheme.colorScheme.background))
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(MaterialTheme.colorScheme.background).pageLight())
     }
 }
 
 @Composable
 fun AppLogo(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.ic_logo_badge), null, Modifier.size(32.dp))
+        Image(wovenPicture(R.drawable.ic_logo_badge), null, Modifier.size(32.dp))
         Spacer(Modifier.width(6.dp))
         Text(
             buildAnnotatedString {
@@ -149,6 +150,7 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
             }) { Icon(Icons.Outlined.VisibilityOff, "Incognito is on. Turn it off", tint = MaterialTheme.colorScheme.primary) }
         }
         IconButton(onClick = { actions.openSearch() }) { Icon(Icons.Outlined.Search, stringResource(R.string.action_search)) }
+        IconButton(onClick = { actions.listen() }) { Icon(Icons.Outlined.Mic, "Search by voice") }
         IconButton(onClick = { actions.openSettings() }) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings)) }
     }
 }
@@ -157,6 +159,8 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
 @Composable
 fun BackTopBar(title: String, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
     val app = LocalActions.current
+    // The remote has its own Back key.
+    if (com.streamtube.app.ui.LocalTelevision.current) return com.streamtube.app.ui.screens.tv.TvHeader(title, subtitle, actions)
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

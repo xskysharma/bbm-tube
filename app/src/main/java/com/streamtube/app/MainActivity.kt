@@ -1,5 +1,8 @@
 package com.streamtube.app
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.streamtube.app.ui.isTelevision
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
@@ -71,25 +74,19 @@ class MainActivity : ComponentActivity(), ActivityHooks {
 
     override val isInPictureInPicture: Boolean get() = pip
 
-    private val television by lazy {
-        (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
-            android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
-            packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
-    }
+    private val television by lazy { isTelevision() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) handleIntent(intent)
+        val sizes = container.settings.settings.map { it.uiScale }.distinctUntilChanged()
         setContent {
-            val density = androidx.compose.ui.platform.LocalDensity.current
             val config = androidx.compose.ui.platform.LocalConfiguration.current
-            val scale = if (television) com.streamtube.app.ui.tvScale(config.screenWidthDp, config.screenHeightDp) else 1f
-            androidx.compose.runtime.CompositionLocalProvider(
-                com.streamtube.app.ui.LocalTelevision provides television,
-                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density * scale, density.fontScale)
-            ) {
-                StreamTubeRoot(container, this, links, playerRequests, downloadRequests)
+            val size by sizes.collectAsState(container.settings.current.uiScale)
+            val scale = (if (television) com.streamtube.app.ui.tvScale(config.screenWidthDp, config.screenHeightDp) else 1f) * size / 100f
+            androidx.compose.runtime.CompositionLocalProvider(com.streamtube.app.ui.LocalTelevision provides television) {
+                com.streamtube.app.ui.Scaled(scale) { StreamTubeRoot(container, this, links, playerRequests, downloadRequests) }
             }
         }
         playerListener = object : Player.Listener {
@@ -221,16 +218,38 @@ class MainActivity : ComponentActivity(), ActivityHooks {
 
     private val hasPip by lazy { packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE) }
 
-    override val enterPip: (() -> Unit)? get() = if (!hasPip) null else ({
+    override val enterPip: (() -> Unit)? get() = if (!hasPip && !container.floating.ready && !television) null else ({
         ensureMediaSession()
+        when {
+            container.floating.show(byRemote = television) -> {
+                if (television) say("Play/Pause on the remote brings these buttons back. Open BBM-Tube to return to the video")
+                moveTaskToBack(true)
+            }
+            hasPip -> {
+                if (television) say("Hold Home on the remote to pause, stop or open the small window")
+                enterSystemPip()
+            }
+            else -> {
+                say("This TV has no picture-in-picture of its own. Allow BBM-Tube to display over other apps, then press the button again")
+                val page = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+                runCatching { startActivity(page.setData(android.net.Uri.fromParts("package", packageName, null))) }
+                    .recoverCatching { startActivity(page.setData(null)) }
+                    .onFailure { say("In the TV's settings, open Apps, Special app access, Display over other apps, and allow BBM-Tube") }
+            }
+        }
+    })
+
+    private fun say(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
+
+    private fun enterSystemPip() {
         val opened = runCatching { enterPictureInPictureMode(pipParams()) }.getOrDefault(false)
         if (!opened) android.widget.Toast.makeText(this, "Allow picture-in-picture for BBM-Tube in Android's settings", android.widget.Toast.LENGTH_LONG).show()
-    })
+    }
 
     private fun pipAllowed(): Boolean {
         val s = container.settings.current
         val st = container.player.state.value
-        return !container.player.keepInBackground && s.autoPip && st.current != null && !st.audioOnly && container.player.player.isPlaying  && hasPip
+        return !container.player.keepInBackground && s.autoPip && st.current != null && !st.audioOnly && container.player.player.isPlaying && (hasPip || container.floating.ready)
     }
 
     override fun setPipSourceRect(rect: android.graphics.Rect?) {
@@ -247,16 +266,18 @@ class MainActivity : ComponentActivity(), ActivityHooks {
             .setAspectRatio(Rational((ratio * 1000).toInt(), 1000))
             .setActions(
                 listOfNotNull(
-                    remoteAction(com.streamtube.app.R.drawable.ic_pip_background, "Play in background", 4),
+                    // A TV shows no notification with the controls, so its window offers Stop instead.
+                    if (television) null else remoteAction(com.streamtube.app.R.drawable.ic_pip_background, "Play in background", 4),
                     // Most devices show three buttons.
                     remoteAction(android.R.drawable.ic_media_rew, "Back 10 seconds", 1).takeIf { maxNumPictureInPictureActions > 3 },
                     if (playing) remoteAction(android.R.drawable.ic_media_pause, "Pause", 2) else remoteAction(android.R.drawable.ic_media_play, "Play", 2),
                     remoteAction(android.R.drawable.ic_media_ff, "Forward 10 seconds", 3),
+                    if (television) remoteAction(com.streamtube.app.R.drawable.ic_pip_stop, "Stop", 5) else null,
                 )
             )
         pipSourceRect?.takeIf { !it.isEmpty }?.let { b.setSourceRectHint(it) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            b.setAutoEnterEnabled(pipAllowed())
+            b.setAutoEnterEnabled(pipAllowed() && !container.floating.ready)
             b.setSeamlessResizeEnabled(true)
         }
         return b.build()
@@ -283,7 +304,9 @@ class MainActivity : ComponentActivity(), ActivityHooks {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && pipAllowed()) {
+        if (container.floating.ready) {
+            if (pipAllowed()) { ensureMediaSession(); container.floating.show() }
+        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && pipAllowed()) {
             runCatching { enterPictureInPictureMode(pipParams()) }
         }
     }
@@ -329,6 +352,11 @@ class MainActivity : ComponentActivity(), ActivityHooks {
                     if (isInPictureInPictureMode) listenInBackground()
                     return
                 }
+                5 -> {
+                    m.stop()
+                    if (isInPictureInPictureMode) finish()
+                    return
+                }
             }
             updatePipParams()
         }
@@ -340,11 +368,19 @@ class MainActivity : ComponentActivity(), ActivityHooks {
         exitListener?.disable()
         window.decorView.removeCallbacks(exitIfUpright)
         exitPending = false
+        // Android can take ten seconds to tell an app that it has left the screen; the sound must not go on that long.
+        if (television) window.decorView.postDelayed(leftTv, 700)
+    }
+
+    private val leftTv = Runnable {
+        if (!isInPictureInPictureMode && !container.floating.shown.value) container.player.player.pause()
     }
 
     override fun onResume() {
         super.onResume()
+        window.decorView.removeCallbacks(leftTv)
         if (!isInPictureInPictureMode) {
+            container.floating.hide()
             container.player.keepInBackground = false
             updatePipParams()
         }

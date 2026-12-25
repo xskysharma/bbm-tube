@@ -47,6 +47,8 @@ pub struct Settings {
     pub app_language: AppLanguage,
     pub accent: u32,
     pub glass_theme: bool,
+    /// how much shows through the glass: "clear", "balanced" or "solid"
+    pub glass_look: String,
     pub start_page: String,
     pub minimize_to_tray: bool,
     /// start the app when Windows starts (an entry under HKCU\...\Run)
@@ -70,6 +72,8 @@ pub struct Settings {
     /// open picture-in-picture when the main window loses focus while a video plays,
     /// and close it again when the window gets it back (like Chrome)
     pub auto_pip: bool,
+    /// The picture-in-picture window's size: small, medium or large
+    pub pip_size: String,
     /// show the mini player when the watch page's video is scrolled off screen
     pub scroll_mini_player: bool,
     pub default_quality: u32,
@@ -284,7 +288,8 @@ impl Default for Settings {
             theme: "dark".into(),
             app_language: AppLanguage::default(),
             accent: 0xff0033,
-            glass_theme: false,
+            glass_theme: true,
+            glass_look: "balanced".into(),
             start_page: "home".into(),
             minimize_to_tray: false,
             start_with_windows: false,
@@ -301,6 +306,7 @@ impl Default for Settings {
             theater_full_height: false,
             pip_always_on_top: false,
             auto_pip: false,
+            pip_size: "medium".into(),
             scroll_mini_player: true,
             default_quality: 1080,
             codec_pref: "vp9".into(),

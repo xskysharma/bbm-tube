@@ -5,8 +5,7 @@ use crate::i18n::{t as translate, tf};
 use crate::api::json::format_duration;
 use crate::api::services;
 use crate::store;
-use crate::ui::app::{Route, UiState, navigate, open_menu};
-use crate::ui::cards::download_menu_items;
+use crate::ui::app::{Route, UiState, navigate};
 use crate::ui::{icon, icon_button, pal};
 use gpui_kit::*;
 use gpui_kit::prelude::*;
@@ -1107,9 +1106,9 @@ impl Render for PlayerView {
                     .occlude()
                     .tooltip(|window, cx| component::tooltip::Tooltip::new(translate("Download")).build(window, cx))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(move |ev, window, cx| {
+                    .on_click(move |_, window, cx| {
                         cx.stop_propagation();
-                        open_menu(ev.position(), download_menu_items(&video, ev.position()), window, cx);
+                        crate::ui::app::open_download_dialog(video.clone(), window, cx);
                     }),
             );
         }
@@ -1551,6 +1550,10 @@ fn context_items(player: &Entity<Player>, pip: bool, cx: &App) -> Vec<crate::ui:
     }
     // the control bar's Miniplayer button
     if !pip && !ui.shorts {
+        items.push(MenuItem::new("picture-in-picture", translate("Picture-in-picture"), |window, cx| {
+            crate::ui::app::exit_fullscreen(window, cx);
+            crate::ui::pip::open(cx);
+        }));
         items.push(MenuItem::new("picture-in-picture-2", translate("Miniplayer"), |window, cx| {
             if store::settings_snapshot().pip_always_on_top {
                 crate::ui::app::exit_fullscreen(window, cx);

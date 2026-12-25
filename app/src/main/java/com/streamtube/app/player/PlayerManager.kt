@@ -1,5 +1,6 @@
 package com.streamtube.app.player
 
+import com.streamtube.app.ui.isTelevision
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -184,6 +185,7 @@ class PlayerManager(
     @Volatile var inPictureInPicture = false
     /** Asked for with the little window's background button: overrides the background setting until the app is opened again. */
     @Volatile var keepInBackground = false
+    private val television = context.isTelevision()
 
     private var loadJob: Job? = null
     /** Counts loads, so a slow answer for a video that was left can't replace the one playing now. */
@@ -283,22 +285,26 @@ class PlayerManager(
 
             override fun onStop(owner: LifecycleOwner) {
                 savePosition()
-                val background = settings.current.backgroundPlay || keepInBackground
+                // A TV keeps playing only in its small window: nothing on it would show the sound's controls.
+                val background = !television && (settings.current.backgroundPlay || keepInBackground)
                 if (!inPictureInPicture && !background && player.isPlaying) {
                     player.pause()
                 } else if (!inPictureInPicture && background) {
-                    // Drop video decoding while playing in the background so audio stays smooth and saves battery.
-                    trackSelector.parameters = trackSelector.buildUponParameters()
-                        .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
-                        .build()
+                    dropPicture()
                 }
             }
         })
+        if (television) TvPower(context) { savePosition(); player.pause() }.watch()
         applyTrackPreferences()
         applySound()
     }
 
     /** Skip silence, the equaliser and the extra loudness, from Settings. */
+    /** Drops video decoding while playing in the background, so the sound stays smooth and the battery lasts. */
+    fun dropPicture() {
+        trackSelector.parameters = trackSelector.buildUponParameters().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
+    }
+
     fun applySound() {
         val s = settings.current
         player.skipSilenceEnabled = s.skipSilence

@@ -121,6 +121,17 @@ pub const CATCH_UP_SPEED: f64 = 1.5;
 /// makes mpv fetch and buffer again, which also interrupts the sound (#427, #707).
 const STOP_VIDEO_AFTER: Duration = Duration::from_secs(60);
 
+/// The source of a video that plays from its downloaded file.
+const SAVED: &str = "saved file";
+
+fn saved_info(path: String) -> crate::api::types::StreamInfo {
+    crate::api::types::StreamInfo {
+        source: SAVED,
+        muxed: vec![crate::api::types::StreamFormat { url: path, is_muxed: true, quality_label: translate("Saved file").into(), ..Default::default() }],
+        ..Default::default()
+    }
+}
+
 pub struct Player {
     /// where captions sit above the bottom edge (see [`Player::set_caption_margin`])
     caption_margin: std::cell::Cell<u32>,
@@ -1533,6 +1544,11 @@ impl Player {
         }
     }
 
+    /// Whether the picture comes from a downloaded file.
+    pub fn plays_saved(&self) -> bool {
+        self.streams.as_ref().is_some_and(|s| s.source == SAVED)
+    }
+
     /// Starts playing a video. Fetches streams, SponsorBlock segments and resumes progress.
     fn set_playback_ready(&mut self, ready: bool, cx: &mut Context<Self>) {
         if self.playback_ready != ready {
@@ -1608,6 +1624,8 @@ impl Player {
         self.sync_idle(cx);
         let s = store::settings_snapshot();
         let id = video.id.clone();
+        let saved = crate::downloads::saved_video(&id, cx);
+        let prefer_saved = crate::downloads::take_preferred(&id);
         let refresh = if s.resume_playback && start.is_none() && !video.is_short {
             crate::ui::history::refresh_for_playback(cx)
         } else {
@@ -1642,7 +1660,13 @@ impl Player {
         }
         cx.spawn(async move |this, cx| {
             let streams_id = id.clone();
-            let res = blocking(move || streams::get_streams(&streams_id)).await;
+            let res = blocking(move || match saved {
+                Some(path) if prefer_saved => Ok(saved_info(path)),
+                // no connection, or YouTube has taken the video down: the downloaded file still plays
+                Some(path) => streams::get_streams(&streams_id).or_else(|_| Ok(saved_info(path))),
+                None => streams::get_streams(&streams_id),
+            })
+            .await;
             if res.is_ok() {
                 if let Some(refresh) = refresh {
                     // Use fresher cross-device progress if it arrives shortly.
@@ -1682,8 +1706,8 @@ impl Player {
                         if p.endscreen.is_empty() && !is_live_or_short {
                             p.load_endscreen(cx);
                         }
+                        p.streams_fetched_at = (info.source != SAVED).then(Instant::now);
                         p.streams = Some(info);
-                        p.streams_fetched_at = Some(Instant::now());
                         // default caption
                         let s = store::settings_snapshot();
                         // a live stream starts at the live edge, like youtube.com: never
@@ -1889,6 +1913,8 @@ impl Player {
                     Some(super::proxy::local_hls(url, self.quality, audio.as_deref()))
                 }
             }
+            // a downloaded file: straight from the disk
+            Some(streams::PlaybackStream::Muxed(m)) if info.source == SAVED => Some(m.url.clone()),
             Some(streams::PlaybackStream::Muxed(m)) => {
                 // Always through the local proxy: it turns mpv's open-ended Range
                 // requests into bounded ones, which googlevideo requires (#319).

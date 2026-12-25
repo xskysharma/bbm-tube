@@ -70,7 +70,7 @@ Architecture: amd64
 Maintainer: BBM-Tube <noreply@github.com>
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
 Depends: $depends
-Recommends: mesa-vulkan-drivers, pkexec | policykit-1, xdg-utils, xdg-desktop-portal, fonts-noto-color-emoji
+Recommends: pulseaudio-utils | alsa-utils, mesa-vulkan-drivers, pkexec | policykit-1, xdg-utils, xdg-desktop-portal, fonts-noto-color-emoji
 Suggests: ffmpeg, yt-dlp
 Section: video
 Priority: optional

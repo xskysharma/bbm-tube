@@ -37,13 +37,20 @@ android {
         applicationId = "app.bbmtube.player"
         minSdk = 26
         targetSdk = 36
-        versionCode = 106
-        versionName = "1.0.5"
+        versionCode = 107
+        versionName = "1.0.6"
         // Where in-app updates come from, as owner/name; it can also be set in the app (Settings › About).
         buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("xskysharma/bbm-tube")}\"")
         vectorDrawables { useSupportLibrary = true }
         // 64-bit phones and older 32-bit ones, in one file. -Pabi=x86_64 makes one for the emulator.
         ndk { abiFilters += providers.gradleProperty("abi").getOrElse("arm64-v8a,armeabi-v7a").split(',') }
+    }
+
+    // Two apps from one source: phones and tablets, and Android TV. Each has its own package, so both can be installed.
+    flavorDimensions += "device"
+    productFlavors {
+        create("phone") { dimension = "device"; buildConfigField("boolean", "TELEVISION", "false") }
+        create("tv") { dimension = "device"; applicationId = "app.bbmtube.tv"; buildConfigField("boolean", "TELEVISION", "true") }
     }
 
     signingConfigs {

@@ -19,6 +19,8 @@ pub enum JobStatus {
     Running,
     Done(String),
     Failed(String),
+    /// Stopped for now; its parts stay on the disk, and it goes on from them
+    Paused,
     Cancelled,
 }
 
@@ -30,12 +32,51 @@ pub struct Job {
     pub status: JobStatus,
     pub progress: f32,
     pub detail: String,
+    /// bytes per second now, and the size of the whole file (0 while unknown)
+    pub speed: f64,
+    pub bytes: u64,
     pub cancel: Arc<AtomicBool>,
+    pub pause: Arc<AtomicBool>,
 }
+
+impl Job {
+    pub fn is_audio(&self) -> bool {
+        self.format == "audio"
+    }
+
+    /// The file's size on the disk, for the list's totals.
+    fn measure(&mut self) {
+        if let JobStatus::Done(path) = &self.status {
+            self.bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        }
+    }
+}
+
+/// What yt-dlp last said about the running download, handed from the reader of its output
+/// to the job's row; both are on the job's own thread.
+#[derive(Clone, Copy, Default)]
+struct Pace {
+    speed: f64,
+    bytes: u64,
+}
+
+thread_local! {
+    static PACE: std::cell::Cell<Pace> = const { std::cell::Cell::new(Pace { speed: 0., bytes: 0 }) };
+    /// Set while this thread's download is being paused: its parts are kept.
+    static PAUSING: std::cell::RefCell<Option<Arc<AtomicBool>>> = const { std::cell::RefCell::new(None) };
+}
+
+fn pausing() -> bool {
+    PAUSING.with(|p| p.borrow().as_ref().is_some_and(|p| p.load(Ordering::SeqCst)))
+}
+
+/// Speeds of the last minute, for the graph on the Downloads page.
+pub const GRAPH_POINTS: usize = 60;
 
 #[derive(Default)]
 pub struct Downloads {
     pub jobs: Arc<Mutex<Vec<Job>>>,
+    pub graph: std::collections::VecDeque<f64>,
     next: u64,
     ticking: bool,
 }
@@ -56,6 +97,30 @@ pub const FORMATS: &[(&str, &str, bool)] = &[
     ("480", "Up to 480p", false),
     ("audio", "Audio only", true),
 ];
+
+thread_local! {
+    /// The video that was asked for from the Downloads page: its next playback uses the file.
+    static PLAY_SAVED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The next time this video plays, its saved file is used instead of the stream.
+pub fn prefer_saved(id: &str) {
+    PLAY_SAVED.with(|p| *p.borrow_mut() = Some(id.to_string()));
+}
+
+/// Whether this playback was asked for from the Downloads page (true only once).
+pub fn take_preferred(id: &str) -> bool {
+    PLAY_SAVED.with(|p| p.borrow_mut().take()).is_some_and(|p| p == id)
+}
+
+/// A downloaded video's file, if it is still on the disk.
+pub fn saved_video(id: &str, cx: &App) -> Option<String> {
+    let jobs = cx.try_global::<Downloads>()?.jobs.lock();
+    jobs.iter().rev().filter(|j| j.video.id == id && !j.is_audio() && !TRANSCRIPTS.iter().any(|(f, _)| *f == j.format)).find_map(|j| match &j.status {
+        JobStatus::Done(path) if std::path::Path::new(path).is_file() => Some(path.clone()),
+        _ => None,
+    })
+}
 
 /// Where a video stands in the download list: `Some(false)` while a download of
 /// it is queued or running (even if an earlier one finished), else `Some(true)`
@@ -194,10 +259,15 @@ pub(crate) fn start_with_track(video: VideoItem, format: Option<String>, track: 
         status: JobStatus::Queued,
         progress: 0.0,
         detail: String::new(),
+        speed: 0.,
+        bytes: 0,
         cancel: Arc::new(AtomicBool::new(false)),
+        pause: Arc::new(AtomicBool::new(false)),
     };
     let jobs = d.jobs.clone();
     jobs.lock().push(job.clone());
+    // so that it waits in the list if the app is closed before it is done
+    save_history(cx);
     toast(cx, tf!("Downloading “{0}”", video.title));
     let jid = job.id;
     let cancel = job.cancel.clone();
@@ -213,6 +283,8 @@ pub(crate) fn start_with_track(video: VideoItem, format: Option<String>, track: 
         }).detach();
     }
     std::thread::spawn(move || {
+        PAUSING.with(|p| *p.borrow_mut() = Some(job.pause.clone()));
+        let stopped = || if job.pause.load(Ordering::SeqCst) { JobStatus::Paused } else { JobStatus::Cancelled };
         let update = |f: &dyn Fn(&mut Job)| {
             if let Some(j) = jobs2.lock().iter_mut().find(|j| j.id == jid) {
                 f(j);
@@ -221,7 +293,7 @@ pub(crate) fn start_with_track(video: VideoItem, format: Option<String>, track: 
         // at most 3 downloads at a time; the rest wait their turn
         loop {
             if cancel.load(Ordering::SeqCst) {
-                update(&|j| j.status = JobStatus::Cancelled);
+                update(&|j| j.status = stopped());
                 return;
             }
             {
@@ -240,6 +312,9 @@ pub(crate) fn start_with_track(video: VideoItem, format: Option<String>, track: 
             update(&|j| {
                 j.progress = p;
                 j.detail = detail.to_string();
+                let pace = PACE.with(|p| p.get());
+                j.speed = pace.speed;
+                j.bytes = pace.bytes;
             })
         })
         .map(|path| resolve_output(&path, &job.video.id).unwrap_or(path));
@@ -248,14 +323,22 @@ pub(crate) fn start_with_track(video: VideoItem, format: Option<String>, track: 
                 update(&|j| {
                     j.status = JobStatus::Done(path.clone());
                     j.progress = 1.0;
+                    j.speed = 0.;
+                    j.measure();
                 });
                 let _ = saved.send(());
             }
             Err(e) if cancel.load(Ordering::SeqCst) => {
                 let _ = e;
-                update(&|j| j.status = JobStatus::Cancelled)
+                update(&|j| {
+                    j.status = stopped();
+                    j.speed = 0.;
+                })
             }
-            Err(e) => update(&|j| j.status = JobStatus::Failed(e.to_string())),
+            Err(e) => update(&|j| {
+                j.status = JobStatus::Failed(e.to_string());
+                j.speed = 0.;
+            }),
         }
     });
     ensure_ticking(cx);
@@ -278,8 +361,14 @@ fn ensure_ticking(cx: &mut App) {
                         let jobs = d.jobs.lock();
                         (jobs.len(), jobs.iter().filter(|j| matches!(j.status, JobStatus::Queued | JobStatus::Running)).count())
                     };
+                    let speed = d.jobs.lock().iter().filter(|j| j.status == JobStatus::Running).map(|j| j.speed).sum();
+                    d.graph.push_back(speed);
+                    while d.graph.len() > GRAPH_POINTS {
+                        d.graph.pop_front();
+                    }
                     if active == 0 {
                         d.ticking = false;
+                        d.graph.clear();
                     }
                     // saved as each one ends, so quitting with others running loses nothing
                     if active == 0 || ended.is_some_and(|n| n != total - active) {
@@ -460,7 +549,7 @@ fn ytdlp_run(bin: &str, dir: &std::path::Path, url: &str, fmt: &str, s: &store::
         // --print makes yt-dlp quiet, so progress is asked for explicitly in a fixed format.
         // Fragments and chunks download in parallel, which is much faster than one stream.
         cmd.args(["--newline", "--no-warnings", "--no-playlist", "--progress", "--progress-delta", "0.4"])
-            .args(["--progress-template", "download:[dl] %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s"])
+            .args(["--progress-template", "download:[dl] %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.speed)s|%(progress.total_bytes,progress.total_bytes_estimate)s"])
             .args(["-N", "8", "--http-chunk-size", "10M", "-f", fmt, "-o"])
             .arg(match name {
                 Some(n) => dir.join(format!("{n}.%(ext)s")),
@@ -504,7 +593,9 @@ fn ytdlp_run(bin: &str, dir: &std::path::Path, url: &str, fmt: &str, s: &store::
         loop {
             if cancel.load(Ordering::SeqCst) {
                 kill_tree(&mut child);
-                remove_leftovers(dir, url, name, started);
+                if !pausing() {
+                    remove_leftovers(dir, url, name, started);
+                }
                 anyhow::bail!("cancelled");
             }
             let line = match lines.recv_timeout(std::time::Duration::from_millis(200)) {
@@ -517,6 +608,13 @@ fn ytdlp_run(bin: &str, dir: &std::path::Path, url: &str, fmt: &str, s: &store::
                 let pct = parts.next().and_then(|p| p.trim().trim_end_matches('%').parse::<f32>().ok()).unwrap_or(0.0);
                 let speed = parts.next().unwrap_or("").trim();
                 let eta = parts.next().unwrap_or("").trim();
+                let mut number = || parts.next().and_then(|p| p.trim().parse::<f64>().ok()).filter(|n| n.is_finite() && *n >= 0.);
+                let (now, total) = (number(), number());
+                PACE.with(|p| {
+                    let was = p.get();
+                    // the sound that follows the picture must not make the file look small
+                    p.set(Pace { speed: now.unwrap_or(0.), bytes: (total.unwrap_or(0.) as u64).max(was.bytes) });
+                });
                 if pct + 20.0 < last_pct {
                     phase += 1;
                 }
@@ -571,6 +669,9 @@ fn is_leftover(file: &str, url: &str, name: Option<&str>) -> bool {
 }
 
 fn remove_leftovers(dir: &std::path::Path, url: &str, name: Option<&str>, since: std::time::SystemTime) {
+    // File systems keep coarser time than the clock does (2 seconds on FAT): a part written in the
+    // first moment can look older than the start.
+    let since = since.checked_sub(std::time::Duration::from_secs(2)).unwrap_or(since);
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let ours = e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t >= since);
         if ours && is_leftover(&e.file_name().to_string_lossy(), url, name) {
@@ -605,6 +706,42 @@ fn native_download(job: &Job, dir: &std::path::Path, name: Option<&str>, cancel:
         return Err(e);
     }
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// Stops a download for now. yt-dlp's parts stay, so that [`resume`] goes on from them.
+pub fn pause(id: u64, cx: &mut App) {
+    if let Some(j) = cx.default_global::<Downloads>().jobs.lock().iter().find(|j| j.id == id && matches!(j.status, JobStatus::Queued | JobStatus::Running)) {
+        j.pause.store(true, Ordering::SeqCst);
+        j.cancel.store(true, Ordering::SeqCst);
+    }
+}
+
+/// Goes on with a paused download, or tries a failed or cancelled one again.
+pub fn resume(id: u64, cx: &mut App) {
+    let job = {
+        let mut jobs = cx.default_global::<Downloads>().jobs.lock();
+        let Some(at) = jobs.iter().position(|j| j.id == id && matches!(j.status, JobStatus::Paused | JobStatus::Failed(_) | JobStatus::Cancelled)) else { return };
+        jobs.remove(at)
+    };
+    start(job.video, Some(job.format), cx);
+    save_history(cx);
+    cx.refresh_windows();
+}
+
+fn ids(cx: &mut App, which: impl Fn(&JobStatus) -> bool) -> Vec<u64> {
+    cx.default_global::<Downloads>().jobs.lock().iter().filter(|j| which(&j.status)).map(|j| j.id).collect()
+}
+
+pub fn pause_all(cx: &mut App) {
+    for id in ids(cx, |s| matches!(s, JobStatus::Queued | JobStatus::Running)) {
+        pause(id, cx);
+    }
+}
+
+pub fn resume_all(cx: &mut App) {
+    for id in ids(cx, |s| *s == JobStatus::Paused) {
+        resume(id, cx);
+    }
 }
 
 pub fn cancel(id: u64, cx: &mut App) {
@@ -755,8 +892,22 @@ fn open_with_default(info: &crate::api::types::StreamInfo, start: Option<u64>) -
     Ok(translate("your default player").into())
 }
 
-/// Removes a finished/failed job from the list (the file stays).
+/// The parts a paused download left, which nothing will go on from any more.
+fn discard_parts(job: &Job) {
+    if job.status != JobStatus::Paused {
+        return;
+    }
+    let s = store::settings_snapshot();
+    let name = custom_name(&job.video, &s.download_name);
+    let url = format!("https://www.youtube.com/watch?v={}", job.video.id);
+    remove_leftovers(std::path::Path::new(&s.download_dir), &url, name.as_deref(), std::time::SystemTime::UNIX_EPOCH);
+}
+
+/// Removes a job that isn't running from the list (a finished file stays).
 pub fn remove(id: u64, cx: &mut App) {
+    if let Some(job) = cx.default_global::<Downloads>().jobs.lock().iter().find(|j| j.id == id) {
+        discard_parts(job);
+    }
     cx.default_global::<Downloads>().jobs.lock().retain(|j| j.id != id || matches!(j.status, JobStatus::Running | JobStatus::Queued));
     save_history(cx);
     cx.refresh_windows();
@@ -764,7 +915,7 @@ pub fn remove(id: u64, cx: &mut App) {
 
 /// Clears every finished/failed/cancelled entry.
 pub fn clear_history(cx: &mut App) {
-    cx.default_global::<Downloads>().jobs.lock().retain(|j| matches!(j.status, JobStatus::Running | JobStatus::Queued));
+    cx.default_global::<Downloads>().jobs.lock().retain(|j| matches!(j.status, JobStatus::Running | JobStatus::Queued | JobStatus::Paused));
     save_history(cx);
     cx.refresh_windows();
 }
@@ -870,7 +1021,9 @@ fn save_history(cx: &mut App) {
         .filter_map(|j| match &j.status {
             JobStatus::Done(p) => Some(Saved { video: j.video.clone(), format: j.format.clone(), path: Some(p.clone()), error: None }),
             JobStatus::Failed(e) => Some(Saved { video: j.video.clone(), format: j.format.clone(), path: None, error: Some(e.clone()) }),
-            _ => None,
+            // quitting stops the running ones: they wait in the list, paused, the next time
+            JobStatus::Paused | JobStatus::Queued | JobStatus::Running => Some(Saved { video: j.video.clone(), format: j.format.clone(), path: None, error: None }),
+            JobStatus::Cancelled => None,
         })
         .collect();
     if let Ok(s) = serde_json::to_string(&saved) {
@@ -892,12 +1045,19 @@ pub fn load_history(cx: &mut App) {
             format: s.format,
             status: match (s.path, s.error) {
                 (Some(p), _) => JobStatus::Done(p),
-                (None, e) => JobStatus::Failed(e.unwrap_or_default()),
+                (None, Some(e)) => JobStatus::Failed(e),
+                (None, None) => JobStatus::Paused,
             },
-            progress: 1.0,
+            progress: 0.0,
             detail: String::new(),
+            speed: 0.,
+            bytes: 0,
             cancel: Arc::new(AtomicBool::new(false)),
+            pause: Arc::new(AtomicBool::new(false)),
         });
+        if let Some(j) = jobs.last_mut() {
+            j.measure();
+        }
     }
 }
 
@@ -911,7 +1071,7 @@ static PENDING: Mutex<Vec<(VideoItem, Option<String>)>> = Mutex::new(Vec::new())
 const FFMPEG_ASSET: (&str, &str, &str) = (
     "yt-dlp/FFmpeg-Builds",
     "tags/latest",
-    if cfg!(windows) { "ffmpeg-master-latest-win64-gpl-shared.zip" } else { "ffmpeg-master-latest-linux64-gpl.tar.xz" },
+    if cfg!(all(windows, target_arch = "aarch64")) { "ffmpeg-master-latest-winarm64-gpl-shared.zip" } else if cfg!(windows) { "ffmpeg-master-latest-win64-gpl-shared.zip" } else { "ffmpeg-master-latest-linux64-gpl.tar.xz" },
 );
 
 /// Download sizes shown on the buttons that fetch the tools.
@@ -1099,7 +1259,7 @@ pub fn fetch_ffmpeg(cx: &mut App) {
 
 static YTDLP_FETCHING: AtomicBool = AtomicBool::new(false);
 
-const YTDLP_ASSET: (&str, &str, &str) = ("yt-dlp/yt-dlp", "latest", if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp_linux" });
+const YTDLP_ASSET: (&str, &str, &str) = ("yt-dlp/yt-dlp", "latest", if cfg!(all(windows, target_arch = "aarch64")) { "yt-dlp_arm64.exe" } else if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp_linux" });
 
 /// Downloads yt-dlp into the data folder, then starts the downloads waiting for it.
 pub fn fetch_ytdlp(cx: &mut App) {
@@ -1295,5 +1455,45 @@ mod name_tests {
         assert_eq!(super::custom_name(&v, "  "), None);
         assert_eq!(super::custom_name(&v, "{channel} - {title} ({id})").as_deref(), Some("Chan - A_B_ test_ (e_04ZrNroTo)"));
         assert_eq!(super::custom_name(&v, "{title}...").as_deref(), Some("A_B_ test_"));
+    }
+}
+
+#[cfg(all(test, unix))]
+mod pause_tests {
+    use super::{PACE, PAUSING, Pace, store, ytdlp_run};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::os::unix::fs::PermissionsExt;
+
+    /// Runs a stand-in for yt-dlp that reports its pace, writes a part and waits.
+    fn stopped(pause: bool) -> (Pace, f32, bool) {
+        let dir = std::env::temp_dir().join(format!("bbm-pause-{}-{pause}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bin = dir.join("yt-dlp");
+        let part = dir.join("T [abcdefghijk].f137.mp4.part");
+        std::fs::write(&bin, format!("#!/bin/sh\necho x > '{}'\necho '[dl]  40.0%|2.00MiB/s|00:10|2097152.5|50000000'\nsleep 20\n", part.display())).unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let (cancel, flag) = (AtomicBool::new(false), Arc::new(AtomicBool::new(pause)));
+        PAUSING.with(|p| *p.borrow_mut() = Some(flag));
+        let seen = std::cell::Cell::new((Pace::default(), 0.));
+        let res = ytdlp_run(bin.to_str().unwrap(), &dir, "https://www.youtube.com/watch?v=abcdefghijk", "b", &store::Settings::default(), &[], false, None, None, &cancel, &|p, _| {
+            if p > 0. {
+                seen.set((PACE.with(|p| p.get()), p));
+                cancel.store(true, Ordering::SeqCst);
+            }
+        });
+        assert_eq!(res.unwrap_err().to_string(), "cancelled");
+        let kept = part.exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        (seen.get().0, seen.get().1, kept)
+    }
+
+    #[test]
+    fn a_paused_download_keeps_its_parts_and_a_cancelled_one_does_not() {
+        let (pace, progress, kept) = stopped(true);
+        assert!(kept);
+        assert_eq!((pace.speed, pace.bytes), (2097152.5, 50_000_000));
+        assert!((progress - 0.36).abs() < 0.001);
+        assert!(!stopped(false).2);
     }
 }

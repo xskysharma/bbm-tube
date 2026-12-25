@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="shortcut_search">Поиск</string>
+    <string name="shortcut_voice">Голосовой поиск</string>
     <string name="shortcut_downloads">Загрузки</string>
     <string name="shortcut_history">История</string>
     <string name="shortcut_incognito">Инкогнито</string>

@@ -26,6 +26,7 @@ mod taskbar_progress;
 mod tray;
 mod ui;
 mod updater;
+mod voice;
 
 use gpui_kit::*;
 

@@ -1,5 +1,14 @@
 package com.streamtube.app.ui.components
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusGroup
+import com.streamtube.app.ui.theme.StreamTubeTheme
+import com.streamtube.app.ui.LocalTelevision
+import com.streamtube.app.ui.LocalSettings
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,37 +42,90 @@ import dev.chrisbanes.haze.hazeEffect
 /** What menus, sheets and dialogs blur behind them; null while the glass theme is off. */
 val LocalGlass = compositionLocalOf<HazeState?> { null }
 
-/** How frosted glass looks. The tint is strong enough for text to stay readable over any picture. */
+/**
+ * How frosted glass looks. Whatever lies behind it, the colour of the glass itself is strong enough
+ * for text on it to keep the contrast the accessibility guidelines ask for (4.5 : 1); GlassTest
+ * works that out for every look, theme and accent, with the worst picture behind.
+ */
 object GlassLook {
-    const val TINT = 0.78f
+    /** The share of the glass's own colour, by the "Glass look" setting. */
+    fun tint(look: String) = when (look) { "clear" -> 0.78f; "solid" -> 0.92f; else -> 0.85f }
+
+    /** How much of the accent the glass takes on. */
+    fun accent(look: String) = when (look) { "clear" -> 0.05f; "solid" -> 0.05f; else -> 0.06f }
+
+    /** The light that falls on its upper part. */
+    fun sheen(dark: Boolean) = if (dark) 0.05f else 0.30f
 
     /** Grey text is lifted towards the main colour: the usual grey would sink into a bright picture. */
-    fun secondaryText(dark: Boolean) = if (dark) Color(0xFFD0D0D0) else Color(0xFF3A3A3A)
+    fun secondaryText(dark: Boolean) = if (dark) Color(0xFFE6E6EA) else Color(0xFF303034)
+
+    /** The accent as text on glass, moved towards white or black until it can be read on [ground]. */
+    fun readable(accent: Color, ground: Color): Color {
+        val towards = if (ground.luminance() < 0.18f) Color.White else Color.Black
+        var c = accent
+        repeat(12) { if (contrast(c, ground) >= 4.5f) return c; c = androidx.compose.ui.graphics.lerp(c, towards, 0.15f) }
+        return c
+    }
+
+    fun contrast(a: Color, b: Color): Float {
+        val (x, y) = a.luminance() + 0.05f to b.luminance() + 0.05f
+        return maxOf(x, y) / minOf(x, y)
+    }
+
+    /** What the glass looks like with [behind] under it, at its brightest or darkest spot. */
+    fun over(behind: Color, base: Color, accent: Color, look: String, dark: Boolean): Color {
+        val glass = accent.copy(alpha = accent(look)).compositeOver(base.copy(alpha = tint(look)).compositeOver(behind))
+        return if (dark) Color.White.copy(alpha = sheen(true)).compositeOver(glass) else glass
+    }
 }
 
-/** Frosted glass in [shape] over whatever [state] sees, with a lit upper rim. */
+/**
+ * Frosted glass in [shape] over whatever [state] sees: a deep blur, the glass's own colour with a
+ * breath of the accent, light falling on its upper part, and a rim that catches it at two corners.
+ */
 @Composable
-fun Modifier.glass(state: HazeState, shape: Shape, tint: Float = GlassLook.TINT): Modifier {
-    val base = MaterialTheme.colorScheme.surfaceContainer
-    val rim = MaterialTheme.colorScheme.onSurface
-    return clip(shape)
-        .hazeEffect(state) {
-            blurRadius = 32.dp
-            noiseFactor = 0.03f
-            backgroundColor = base
-            tints = listOf(HazeTint(base.copy(alpha = tint)))
-            // Before Android 12 there is no blur, so the glass is nearly solid.
-            fallbackTint = HazeTint(base.copy(alpha = 0.96f))
-        }
-        .border(1.dp, Brush.verticalGradient(listOf(rim.copy(alpha = 0.24f), rim.copy(alpha = 0.04f))), shape)
+fun Modifier.glass(state: HazeState, shape: Shape, base: Color = MaterialTheme.colorScheme.surfaceContainer): Modifier {
+    val look = LocalSettings.current.glassLook
+    // A TV's chip has its hands full with the video: there the glass is drawn without the blur.
+    val blurs = !LocalTelevision.current
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val glow = StreamTubeTheme.extra.glow
+    val light = Color.White.copy(alpha = GlassLook.sheen(dark))
+    val own = if (blurs) GlassLook.tint(look) else 0.94f
+    val filled = if (blurs) clip(shape).hazeEffect(state) {
+        blurRadius = if (look == "clear") 26.dp else 36.dp
+        noiseFactor = 0.04f
+        backgroundColor = base
+        tints = listOf(HazeTint(base.copy(alpha = own)), HazeTint(glow.first().copy(alpha = GlassLook.accent(look))))
+        // Before Android 12 there is no blur, so the glass is nearly solid.
+        fallbackTint = HazeTint(base.copy(alpha = 0.96f))
+    } else clip(shape).background(base.copy(alpha = own)).background(Brush.linearGradient(glow.map { it.copy(alpha = 0.10f) }))
+    return filled.drawWithCache {
+        val sheen = Brush.verticalGradient(listOf(light, Color.Transparent), endY = minOf(size.height, 160.dp.toPx()))
+        onDrawBehind { drawRect(sheen) }
+    }.border(1.dp, glassRim(dark, glow.last()), shape)
 }
+
+/** The lit edge: bright where the light comes from, faint along the sides, a glint of the accent opposite. */
+fun glassRim(dark: Boolean, accent: Color): Brush = Brush.linearGradient(
+    0f to Color.White.copy(alpha = if (dark) 0.42f else 0.95f),
+    0.32f to (if (dark) Color.White else Color.Black).copy(alpha = 0.08f),
+    0.70f to (if (dark) Color.White else Color.Black).copy(alpha = 0.06f),
+    1f to accent.copy(alpha = 0.45f),
+)
 
 /** Text colours for things written on glass. */
 @Composable
-private fun OnGlass(content: @Composable () -> Unit) {
+internal fun OnGlass(content: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val look = LocalSettings.current.glassLook
+    val dark = scheme.background.luminance() < 0.5f
+    val primary = remember(scheme.primary, look, dark) {
+        GlassLook.readable(scheme.primary, GlassLook.over(if (dark) Color.White else Color.Black, scheme.surfaceContainer, scheme.primary, look, dark))
+    }
     MaterialTheme(
-        colorScheme = scheme.copy(onSurfaceVariant = GlassLook.secondaryText(scheme.background.luminance() < 0.5f)),
+        colorScheme = scheme.copy(onSurfaceVariant = GlassLook.secondaryText(dark), primary = primary),
         typography = MaterialTheme.typography, shapes = MaterialTheme.shapes, content = content,
     )
 }
@@ -89,7 +151,7 @@ fun GlassSheet(
     ) {
         val insets = BottomSheetDefaults.windowInsets
         OnGlass {
-            Column(Modifier.fillMaxWidth().glass(state, BottomSheetDefaults.ExpandedShape).windowInsetsPadding(insets)) {
+            Column(Modifier.fillMaxWidth().glass(state, BottomSheetDefaults.ExpandedShape).windowInsetsPadding(insets).remoteLands()) {
                 dragHandle?.let { Box(Modifier.align(Alignment.CenterHorizontally)) { it() } }
                 content()
             }
@@ -128,4 +190,30 @@ fun GlassMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Modifie
             shape = shape, containerColor = Color.Transparent, tonalElevation = 0.dp, shadowElevation = 0.dp, content = content,
         )
     }
+}
+
+/** The soft light in the accent colour at the top of a page, which gives the glass something to show. */
+@Composable
+fun Modifier.pageLight(): Modifier {
+    val s = LocalSettings.current
+    if (!s.glassTheme) return this
+    val glow = StreamTubeTheme.extra.glow
+    val strength = when (s.glassLook) { "clear" -> 0.24f; "solid" -> 0.10f; else -> 0.17f }
+    return drawWithCache {
+        // By width alone, so a header paints the same light as the page it lies on.
+        val left = Brush.radialGradient(listOf(glow.first().copy(alpha = strength), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width * 0.1f, 0f), size.width * 0.8f)
+        val right = Brush.radialGradient(listOf(glow.last().copy(alpha = strength * 0.7f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width, 0f), size.width * 0.6f)
+        onDrawBehind { drawRect(left); drawRect(right) }
+    }
+}
+
+/** On a TV, what has just opened takes the remote. */
+@Composable
+fun Modifier.remoteLands(): Modifier {
+    if (!LocalTelevision.current) return this
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        repeat(10) { kotlinx.coroutines.delay(100); if (runCatching { focus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect }
+    }
+    return focusRequester(focus).focusGroup()
 }

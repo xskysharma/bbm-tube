@@ -1010,8 +1010,8 @@ impl WatchPage {
                                     None => "Download",
                                 },
                                 cx,
-                            ).on_click(move |ev, window, cx| {
-                                open_menu(ev.position(), download_menu_items(&v_dl, ev.position()), window, cx);
+                            ).on_click(move |_, window, cx| {
+                                crate::ui::app::open_download_dialog(v_dl.clone(), window, cx);
                             }))
                             .child(pill("w-save", Some("bookmark"), "Save", cx).on_click(move |_, window, cx| {
                                 crate::ui::app::open_save_dialog(v_save.clone(), window, cx)

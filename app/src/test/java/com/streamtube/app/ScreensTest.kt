@@ -1,5 +1,7 @@
 package com.streamtube.app
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import android.net.Uri
 import androidx.activity.ComponentActivity
@@ -96,6 +98,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -160,6 +163,7 @@ class ScreensTest {
         override fun openPlaylist(url: String) { opened += "playlist:$url" }
         override fun openLocalPlaylist(id: Long) { opened += "local:$id" }
         override fun openSearch(query: String?) { opened += "search:$query" }
+        override fun listen(search: ((String) -> Unit)?) { opened += "listen"; search?.invoke("spoken words") }
         override fun openSettings(category: String?) { opened += "settings:$category" }
         override fun openHistory() { opened += "history" }
         override fun openAccount() { opened += "account" }
@@ -710,10 +714,66 @@ class ScreensTest {
         compose.runOnUiThread { m.player.stop(); m.player.clearMediaItems() }
     }
 
-    @Test fun downloadSheet() {
-        host { com.streamtube.app.ui.components.DownloadDialog(VideoItem("x", "A video worth keeping", thumbnail = "", channelName = "Someone")) {} }
-        settle(1200)
-        shot("download_sheet")
+    private fun stream(mime: String, codec: String, height: Int, bytes: Long) = com.streamtube.app.data.model.MediaStream("https://x/$codec$height", 1, mime, codec, 1, height * 16 / 9, height, contentLength = bytes)
+
+    /** The sheet for a video that is open, up to 1080p. */
+    private fun downloading(name: String, batch: Boolean = false, television: Boolean = false) {
+        val list = listOf("dQw4w9WgXcQ" to "Never Gonna Give You Up", "9bZkp7q19f0" to "GANGNAM STYLE").map { (id, t) -> VideoItem(id, t, channelName = "Someone", durationSec = 213) }
+        host { androidx.compose.runtime.CompositionLocalProvider(com.streamtube.app.ui.LocalTelevision provides television) {
+            if (batch) com.streamtube.app.ui.components.DownloadDialog(VideoItem("", "Songs to keep"), list) {} else com.streamtube.app.ui.components.DownloadDialog(list[0].copy(title = "A video worth keeping, with a title that needs a second line")) {}
+        } }
+        settle(1500)
+        shot("download_$name")
+        // The button can always be reached, and nothing moves when the kind of file changes.
+        fun button() = compose.onNode(hasText("Download", substring = true) and !hasText("Change") and androidx.compose.ui.test.hasClickAction()).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val before = button()
+        compose.onNode(hasText("Sound only")).performClick()
+        settle(600)
+        assertEquals(before, button())
+        shot("download_${name}_sound")
+        assertEquals("the qualities are gone", 0, compose.onAllNodes(hasText("720p")).fetchSemanticsNodes().size)
+        assertTrue(compose.onAllNodes(hasText("Opus")).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-night-xhdpi") fun downloadSheet() = downloading("sheet")
+    @Test @Config(qualifiers = "w320dp-h533dp-xhdpi") fun downloadSheetSmall() = downloading("small")
+    @Test @Config(qualifiers = "w820dp-h380dp-land-xhdpi") fun downloadSideways() = downloading("sideways")
+    @Test @Config(qualifiers = "w1000dp-h720dp-land-hdpi") fun downloadTablet() = downloading("tablet")
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi") fun downloadOnTheTv() = downloading("tv", television = true)
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun downloadPlaylist() = downloading("list", batch = true)
+
+    private fun voice(name: String, television: Boolean = false) {
+        var h by androidx.compose.runtime.mutableStateOf(com.streamtube.app.ui.voice.Hearing.Listening)
+        var words by androidx.compose.runtime.mutableStateOf("")
+        var height = 0
+        compose.mainClock.autoAdvance = false
+        host { androidx.compose.runtime.CompositionLocalProvider(com.streamtube.app.ui.LocalTelevision provides television) {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                com.streamtube.app.ui.components.GlassCard(androidx.compose.ui.Modifier.width(400.dp).onSizeChanged { height = it.height }) { com.streamtube.app.ui.voice.Voice(h, words, "The microphone is in use or switched off", { 0.8f }) { opened += "press" } }
+            }
+        } }
+        compose.mainClock.advanceTimeBy(900); shot("voice_$name"); val first = height
+        words = "Relaxing piano music for a rainy evening"; compose.mainClock.advanceTimeBy(500); shot("voice_${name}_words")
+        assertEquals("the card keeps its height", first, height)
+        h = com.streamtube.app.ui.voice.Hearing.Failed; words = ""; compose.mainClock.advanceTimeBy(500); shot("voice_${name}_failed")
+        compose.onNode(androidx.compose.ui.test.hasContentDescription("Speak again")).performClick(); compose.mainClock.advanceTimeBy(300)
+        assertTrue("press" in opened)
+        compose.mainClock.autoAdvance = true
+    }
+    @Test @Config(qualifiers = "w411dp-h891dp-night-xhdpi") fun voicePanel() = voice("phone")
+    @Test @Config(qualifiers = "w820dp-h380dp-land-xhdpi") fun voiceSideways() = voice("sideways")
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi") fun voiceOnTheTv() = voice("tv", television = true)
+
+    @Test fun downloadOffersWhatTheVideoHas() {
+        val d = com.streamtube.app.data.model.VideoDetails("x", "t", "", false, "c", "", null, 0, false, 0, 0, null, null, 200, "", false, false, null, null,
+            listOf(stream("video/mp4", "avc1", 1080, 50_000_000), stream("video/webm", "vp9", 1080, 30_000_000), stream("video/mp4", "avc1", 720, 20_000_000)),
+            listOf(stream("audio/mp4", "mp4a", 0, 3_000_000), stream("audio/webm", "opus", 0, 4_000_000)), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), null, null, 0)
+        val c = com.streamtube.app.ui.components.DownloadChoices(d)
+        assertEquals(listOf(1080, 720), c.heights)
+        assertEquals(1080, c.closest(4320)); assertEquals(720, c.closest(144))
+        assertEquals(53_000_000L, c.size(com.streamtube.app.data.ytdlp.DownloadFormat.Mp4, 1080))
+        assertEquals(34_000_000L, c.size(com.streamtube.app.data.ytdlp.DownloadFormat.Best, 1080))
+        assertEquals(4_000_000L, c.size(com.streamtube.app.data.ytdlp.DownloadFormat.Opus, 0))
     }
 
     @Test fun subscriptionGroups() {

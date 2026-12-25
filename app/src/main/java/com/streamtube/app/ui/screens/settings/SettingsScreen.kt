@@ -1,5 +1,13 @@
 package com.streamtube.app.ui.screens.settings
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.focusGroup
+import com.streamtube.app.ui.isTelevision
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.FitScreen
+import androidx.compose.material.icons.outlined.ZoomIn
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.animation.core.tween
@@ -147,7 +155,12 @@ import kotlinx.coroutines.withContext
 
 data class SettingsCategory(val key: String, val title: String, val summary: String, val icon: ImageVector)
 
-private fun settingsCategories(context: Context) = listOf(
+private fun settingsCategories(context: Context) = phoneCategories(context).let { all ->
+    // A TV has no touch screen to swipe on, and settings of its own.
+    if (context.isTelevision()) listOf(SettingsCategory("tv", "TV screen", "Size, edges, cards, menu and small window", Icons.Outlined.Tv)) + all.filter { it.key != "gestures" } else all
+}
+
+private fun phoneCategories(context: Context) = listOf(
     SettingsCategory("general", context.getString(R.string.settings_category_general), context.getString(R.string.settings_category_general_summary), Icons.Outlined.Palette),
     SettingsCategory("content", context.getString(R.string.settings_category_content), context.getString(R.string.settings_category_content_summary), Icons.Outlined.Visibility),
     SettingsCategory("player", context.getString(R.string.settings_category_player), context.getString(R.string.settings_category_player_summary), Icons.Outlined.PlayCircle),
@@ -223,9 +236,10 @@ private fun <T> idx(list: List<Pair<T, *>>, v: T) = list.indexOfFirst { it.first
 
 /** Settings items of one category, built from the current settings. */
 fun categoryItems(key: String, s: AppSettings, env: SettingsEnv): List<PrefItem> = when (key) {
-    "general" -> generalItems(s, env)
+    "tv" -> tvItems(s, env)
+    "general" -> generalItems(s, env).let { items -> if (env.context.isTelevision()) items.filter { it.title !in phoneOnly(env.context) } else items }
     "content" -> contentItems(s, env)
-    "player" -> playerItems(s, env)
+    "player" -> playerItems(s, env).let { items -> if (env.context.isTelevision()) items.filter { it.title !in TOUCH_ONLY } else items }
     "gestures" -> gestureItems(s, env)
     "captions" -> captionItems(s, env)
     "shorts" -> shortsItems(s, env)
@@ -240,6 +254,35 @@ fun categoryItems(key: String, s: AppSettings, env: SettingsEnv): List<PrefItem>
     "bells" -> listOf(PrefItem.Custom("Channel bells", "notifications uploads") { BellList(env) })
     "about" -> aboutItems(s, env)
     else -> emptyList()
+}
+
+private fun phoneOnly(c: Context) = setOf(c.getString(R.string.settings_nav_labels), c.getString(R.string.settings_grid_columns), "Glass navigation bar", "Interface size", "Highest refresh rate")
+
+/** Player settings that need a touch screen, or that a TV has its own version of. */
+private val TOUCH_ONLY = setOf("Background & picture-in-picture", "Background play", "Picture-in-picture", "Small window size", "Allow the small window", "Mini player style", "Rotate to fullscreen", "Hide controls after", "Ambient glow", "Default quality on mobile data")
+
+private val UI_SIZES = listOf(80 to "Extra small", 90 to "Small", 100 to "Standard", 110 to "Large", 125 to "Extra large", 140 to "Largest")
+private val GLASS = listOf("clear" to "Clear", "balanced" to "Balanced", "solid" to "Deep")
+
+private fun sizeItem(s: AppSettings, e: SettingsEnv, text: String) =
+    PrefItem.Choice("Interface size", UI_SIZES.map { it.second }, UI_SIZES.indices.minBy { kotlin.math.abs(UI_SIZES[it].first - s.uiScale) }, description = text, icon = Icons.Outlined.ZoomIn) { e.set(K.uiScale, UI_SIZES[it].first) }
+
+private fun tvItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
+    val cards = listOf("small" to "Small", "medium" to "Medium", "large" to "Large")
+    val edges = (0..8).toList()
+    return listOf(
+        PrefItem.Group("Fit this screen"),
+        sizeItem(s, e, "Text, pictures and buttons together. Pick a larger one for a sofa further away"),
+        PrefItem.Choice("Screen edges", edges.map { if (it == 0) "Full screen" else "$it% free" }, s.tvEdge, description = "If the TV cuts off the menu or the sides, raise this until everything shows", icon = Icons.Outlined.FitScreen) { e.set(K.tvEdge, edges[it]) },
+        PrefItem.Group("Pages"),
+        PrefItem.Choice("Video cards", cards.map { it.second }, idx(cards, s.tvCards), description = "Smaller cards put more videos in a row", icon = Icons.Outlined.GridView) { e.set(K.tvCards, cards[it].first) },
+        PrefItem.Toggle("Big picture on Home", "The chosen video fills the top of Home", "Home shows rows of videos only", s.tvHero, icon = Icons.Outlined.Wallpaper) { e.set(K.tvHero, it) },
+        PrefItem.Toggle("Names in the side menu", "The menu always shows its names", "The names show while the remote is in the menu", s.tvMenuOpen, icon = Icons.AutoMirrored.Outlined.Label) { e.set(K.tvMenuOpen, it) },
+        PrefItem.Group("Small window"),
+        PrefItem.Choice("Size in the app", cards.map { it.second }, idx(cards, s.tvMini), description = "Back leaves the video playing at the bottom of the page, with Pause, Full screen and Stop beside it", icon = Icons.Outlined.PictureInPictureAlt) { e.set(K.tvMini, cards[it].first) },
+        PrefItem.Toggle("Picture-in-picture over other apps", "Pressing Home while a video plays opens a small window, if this TV has them", "Pressing Home pauses the video", s.autoPip, icon = Icons.Outlined.PictureInPictureAlt) { e.set(K.autoPip, it) },
+        PrefItem.Action("When the TV goes off", "The video pauses and keeps its place", icon = Icons.Outlined.PowerSettingsNew) { e.actions.toast("Nothing to set: BBM-Tube always pauses when the TV goes off") },
+    )
 }
 
 private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
@@ -276,6 +319,7 @@ private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
             s.roundedThumbnails, icon = Icons.Outlined.RoundedCorner,
         ) { e.set(K.roundedThumbnails, it) },
         PrefItem.Group(context.getString(R.string.settings_group_layout)),
+        sizeItem(s, e, "Text, pictures and buttons together, on top of Android's own display size"),
         PrefItem.Choice(
             context.getString(R.string.settings_start_page), starts.map { context.getString(it.second) },
             idx(starts, s.startPage), description = context.getString(R.string.settings_start_page_summary), icon = Icons.Outlined.Home,
@@ -290,6 +334,9 @@ private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         ) { e.set(K.showNavLabels, it) },
         PrefItem.Toggle("Glass navigation bar", "The bar floats over the page as frosted glass", "The bar has its own solid row", s.glassBar, icon = Icons.Outlined.BlurOn) { e.set(K.glassBar, it) },
         PrefItem.Toggle("Glass theme", "Menus, sheets and dialogs are frosted glass over the page", "Menus, sheets and dialogs are solid", s.glassTheme, icon = Icons.Outlined.BlurOn) { e.set(K.glassTheme, it) },
+        PrefItem.Choice("Glass look", GLASS.map { it.second }, idx(GLASS, s.glassLook), enabled = s.glassTheme, icon = Icons.Outlined.BlurOn,
+            description = "How much of the page shows through. Text stays readable with all three",
+            optionDescriptions = listOf("Bright and see-through", "Soft and frosted", "Nearly solid, for the strongest contrast")) { e.set(K.glassLook, GLASS[it].first) },
         PrefItem.Toggle("Coloured pages", "Channel and playlist pages take on the colour of their picture", "Pages keep the plain background", s.pageTint, icon = Icons.Outlined.Palette) { e.set(K.pageTint, it) },
         PrefItem.Toggle("Highest refresh rate", "Asks the screen for its fastest mode (120 Hz on the Find X9 Pro)", "Android picks the refresh rate", s.highRefresh, icon = Icons.Outlined.Speed) { e.set(K.highRefresh, it) },
         PrefItem.Group(context.getString(R.string.settings_language_group)),
@@ -367,6 +414,15 @@ private fun contentItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
     )
 }
 
+/** Opens Android's page where the user lets BBM-Tube show its window over other apps. */
+private fun allowOverlay(e: SettingsEnv) {
+    val page = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", e.context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    e.actions.toast("Allow BBM-Tube to display over other apps")
+    runCatching { e.context.startActivity(page) }.onFailure { e.actions.toast("Open Android's settings and allow BBM-Tube to display over other apps") }
+}
+
+private val WINDOW_SIZES = listOf("system" to "Android's own") + com.streamtube.app.player.WindowSize.entries.map { it.key to it.label }
+
 private fun playerItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
     val codecs = listOf("auto" to "Automatic", "av1" to "AV1", "vp9" to "VP9", "h264" to "H.264 (AVC)")
     val timeouts = listOf(2, 3, 4, 5, 8)
@@ -400,6 +456,17 @@ private fun playerItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Group(e.context.getString(R.string.settings_group_background_pip)),
         PrefItem.Toggle("Background play", "Keeps playing with the screen off or in other apps", "Pauses when you leave the app", s.backgroundPlay) { e.set(K.backgroundPlay, it) },
         PrefItem.Toggle("Picture-in-picture", "Leaving the app during playback opens a small window", "Leaving the app doesn't open a window", s.autoPip) { e.set(K.autoPip, it) },
+        PrefItem.Choice(
+            "Small window size", WINDOW_SIZES.map { it.second }, idx(WINDOW_SIZES, s.pipSize),
+            description = if (e.context.isTelevision()) "The window that stays over other apps. One of its buttons changes the size." else "The window that stays over other apps. Double-tap it for the next size.",
+            optionDescriptions = listOf("Android's own window. Pinch it to resize", "About half the screen's width", "About two thirds of the width", "Almost the whole width"),
+        ) { i ->
+            e.set(K.pipSize, WINDOW_SIZES[i].first)
+            if (i > 0 && !e.c.floating.allowed) allowOverlay(e)
+        },
+        *(if (s.pipSize == "system" || e.c.floating.allowed) emptyArray() else arrayOf<PrefItem>(PrefItem.Action(
+            "Allow the small window", "Until then Android's own window opens. If Android greys the switch out, open the app's info page, tap the three dots and choose Allow restricted settings.", Icons.Outlined.ErrorOutline,
+        ) { allowOverlay(e) })),
         PrefItem.Group(e.context.getString(R.string.settings_group_player_layout)),
         PrefItem.Choice(
             "Mini player style", miniPlayers.map { it.second }, idx(miniPlayers, s.miniPlayerStyle),
@@ -911,7 +978,22 @@ fun SettingsScreen(category: String?) {
     val categories = settingsCategories(context)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val textScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
-        if (!Adaptive.settingsBeside(maxWidth / textScale)) {
+        if (com.streamtube.app.ui.LocalTelevision.current) {
+            var open by rememberSaveable(category) { mutableStateOf(category ?: categories.first().key) }
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.width(minOf(272.dp, (LocalConfiguration.current.screenWidthDp * 0.29f).dp)).fillMaxHeight()) {
+                    com.streamtube.app.ui.screens.tv.TvHeader(stringResource(R.string.settings_title))
+                    com.streamtube.app.ui.screens.tv.TvMenu(categories.map { Triple(it.key, it.title, com.streamtube.app.ui.components.Woven.settings(it.key)) }, open) { open = it }
+                }
+                AnimatedContent(open, Modifier.weight(1f).fillMaxHeight().focusGroup(), label = "settingsPage", transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(90)) }) { key ->
+                    val cat = categories.first { it.key == key }
+                    Column(Modifier.fillMaxSize()) {
+                        com.streamtube.app.ui.screens.tv.TvHeader(cat.title, cat.summary)
+                        CategoryPage(cat, s, env)
+                    }
+                }
+            }
+        } else if (!Adaptive.settingsBeside(maxWidth / textScale)) {
             val cat = categories.firstOrNull { it.key == category }
             Column(Modifier.fillMaxSize()) {
                 if (cat == null) RootSettings(s, env, categories, null) { actions.openSettings(it) } else {
@@ -958,21 +1040,9 @@ private val CATEGORY_CARDS = listOf(
     listOf("privacy", "backup", "network", "about"),
 )
 
-private val CATEGORY_COLORS = mapOf(
-    "general" to 0xFF8E5BF0, "content" to 0xFF2F80ED, "player" to 0xFFE5343D, "gestures" to 0xFF1C9AA0, "captions" to 0xFF5B6472, "shorts" to 0xFFE0457B,
-    "downloads" to 0xFF1E9E57, "engine" to 0xFFB8651B, "bells" to 0xFFD9480F, "sponsorblock" to 0xFF1D8A6B, "ryd" to 0xFF4C6EF5, "dearrow" to 0xFF1579B8,
-    "privacy" to 0xFF3B5BDB, "backup" to 0xFF7048E8, "network" to 0xFF0C8599, "about" to 0xFF6B7280,
-)
-
-/** A category's icon, white on its own colour. */
+/** A category's icon, stitched like the app's badge. */
 @Composable
-private fun IconTile(cat: SettingsCategory) {
-    val color = Color(CATEGORY_COLORS[cat.key] ?: 0xFF6B7280)
-    Box(
-        Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(color, Color.White, 0.14f), color))),
-        contentAlignment = Alignment.Center,
-    ) { Icon(cat.icon, null, tint = Color.White, modifier = Modifier.size(21.dp)) }
-}
+private fun IconTile(cat: SettingsCategory) = com.streamtube.app.ui.components.WovenIcon(com.streamtube.app.ui.components.Woven.settings(cat.key), 46.dp)
 
 @Composable
 private fun BusyBanner(text: String, modifier: Modifier) {
@@ -1014,7 +1084,7 @@ private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<Sett
                 val cards = keys.mapNotNull { k -> categories.firstOrNull { it.key == k } }
                 item(key = "gap:${keys.first()}") { Spacer(Modifier.height(16.dp)) }
                 items(cards, key = { it.key }) { cat ->
-                    CardRow(first = cat == cards.first(), last = cat == cards.last(), picked = cat.key == open, inset = 76.dp) {
+                    CardRow(first = cat == cards.first(), last = cat == cards.last(), picked = cat.key == open, inset = 82.dp) {
                         BaseRow(cat.title, cat.summary, onClick = { onOpen(cat.key) }, leading = { IconTile(cat) })
                     }
                 }

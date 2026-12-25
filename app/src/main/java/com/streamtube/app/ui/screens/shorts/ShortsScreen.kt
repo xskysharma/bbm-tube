@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -215,106 +217,6 @@ class ShortsViewModel(private val c: AppContainer, session: ShortsSession?) : Vi
     }
 }
 
-/** Plays one Short at a time on its own player, so the main player keeps its queue. */
-private class ShortsPlayer(private val c: AppContainer) {
-    val player: ExoPlayer = ExoPlayer.Builder(c.context)
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-        .setHandleAudioBecomingNoisy(true)
-        .build().apply { repeatMode = Player.REPEAT_MODE_ONE }
-    var currentId: String? = null
-
-    private val _error = MutableStateFlow<String?>(null)
-    /** Why the current Short stopped, once a second try has failed too. */
-    val error: StateFlow<String?> = _error.asStateFlow()
-    private var retried = false
-    private var onScreen = true
-    private var resumeOnReturn = false
-
-    /** Shorts have no background playback: they stop with the app and go on when it's back. */
-    fun leftScreen() {
-        onScreen = false
-        resumeOnReturn = player.playWhenReady
-        player.pause()
-    }
-
-    fun backOnScreen() {
-        onScreen = true
-        if (resumeOnReturn) player.play()
-        resumeOnReturn = false
-    }
-
-    private fun start(d: VideoDetails, atMs: Long) {
-        player.setMediaSource(MediaSources.build(d, audioOnly = false), atMs)
-        player.prepare()
-        if (onScreen) player.playWhenReady = true else resumeOnReturn = true
-    }
-
-    /** Its own report to the account's history, so the main player's goes on when it plays again. */
-    private val reporter = com.streamtube.app.data.account.WatchReporter(c.account, c.settings, c.scope)
-    private val position get() = player.currentPosition.coerceAtLeast(0) / 1000.0
-    private val ticker = c.scope.launch {
-        while (true) {
-            delay(1000)
-            if (player.isPlaying) reporter.progress(position, playing = true)
-        }
-    }
-
-    init {
-        player.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (!isPlaying && player.playbackState == Player.STATE_READY && !player.playWhenReady) reporter.progress(position, playing = false)
-            }
-
-            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-                if (reason == Player.DISCONTINUITY_REASON_SEEK) reporter.seeked(newPosition.positionMs / 1000.0)
-            }
-
-            // Stream addresses expire, and YouTube sometimes rejects one: fetch new ones once and go on.
-            override fun onPlayerError(error: PlaybackException) {
-                val id = currentId ?: return
-                if (retried) { _error.value = "This Short couldn't be played."; return }
-                retried = true
-                val at = player.currentPosition
-                c.scope.launch {
-                    val fresh = runCatching { c.youtube.video(id, forceRefresh = true) }
-                    if (currentId != id) return@launch
-                    fresh.mapCatching { start(it, at) }.onFailure { _error.value = com.streamtube.app.ui.describe(it) }
-                }
-            }
-        })
-    }
-
-    suspend fun load(v: VideoItem, fresh: Boolean = false): VideoDetails {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
-            if (currentId != null && currentId != v.id) reporter.finish(position)
-            currentId = v.id
-            retried = false
-            _error.value = null
-            player.stop()
-            player.clearMediaItems()
-            player.setPlaybackSpeed(1f)
-        }
-        val d = c.youtube.video(v.id, forceRefresh = fresh)
-        if (currentId != v.id) return d
-        // ExoPlayer may only be touched on the main thread, whatever thread the fetch resumed on.
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
-            if (currentId != v.id) return@withContext
-            start(d, 0)
-            reporter.begin(d.id, 0.0, d.durationSec.toDouble())
-        }
-        c.library.recordWatch(d.toVideoItem().copy(isShort = true))
-        return d
-    }
-
-    fun release() {
-        ticker.cancel()
-        reporter.finish(position)
-        reporter.close()
-        currentId = null
-        player.release()
-    }
-}
-
 @Composable
 fun ShortsScreen(session: ShortsSession?) {
     val c = LocalContainer.current
@@ -324,7 +226,7 @@ fun ShortsScreen(session: ShortsSession?) {
     val items by vm.items.collectAsState()
     val loading by vm.loading.collectAsState()
     val error by vm.error.collectAsState()
-    val shorts = remember(c) { ShortsPlayer(c) }
+    val deck = remember(c) { ShortsDeck(c) }
     var commentsFor by remember { mutableStateOf<VideoItem?>(null) }
     var descriptionFor by remember { mutableStateOf<VideoItem?>(null) }
 
@@ -342,21 +244,17 @@ fun ShortsScreen(session: ShortsSession?) {
 
     DisposableEffect(Unit) {
         if (c.player.player.isPlaying) c.player.player.pause()
-        onDispose { shorts.release() }
+        onDispose { deck.close() }
     }
-    LifecycleStartEffect(shorts) {
-        shorts.backOnScreen()
-        onStopOrDispose { shorts.leftScreen() }
+    LifecycleStartEffect(deck) {
+        deck.backOnScreen()
+        onStopOrDispose { deck.leftScreen() }
     }
     // The screen stays on while a Short plays and may turn off once it's paused.
-    DisposableEffect(shorts, view) {
-        val l = object : Player.Listener {
-            override fun onEvents(player: Player, events: Player.Events) {
-                view.keepScreenOn = player.playWhenReady && (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
-            }
-        }
-        shorts.player.addListener(l)
-        onDispose { shorts.player.removeListener(l); view.keepScreenOn = false }
+    val playingNow by deck.busy.collectAsState()
+    DisposableEffect(view, playingNow) {
+        view.keepScreenOn = playingNow
+        onDispose { view.keepScreenOn = false }
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -374,21 +272,15 @@ fun ShortsScreen(session: ShortsSession?) {
                     }
                 }
                 // Move on by itself when a Short ends (Settings › Shorts).
-                DisposableEffect(settings.shortsAutoAdvance) {
-                    shorts.player.repeatMode = if (settings.shortsAutoAdvance) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
-                    val l = object : Player.Listener {
-                        override fun onPlaybackStateChanged(state: Int) {
-                            if (state == Player.STATE_ENDED && settings.shortsAutoAdvance && pager.currentPage < items.lastIndex) {
-                                scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
-                            }
-                        }
+                LaunchedEffect(settings.shortsAutoAdvance) {
+                    deck.repeat = !settings.shortsAutoAdvance
+                    deck.ended.collect {
+                        if (pager.currentPage < vm.items.value.lastIndex) scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
                     }
-                    shorts.player.addListener(l)
-                    onDispose { shorts.player.removeListener(l) }
                 }
                 VerticalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { items[it].id }) { page ->
                     OverVideoTheme(settings) {
-                        ShortPage(items[page], active = pager.currentPage == page, shorts = shorts, onComments = { commentsFor = it }, onDescription = { descriptionFor = it }, onDetails = vm::dropIfBlocked)
+                        ShortPage(items[page], active = pager.currentPage == page, deck = deck, onComments = { commentsFor = it }, onDescription = { descriptionFor = it }, onDetails = vm::dropIfBlocked)
                     }
                 }
             }
@@ -436,24 +328,27 @@ private fun androidx.compose.foundation.layout.BoxScope.ShortsSheet(target: Vide
 }
 
 @Composable
-private fun ShortPage(video: VideoItem, active: Boolean, shorts: ShortsPlayer, onComments: (VideoItem) -> Unit, onDescription: (VideoItem) -> Unit, onDetails: (VideoItem) -> Unit) {
+private fun ShortPage(video: VideoItem, active: Boolean, deck: ShortsDeck, onComments: (VideoItem) -> Unit, onDescription: (VideoItem) -> Unit, onDetails: (VideoItem) -> Unit) {
     val c = LocalContainer.current
     val actions = LocalActions.current
     val settings = LocalSettings.current
-    var details by remember { mutableStateOf<VideoDetails?>(c.youtube.cachedDetails(video.id)) }
+    // This page's own player. It lives exactly as long as the page, so no page ever shows another one's picture.
+    val shorts = remember(deck, video.id) { deck.player(video.id) }
+    DisposableEffect(shorts) { onDispose { deck.drop(shorts) } }
+    var details by remember(video.id) { mutableStateOf<VideoDetails?>(c.youtube.cachedDetails(video.id)) }
     var loadError by remember { mutableStateOf<String?>(null) }
     val playError by shorts.error.collectAsState()
     val failed = if (active) loadError ?: playError else null
     val latestFailed = androidx.compose.runtime.rememberUpdatedState(failed)
     var attempt by remember { mutableStateOf(0) }
-    var playing by remember { mutableStateOf(true) }
     var holding by remember { mutableStateOf(false) }
     var tapIcon by remember { mutableStateOf<ImageVector?>(null) }
     // Double-tap to like: a thumb bursts out where the finger was.
     var burst by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
     var burstKey by remember { mutableStateOf(0) }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    var ready by remember(video.id) { mutableStateOf(false) }
+    val ready by shorts.ready.collectAsState()
+    val shape by shorts.shape.collectAsState()
     val votes by produceState<Votes?>(null, video.id, settings.rydEnabled, settings.rydShorts) {
         value = if (settings.rydEnabled && settings.rydShorts) runCatching { c.dislikes.votes(video.id) }.getOrNull() else null
     }
@@ -470,27 +365,15 @@ private fun ShortPage(video: VideoItem, active: Boolean, shorts: ShortsPlayer, o
     val latestRating = androidx.compose.runtime.rememberUpdatedState(rating)
     val latestRate = androidx.compose.runtime.rememberUpdatedState<(com.streamtube.app.data.Rating) -> Unit>(::rate)
 
-    LaunchedEffect(active, attempt) {
-        if (active) {
-            ready = false
-            loadError = null
-            try {
-                details = shorts.load(video, fresh = attempt > 0)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e // The page was scrolled away or recomposed; not a failure.
-            } catch (e: Exception) {
-                loadError = com.streamtube.app.ui.describe(e)
-            }
-            playing = true
+    LaunchedEffect(shorts, active, attempt) {
+        loadError = null
+        try {
+            details = if (active) deck.play(shorts, video, fresh = attempt > 0) else deck.prepare(shorts, video) ?: details
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e // The page was scrolled away or recomposed; not a failure.
+        } catch (e: Exception) {
+            loadError = com.streamtube.app.ui.describe(e)
         }
-    }
-    DisposableEffect(active) {
-        val l = object : Player.Listener {
-            override fun onRenderedFirstFrame() { ready = true }
-            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
-        }
-        if (active) shorts.player.addListener(l)
-        onDispose { shorts.player.removeListener(l) }
     }
     LaunchedEffect(tapIcon) { if (tapIcon != null) { delay(600); tapIcon = null } }
 
@@ -533,9 +416,18 @@ private fun ShortPage(video: VideoItem, active: Boolean, shorts: ShortsPlayer, o
             }
         }
     ) {
-        if (active) VideoSurface(shorts.player, Modifier.fillMaxSize())
-        AnimatedVisibility(!active || !ready, enter = androidx.compose.animation.EnterTransition.None, exit = fadeOut()) {
-            AsyncImage("https://i.ytimg.com/vi/${video.id}/oar2.jpg", null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        // A Short fills the screen when that hides next to nothing of it, like on YouTube; its cover is drawn the same way.
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val fill = fillsScreen(maxHeight / maxWidth, shape)
+            VideoSurface(shorts.player, Modifier.fillMaxSize(), zoom = fill, main = active)
+            androidx.compose.animation.AnimatedVisibility(!ready, enter = androidx.compose.animation.EnterTransition.None, exit = fadeOut(androidx.compose.animation.core.tween(160))) {
+                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    AsyncImage(
+                        com.streamtube.app.ui.components.ShortCover(video.id),
+                        null, contentScale = if (fill) ContentScale.Crop else ContentScale.Fit, filterQuality = androidx.compose.ui.graphics.FilterQuality.High, modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
         }
         AnimatedVisibility(holding, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 52.dp), enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut()) {
             Row(
@@ -555,7 +447,9 @@ private fun ShortPage(video: VideoItem, active: Boolean, shorts: ShortsPlayer, o
         }
         if (failed != null) Text(
             "$failed\nTap to try again", color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            modifier = Modifier.align(Alignment.Center).padding(32.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(16.dp),
+            fontSize = 14.sp, lineHeight = 20.sp,
+            // Clear of the buttons on the right.
+            modifier = Modifier.align(Alignment.Center).padding(horizontal = 80.dp, vertical = 32.dp).widthIn(max = 360.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(16.dp),
         )
         Box(Modifier.fillMaxWidth().height(260.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))))
 
@@ -586,7 +480,7 @@ private fun ShortPage(video: VideoItem, active: Boolean, shorts: ShortsPlayer, o
                 ) {
                     Avatar(details?.channelAvatar ?: video.channelAvatar, 34.dp)
                     Spacer(Modifier.width(10.dp))
-                    Text("@" + chName.replace(" ", ""), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (chName.isNotBlank()) Text("@" + chName.replace(" ", ""), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.width(10.dp))
                 details?.let { d ->
@@ -606,6 +500,9 @@ private fun ShortPage(video: VideoItem, active: Boolean, shorts: ShortsPlayer, o
         if (active) ShortProgress(shorts.player, Modifier.align(Alignment.BottomStart))
     }
 }
+
+/** Whether a video [shape] times as tall as wide may fill a screen [screen] times as tall as wide: at most a seventh is cut off. */
+internal fun fillsScreen(screen: Float, shape: Float): Boolean = shape > 1.2f && screen / shape in 0.86f..1.17f
 
 private val ShortRailGap = 6.dp
 

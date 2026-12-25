@@ -1,5 +1,8 @@
 package com.streamtube.app.ui.screens.watch
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.togetherWith
 import kotlinx.coroutines.flow.first
@@ -196,7 +199,10 @@ fun PlayerSheet(
     /** Space under the bottom bar: the mini player may come down to here when there's room beside the bar. */
     bottomEdge: Dp = bottomBarHeight,
     onPip: (() -> Unit)? = null,
+    /** Android TV: where the remote lands in the dock at the foot of the page. */
+    dockFocus: androidx.compose.ui.focus.FocusRequester = remember { androidx.compose.ui.focus.FocusRequester() },
 ) {
+    val television = com.streamtube.app.ui.LocalTelevision.current
     val c = LocalContainer.current
     val settings = LocalSettings.current
     val vm: WatchViewModel = viewModel { WatchViewModel(c) }
@@ -219,7 +225,7 @@ fun PlayerSheet(
         when {
             sheet.locked -> sheet.lockTouches++
             sheet.panel != null -> sheet.panel = null
-            sheet.fullscreen -> sheet.fullscreen = false
+            sheet.fullscreen && !television -> sheet.fullscreen = false
             else -> scope.launch { sheet.collapse() }
         }
     }
@@ -239,6 +245,8 @@ fun PlayerSheet(
         }
         fs = on
     }
+    // A TV has no page around the video: it fills the screen or plays in the dock.
+    LaunchedEffect(television, sheet.progress.targetValue > 0.5f) { if (television && sheet.progress.targetValue > 0.5f) sheet.fullscreen = true }
     LaunchedEffect(fs) {
         if (sheet.fsPull != 0f) androidx.compose.animation.core.animate(sheet.fsPull, 0f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { v, _ -> sheet.fsPull = v }
     }
@@ -250,40 +258,45 @@ fun PlayerSheet(
         
         // Half folded on a table: the picture stays on the upright half.
         val hinge = rememberTabletopHinge()?.let { with(density) { it.toDp() } }?.takeIf { it > 120.dp && it < fullH - 120.dp }
-        val wide = !fs && hinge == null && Adaptive.watchBeside(fullW, fullH)
-        val split = !fs && hinge == null && sheet.panel != null && Adaptive.watchSplits(fullW, fullH)
+        val wide = !television && !fs && hinge == null && Adaptive.watchBeside(fullW, fullH)
+        val split = !television && !fs && hinge == null && sheet.panel != null && Adaptive.watchSplits(fullW, fullH)
         val splitW by androidx.compose.animation.core.animateDpAsState(if (split) Adaptive.splitVideoWidth(fullW) else fullW, spring(dampingRatio = 0.9f, stiffness = 420f), label = "split")
-        val videoWExpanded = if (wide) Adaptive.watchVideoWidth(fullW, fullH) else if (fs) fullW else splitW.coerceAtMost(fullW)
+        val videoWExpanded = if (wide) Adaptive.watchVideoWidth(fullW, fullH) else if (fs || television) fullW else splitW.coerceAtMost(fullW)
         val aspect = state.aspectRatio.coerceIn(0.5f, 2.5f)
         val videoHExpanded = when {
-            fs -> fullH
+            fs || television -> fullH
             wide -> videoWExpanded * 9f / 16f
             hinge != null -> hinge - statusTop
             else -> minOf(maxOf(videoWExpanded / aspect, videoWExpanded * 9f / 16f), fullH * 0.6f)
         }
         // "youtube": the floating window of YouTube's app; else the classic bar docked above the tabs.
-        val floating = settings.miniPlayerStyle == "youtube"
+        val floating = television || settings.miniPlayerStyle == "youtube"
         val miniH = 64.dp
         val miniW = miniH * 16f / 9f
         // Floating window: a 16:9 video the user can move, pinch to resize and tuck into an edge.
         val floatMargin = 10.dp
         val floatLimit = (fullW - floatMargin * 2).coerceAtLeast(1.dp)
-        val floatW = (fullW * sheet.floatScale).coerceIn(minOf(150.dp, floatLimit), floatLimit)
+        val edgeX = fullW * settings.tvEdge / 100f
+        val edgeY = fullH * settings.tvEdge / 100f
+        val dockPicture = com.streamtube.app.ui.screens.tv.tvDockPicture(settings)
+        val dockX = edgeX + com.streamtube.app.ui.screens.tv.LocalTvRail.current + 10.dp
+        val dockY = fullH - edgeY - 12.dp - dockPicture - 16.dp
+        val floatW = if (television) dockPicture * 16f / 9f else (fullW * sheet.floatScale).coerceIn(minOf(150.dp, floatLimit), floatLimit)
         val floatH = floatW * 9f / 16f
         val floatMinY = statusTop + floatMargin
         val besideBar = Adaptive.miniBesideBar(fullW, floatW)
         val floatMaxY = (fullH - (if (besideBar) bottomEdge else bottomBarHeight) - floatH - floatMargin).coerceAtLeast(floatMinY)
         val rawX = if (sheet.floatX.isNaN()) fullW - floatW - floatMargin else with(density) { sheet.floatX.toDp() }
-        val floatXDp = if (sheet.tucked != 0) rawX else rawX.coerceIn(0.dp, (fullW - floatW).coerceAtLeast(0.dp))
-        val floatYDp = if (sheet.floatY.isNaN()) floatMaxY else with(density) { sheet.floatY.toDp() }.coerceIn(floatMinY, if (sheet.dismiss > 0f) fullH else floatMaxY)
+        val floatXDp = if (television) dockX + 8.dp else if (sheet.tucked != 0) rawX else rawX.coerceIn(0.dp, (fullW - floatW).coerceAtLeast(0.dp))
+        val floatYDp = if (television) dockY + 8.dp else if (sheet.floatY.isNaN()) floatMaxY else with(density) { sheet.floatY.toDp() }.coerceIn(floatMinY, if (sheet.dismiss > 0f) fullH else floatMaxY)
         val dock = when {
-            !floating || !besideBar || sheet.tucked != 0 || floatYDp + floatH < fullH - bottomBarHeight -> 0
+            television || !floating || !besideBar || sheet.tucked != 0 || floatYDp + floatH < fullH - bottomBarHeight -> 0
             floatXDp + floatW / 2 > fullW / 2 -> 1
             else -> -1
         }
         LaunchedEffect(dock) { sheet.docked = dock }
         val collapsedTop = if (floating) floatYDp else fullH - bottomBarHeight - miniH
-        val topPad = if (fs) 0.dp else statusTop * p
+        val topPad = if (fs || television) 0.dp else statusTop * p
         val sheetTop = if (floating) 0.dp else lerp(collapsedTop, 0.dp, p)
         val sheetH = if (floating) fullH else lerp(miniH, fullH, p)
         val videoX = if (floating && !fs) lerp(floatXDp, 0.dp, p) else 0.dp
@@ -464,7 +477,7 @@ fun PlayerSheet(
             if (topPad > 0.dp) Box(Modifier.fillMaxWidth().height(topPad).graphicsLayer { alpha = if (floating) p else 1f }.background(Color.Black))
 
             // Details below the video (or beside it on wide screens).
-            if (p > 0.01f && !fs) {
+            if (p > 0.01f && !fs && !television) {
                 if (wide) {
                     Box(Modifier.offset(x = videoWExpanded).width(fullW - videoWExpanded).fillMaxHeight().padding(top = topPad).graphicsLayer { alpha = detailAlpha; translationX = (1f - detailAlpha) * 80f }) {
                         RelatedColumn(manager, state)
@@ -500,6 +513,11 @@ fun PlayerSheet(
                 }
             }
 
+            if (television && !fs && p < 0.6f) com.streamtube.app.ui.screens.tv.TvDock(
+                manager, state, dockPicture, dockFocus, open = { scope.launch { sheet.expand() } }, window = onPip.takeIf { !state.audioOnly }, stop = { manager.stop(); onClosed() },
+                Modifier.offset(x = dockX, y = dockY).width(fullW - edgeX - dockX - 24.dp).height(dockPicture + 16.dp).graphicsLayer { alpha = (1f - p * 2.5f).coerceIn(0f, 1f) },
+            )
+
             // Video.
             // In fullscreen a side panel (comments, chapters, chat) takes the right of the screen and the
             // picture moves into the space left of it, whole, like YouTube's.
@@ -518,7 +536,7 @@ fun PlayerSheet(
                         translationY = size.height * (0.35f * down + 0.06f * up)
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
                     }
-                    .background(Color.Black).then(if (floatingRest) floatGestures else dragModifier)
+                    .background(Color.Black).then(if (television) Modifier else if (floatingRest) floatGestures else dragModifier)
             ) {
                 Box(Modifier.fillMaxSize().padding(end = if (fullW < 560.dp) 0.dp else sideW.coerceIn(0.dp, fullW), bottom = if (fs && hinge != null) fullH - hinge else 0.dp)) {
                     Box(Modifier.fillMaxSize().then(if (videoGlass != null) Modifier.hazeSource(videoGlass) else Modifier).background(Color.Black)) {
@@ -547,7 +565,7 @@ fun PlayerSheet(
                     if (p < 0.05f && !floating) {
                         Box(Modifier.fillMaxSize().clickable { scope.launch { sheet.expand() } })
                     }
-                    if (floating && p < 0.05f) FloatingOverlay(manager, state.isPlaying, floatControls, onExpand = { floatControls = false; scope.launch { sheet.expand() } }) {
+                    if (floating && p < 0.05f && !television) FloatingOverlay(manager, state.isPlaying, floatControls, onExpand = { floatControls = false; scope.launch { sheet.expand() } }) {
                         manager.stop(); onClosed()
                     }
                     if (p > 0.6f && !sheet.locked) androidx.compose.runtime.CompositionLocalProvider(LocalVideoGlass provides videoGlass) {
@@ -558,6 +576,7 @@ fun PlayerSheet(
                             onOpenSettings = { showSettings = true },
                             onOpenChapters = { sheet.panel = WatchPanel.Chapters },
                             onPip = onPip.takeIf { !state.audioOnly },
+                            panel = sheet.panel, onPanel = { sheet.panel = it }, onStop = { manager.stop(); onClosed() },
                             onTitleClick = { if (state.details != null) sheet.panel = if (sheet.panel == WatchPanel.Description) null else WatchPanel.Description },
                             onPinch = { zoom = it },
                             onLock = { sheet.panel = null; sheet.lockTouches = 0; sheet.locked = true },
@@ -616,12 +635,16 @@ fun PlayerSheet(
                 ) {
                     var lastPanel by remember { mutableStateOf(sheet.panel) }
                     sheet.panel?.let { lastPanel = it }
+                    val panelFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+                    if (television) LaunchedEffect(sheet.panel) { if (sheet.panel != null) repeat(12) { delay(120); if (runCatching { panelFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect } }
                     Box(
                         Modifier.fillMaxHeight().width(panelW)
+                            .then(if (television) Modifier.focusRequester(panelFocus).focusProperties { onExit = { if (sheet.panel != null) cancelFocusChange() } }.focusGroup().padding(end = edgeX, top = edgeY + 8.dp, bottom = edgeY) else Modifier)
                             .background(MaterialTheme.colorScheme.background)
                             .windowInsetsPadding(WindowInsets.navigationBars.only(androidx.compose.foundation.layout.WindowInsetsSides.End))
                     ) {
-                        lastPanel?.let { PanelContent(it, manager, state, vm, onLink, closable = true) { sheet.panel = null } }
+                        if (television && lastPanel == WatchPanel.Description) TvDetails(manager, state, vm, onSave, onDownload)
+                        else lastPanel?.let { PanelContent(it, manager, state, vm, onLink, closable = true) { sheet.panel = null } }
                     }
                 }
                 if (stats && p > 0.6f) StatsOverlay(manager, Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 48.dp))

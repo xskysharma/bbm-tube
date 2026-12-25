@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.settings
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -118,7 +119,7 @@ fun PrefList(items: List<PrefItem>, modifier: Modifier = Modifier, header: (@Com
 
 /** One row of a card: the first and last ones carry its round corners, and a fine line parts the others. */
 @Composable
-internal fun CardRow(first: Boolean, last: Boolean, picked: Boolean = false, inset: androidx.compose.ui.unit.Dp = 62.dp, content: @Composable () -> Unit) {
+internal fun CardRow(first: Boolean, last: Boolean, picked: Boolean = false, inset: androidx.compose.ui.unit.Dp = 74.dp, content: @Composable () -> Unit) {
     val top = if (first) 24.dp else 0.dp
     val bottom = if (last) 24.dp else 0.dp
     val color by androidx.compose.animation.animateColorAsState(
@@ -160,11 +161,11 @@ internal fun BaseRow(
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp)
             .then(if (onClick != null) Modifier.clickable(enabled = enabled, role = role, onClick = onClick) else Modifier)
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .padding(horizontal = 18.dp, vertical = 12.dp)
             .alpha(alpha),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (leading != null) { leading(); Spacer(Modifier.width(18.dp)) }
+        if (leading != null) { leading(); Spacer(Modifier.width(16.dp)) }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
             if (!summary.isNullOrBlank()) {
@@ -189,7 +190,22 @@ private fun ToggleRow(p: PrefItem.Toggle) {
 
 @Composable
 internal fun PrefIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
-    Icon(icon, null, Modifier.size(24.dp), tint = tint)
+    // A small patch of the badge's cloth, with a running stitch along its edge.
+    val base = if (tint == MaterialTheme.colorScheme.onSurfaceVariant) MaterialTheme.colorScheme.primary else tint
+    val light = !StreamTubeTheme.extra.isDark
+    Box(
+        Modifier.size(38.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(base.copy(alpha = if (light) 0.20f else 0.30f), base.copy(alpha = if (light) 0.10f else 0.14f))))
+            .drawBehind {
+                val gap = 3.dp.toPx()
+                drawRoundRect(
+                    base.copy(alpha = 0.62f), androidx.compose.ui.geometry.Offset(gap, gap), androidx.compose.ui.geometry.Size(size.width - gap * 2, size.height - gap * 2),
+                    androidx.compose.ui.geometry.CornerRadius(9.dp.toPx()),
+                    androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.6.dp.toPx()))),
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, Modifier.size(20.dp), tint = if (light) androidx.compose.ui.graphics.lerp(base, Color.Black, 0.35f) else androidx.compose.ui.graphics.lerp(base, Color.White, 0.55f)) }
 }
 
 @Composable
@@ -204,7 +220,7 @@ private fun ChoiceRow(p: PrefItem.Choice) {
     val current = p.options.getOrNull(p.selected).orEmpty()
     BaseRow(
         p.title, p.summary ?: p.description, p.enabled, onClick = { open = true },
-        leading = { if (p.leading != null) Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { ColorDot(p.leading) } else PrefIcon(p.icon ?: settingIcon(p.title)) },
+        leading = { if (p.leading != null) Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) { ColorDot(p.leading) } else PrefIcon(p.icon ?: settingIcon(p.title)) },
         role = Role.DropdownList,
         trailing = {
             Box {
@@ -315,7 +331,7 @@ internal fun AccentPicker(title: String, summary: String, colors: List<Pair<Long
                 val isSel = argb == selected
                 val ring by animateColorAsState(if (isSel) MaterialTheme.colorScheme.onSurface else Color.Transparent, label = "ring")
                 Box(
-                    Modifier.size(44.dp).clip(CircleShape).border(2.dp, ring, CircleShape).padding(4.dp).clip(CircleShape).background(c)
+                    Modifier.size(44.dp).clip(CircleShape).border(2.dp, ring, CircleShape).padding(4.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(c, com.streamtube.app.ui.theme.companion(c))))
                         .clickable(enabled = enabled, role = Role.RadioButton, onClickLabel = name) { onPick(argb) },
                     contentAlignment = Alignment.Center,
                 ) {

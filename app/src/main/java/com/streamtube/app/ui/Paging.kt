@@ -95,7 +95,7 @@ fun describe(e: Throwable): String {
     return when {
         e is java.net.UnknownHostException || e is java.net.ConnectException -> "You're offline. Check your connection and try again."
         e is java.net.SocketTimeoutException -> "YouTube took too long to answer. Try again."
-        name.contains("ReCaptcha") -> "YouTube is asking to confirm you're not a bot. Try again later or on another network."
+        name.contains("ReCaptcha") || name.contains("NotBot") || e.message.orEmpty().contains("not a bot", true) -> "YouTube is asking to confirm you're not a bot. Try again later or on another network."
         name.contains("ContentNotAvailable") || name.contains("NotAvailable") -> youTubeReason(e.message.orEmpty()).ifBlank { "This content isn't available." }
         e is java.io.IOException -> "Couldn't reach YouTube. Check your connection."
         else -> e.message?.takeIf { it.length < 160 } ?: "Something went wrong."

@@ -33,6 +33,7 @@ class SearchWidget : AppWidgetProvider() {
         fun views(layout: Int) = RemoteViews(context.packageName, layout).apply {
             setOnClickPendingIntent(android.R.id.background, open("search"))
             setOnClickPendingIntent(R.id.widget_search, open("search"))
+            setOnClickPendingIntent(R.id.widget_voice, open("voice"))
             setOnClickPendingIntent(R.id.widget_downloads, open("downloads"))
             setOnClickPendingIntent(R.id.widget_history, open("history"))
             if (layout == R.layout.widget_search_tall) setOnClickPendingIntent(R.id.widget_incognito, open("incognito"))

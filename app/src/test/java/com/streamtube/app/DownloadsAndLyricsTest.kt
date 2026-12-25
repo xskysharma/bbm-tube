@@ -1,9 +1,6 @@
 package com.streamtube.app
 
 import android.content.Context
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.luminance
 import androidx.test.core.app.ApplicationProvider
 import com.streamtube.app.data.prefs.AppSettings
 import com.streamtube.app.data.services.LrcEntry
@@ -12,7 +9,6 @@ import com.streamtube.app.data.ytdlp.DownloadFormat
 import com.streamtube.app.data.ytdlp.DownloadPlan
 import com.streamtube.app.download.Folders
 import com.streamtube.app.download.RangeFetch
-import com.streamtube.app.ui.components.GlassLook
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -121,16 +117,5 @@ class DownloadsAndLyricsTest {
         assertEquals("live", untimed.plain)
         assertNull(Lyrics.best(listOf(LrcEntry(instrumental = true, plainLyrics = "x")), 200))
         assertNull(Lyrics.best(emptyList(), 200))
-    }
-
-    /** WCAG asks 4.5:1 for small text. The worst thing behind the glass is pure white (dark theme) or black (light). */
-    @Test fun textOnGlassIsReadable() {
-        fun contrast(a: Color, b: Color): Float { val (x, y) = listOf(a.luminance(), b.luminance()).sortedDescending(); return (x + 0.05f) / (y + 0.05f) }
-        for (base in listOf(Color(0xFF121212), Color(0xFF212121))) {
-            val glass = base.copy(alpha = GlassLook.TINT).compositeOver(Color.White)
-            assertTrue("dark ${contrast(GlassLook.secondaryText(true), glass)}", contrast(GlassLook.secondaryText(true), glass) >= 4.5f)
-        }
-        val light = Color(0xFFF2F2F2).copy(alpha = GlassLook.TINT).compositeOver(Color.Black)
-        assertTrue("light ${contrast(GlassLook.secondaryText(false), light)}", contrast(GlassLook.secondaryText(false), light) >= 4.5f)
     }
 }

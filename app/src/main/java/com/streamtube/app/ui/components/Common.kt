@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -96,23 +97,29 @@ fun ChipRow(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp),
+    /** A stitched icon for some of the chips. */
+    icons: List<Int?> = emptyList(),
 ) {
     LazyRow(
         modifier = modifier,
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(labels.size) { i -> Chip(labels[i], i == selected) { onSelect(i) } }
+        items(labels.size) { i -> Chip(labels[i], i == selected, woven = icons.getOrNull(i)) { onSelect(i) } }
     }
 }
 
 @Composable
-fun Chip(label: String, selected: Boolean, leading: ImageVector? = null, onClick: () -> Unit) {
+fun Chip(label: String, selected: Boolean, leading: ImageVector? = null, woven: Int? = null, onClick: () -> Unit) {
     val extra = StreamTubeTheme.extra
     val bg by androidx.compose.animation.animateColorAsState(if (selected) extra.chipSelected else extra.chip, tween(180), label = "chipBg")
     val fg by androidx.compose.animation.animateColorAsState(if (selected) extra.onChipSelected else MaterialTheme.colorScheme.onSurface, tween(180), label = "chipFg")
-    Surface(shape = RoundedCornerShape(8.dp), color = bg, contentColor = fg, modifier = Modifier.pressable(onClick = onClick, sink = 0.93f, corner = 8.dp, highlight = false)) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+    Surface(shape = CircleShape, color = bg, contentColor = fg, modifier = Modifier.pressable(onClick = onClick, sink = 0.93f, corner = 20.dp, highlight = false)) {
+        Row(Modifier.padding(start = if (woven != null) 6.dp else 14.dp, end = 14.dp).heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (woven != null) {
+                WovenIcon(woven, 26.dp)
+                Spacer(Modifier.width(7.dp))
+            }
             if (leading != null) {
                 Icon(leading, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -124,7 +131,7 @@ fun Chip(label: String, selected: Boolean, leading: ImageVector? = null, onClick
 
 @Composable
 fun ErrorState(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null) {
-    StateMessage(Icons.Outlined.CloudOff, "Something went wrong", message, modifier, if (onRetry != null) "Retry" else null, onRetry)
+    StateMessage(Icons.Outlined.CloudOff, "Something went wrong", message, modifier, if (onRetry != null) "Retry" else null, onRetry, woven = com.streamtube.app.R.drawable.woven_offline)
 }
 
 @Composable
@@ -135,13 +142,15 @@ fun StateMessage(
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    woven: Int? = null,
 ) {
     Column(
         modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(
+        if (woven != null) WovenIcon(woven, 96.dp)
+        else Box(
             Modifier.size(88.dp).clip(CircleShape).background(StreamTubeTheme.extra.chip),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }

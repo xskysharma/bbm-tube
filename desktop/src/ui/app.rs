@@ -569,6 +569,10 @@ pub enum Dialog {
     Confirm { title: String, body: String, confirm: String, on_confirm: Arc<dyn Fn(&mut Window, &mut App)> },
     /// a newer version is on GitHub
     Update,
+    /// what to save of a video: its quality, the kind of file or only the sound
+    Download(VideoItem),
+    /// the voice button's window, see [`crate::voice`]
+    Voice,
 }
 
 /// State of the TV device-code sign-in shown in the sign-in dialog.
@@ -770,6 +774,95 @@ fn after_account_change(cx: &mut App) {
     })
     .detach();
 }
+
+/// Asks what to download, starting from the choice made the last time.
+pub fn open_download_dialog(v: VideoItem, window: &mut Window, cx: &mut App) {
+    let format = store::kv_get("download_choice").unwrap_or_else(|| "mp4".into());
+    cx.set_global(DownloadChoice(DOWNLOAD_CHOICES.iter().map(|c| c.0).find(|f| *f == format).unwrap_or("mp4")));
+    open_dialog(Dialog::Download(v), window, cx);
+}
+
+/// The voice button: listens once and does what was said. A video that is playing waits.
+pub fn open_voice(window: &mut Window, cx: &mut App) {
+    open_dialog(Dialog::Voice, window, cx);
+    listen(false, window, cx);
+}
+
+fn listen(fetch_first: bool, window: &mut Window, cx: &mut App) {
+    let Some(app) = cx.try_global::<AppHandle>().and_then(|h| h.0.upgrade()) else { return };
+    crate::voice::start(fetch_first);
+    app.update(cx, |_, cx| {
+        cx.spawn_in(window, async move |this, cx| {
+            // set once the microphone is about to open
+            let mut held = false;
+            loop {
+                cx.background_executor().timer(std::time::Duration::from_millis(45)).await;
+                let state = crate::voice::state();
+                let done = this.update_in(cx, |a, _, cx| {
+                    if !matches!(a.dialog, Some(Dialog::Voice)) {
+                        crate::voice::cancel();
+                        return Some(None);
+                    }
+                    cx.notify();
+                    match state {
+                        crate::voice::State::Listening if !held => {
+                            let p = player(cx);
+                            held = p.read(cx).video.is_some() && !p.read(cx).paused;
+                            if held {
+                                p.update(cx, |p, cx| p.set_paused(true, cx));
+                            }
+                            None
+                        }
+                        crate::voice::State::Heard(said) => {
+                            a.dialog = None;
+                            Some(Some(said))
+                        }
+                        crate::voice::State::Setup | crate::voice::State::Nothing | crate::voice::State::Failed(_) => Some(None),
+                        _ => None,
+                    }
+                });
+                let said = match done {
+                    Ok(None) => continue,
+                    Ok(Some(said)) => said,
+                    Err(_) => {
+                        crate::voice::cancel();
+                        return;
+                    }
+                };
+                let _ = this.update_in(cx, |a, window, cx| {
+                    let p = player(cx);
+                    let ask = said.and_then(|said| crate::voice::meant(&said, p.read(cx).video.is_some()));
+                    // what was paused to listen goes on, unless the words were about it
+                    if held && !matches!(ask, Some(crate::voice::Ask::Pause | crate::voice::Ask::Stop)) {
+                        p.update(cx, |p, cx| p.set_paused(false, cx));
+                    }
+                    if let Some(ask) = ask {
+                        a.do_asked(ask, window, cx);
+                    }
+                });
+                return;
+            }
+        })
+        .detach();
+    });
+}
+
+/// The format picked in the download dialog.
+struct DownloadChoice(&'static str);
+impl Global for DownloadChoice {}
+
+/// The dialog's choices: (format of `downloads::FORMATS`, name, note, group).
+const DOWNLOAD_CHOICES: &[(&str, &str, &str, &str)] = &[
+    ("mp4", "1080p", "Full HD", "MP4"),
+    ("mp4-720", "720p", "HD", "MP4"),
+    ("mp4-480", "480p", "Standard", "MP4"),
+    ("mp4-360", "360p", "Small file", "MP4"),
+    ("best", "Best", "Up to 4K", "Any"),
+    ("1080", "1080p", "Full HD", "Any"),
+    ("720", "720p", "HD", "Any"),
+    ("480", "480p", "Standard", "Any"),
+    ("audio", "Sound only", "The best sound the video has", "Sound"),
+];
 
 pub fn open_save_dialog(v: VideoItem, window: &mut Window, cx: &mut App) {
     if crate::incognito::active() {
@@ -3001,6 +3094,143 @@ impl AppView {
         cx.notify();
     }
 
+    fn do_asked(&mut self, ask: crate::voice::Ask, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::voice::{Ask, Page};
+        let p = player(cx);
+        match ask {
+            Ask::Search(q) => self.submit_search(q, window, cx),
+            Ask::Play(q) => {
+                let filter = innertube::SearchFilter { kind: 1, ..Default::default() };
+                let words = q.clone();
+                cx.spawn_in(window, async move |this, cx| {
+                    let found = blocking(move || innertube::search(&words, &filter)).await;
+                    let _ = this.update_in(cx, |a, window, cx| {
+                        let settings = store::settings_snapshot();
+                        let blocked = &settings.blocked_channels;
+                        let first = found.ok().and_then(|page| page.items.iter().filter_map(|i| i.as_video()).find(|v| !blocked.iter().any(|(id, _)| Some(id) == v.channel_id.as_ref())).cloned());
+                        match first {
+                            Some(v) => {
+                                store::search_history_add(&q);
+                                a.go(Route::Watch { id: v.id, playlist: None, start: None }, window, cx);
+                            }
+                            None => a.submit_search(q, window, cx),
+                        }
+                    });
+                })
+                .detach();
+            }
+            Ask::Open(page) => self.go(
+                match page {
+                    Page::Home => Route::Home,
+                    Page::Shorts => Route::Shorts(None),
+                    Page::Subscriptions => Route::Subscriptions,
+                    Page::Library => Route::Library,
+                    Page::History => Route::History,
+                    Page::Downloads => Route::Downloads,
+                    Page::Settings => Route::Settings,
+                },
+                window,
+                cx,
+            ),
+            Ask::Skip(seconds) => p.update(cx, |p, _| p.seek_by(seconds as f64)),
+            Ask::Pause => p.update(cx, |p, cx| p.set_paused(true, cx)),
+            Ask::Resume => p.update(cx, |p, cx| p.set_paused(false, cx)),
+            // these may open another page, which this view does itself
+            Ask::Next => window.defer(cx, play_next),
+            Ask::Previous => window.defer(cx, play_previous),
+            Ask::Stop => p.update(cx, |p, cx| p.stop(cx)),
+        }
+        cx.notify();
+    }
+
+    fn render_voice(&self, cx: &mut Context<Self>) -> AnyElement {
+        use crate::voice::State;
+        let p = pal(cx);
+        let accent = crate::ui::app_icon::icon_accent(store::settings_snapshot().accent);
+        let [c0, _, c2] = crate::ui::app_icon::accent_stops(accent);
+        let fill = move || linear_gradient(135., linear_color_stop(rgb(c0), 0.), linear_color_stop(rgb(c2), 1.));
+        let state = crate::voice::state();
+        let (title, text): (&str, SharedString) = match &state {
+            State::Setup => (
+                "Voice search",
+                tf!("It works on this computer alone: nothing you say is sent anywhere. Press the button to fetch the recogniser once ({0} MB).", crate::voice::FETCH_MB).into(),
+            ),
+            State::Fetching(n) => ("Getting ready", if *n < 97 { tf!("Downloading… {0}%", n).into() } else { t("Unpacking…").into() }),
+            State::Listening => ("Listening", t("Say what you'd like to watch").into()),
+            State::Thinking | State::Heard(_) => ("Working it out…", "".into()),
+            State::Nothing => ("Didn't catch that", t("Press the button and try again").into()),
+            State::Failed(why) => ("Voice search", t(why).to_string().into()),
+        };
+        let live = matches!(state, State::Listening | State::Thinking);
+        let levels = crate::voice::levels();
+        let bars = |left: bool| {
+            let mut row = div().flex().flex_1().items_center().gap(px(5.)).h(px(76.));
+            row = if left { row.justify_end() } else { row };
+            // the newest loudness is beside the button and runs outwards
+            for i in 0..12 {
+                let i = if left { 11 - i } else { i };
+                let level = if live { levels[crate::voice::BARS - 1 - i] } else { 0. };
+                row = row.child(div().w(px(4.)).h(px(5. + 62. * level * (1. - i as f32 / 16.))).rounded_full().bg(rgb(if left { c0 } else { c2 })).opacity(1. - i as f32 / 14.));
+            }
+            row
+        };
+        let button = div()
+            .id("voice-button")
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(76.))
+            .rounded_full()
+            .cursor_pointer()
+            .bg(fill())
+            .shadow_lg()
+            .hover(|s| s.opacity(0.92))
+            .active(|s| s.opacity(0.8))
+            .child(icon(match state { State::Setup | State::Fetching(_) => "download", State::Listening => "mic", State::Thinking | State::Heard(_) => "ellipsis", _ => "mic" }).size(px(30.)).text_color(white()))
+            .on_click(cx.listener(|_, _, window, cx| match crate::voice::state() {
+                State::Listening => crate::voice::finish(),
+                State::Setup => window.defer(cx, |window, cx| listen(true, window, cx)),
+                State::Nothing | State::Failed(_) => window.defer(cx, |window, cx| listen(true, window, cx)),
+                _ => {}
+            }));
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_3()
+            .p_6()
+            .child(
+                div()
+                    .flex()
+                    .w_full()
+                    .items_center()
+                    .child(div().size_9())
+                    .child(div().flex_1().text_center().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t(title)))
+                    .child(icon_button("voice-close", "x", cx).on_click(cx.listener(|this, _, _, cx| {
+                        this.dialog = None;
+                        cx.notify();
+                    }))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .h(px(64.))
+                    .w_full()
+                    .text_center()
+                    .text_color(p.text)
+                    .map(|d| if matches!(state, State::Setup | State::Failed(_)) { d.text_sm() } else { d.text_xl().font_weight(FontWeight::SEMIBOLD) })
+                    .child(div().w_full().child(text)),
+            )
+            .child(div().flex().w_full().items_center().gap_4().child(bars(true)).child(button).child(bars(false)))
+            .child(div().h(px(4.)).w_full().rounded_full().overflow_hidden().when_some(if let State::Fetching(n) = state { Some(n) } else { None }, |d, n| {
+                d.bg(p.hover).child(div().h_full().rounded_full().w(relative(n as f32 / 100.)).bg(fill()))
+            }))
+            .child(div().text_xs().text_center().text_color(p.text2).child(t("“Play lo-fi music”  •  “Pause”  •  “Open downloads”")))
+            .into_any_element()
+    }
+
     fn submit_search(&mut self, q: String, window: &mut Window, cx: &mut Context<Self>) {
         let q = q.trim().to_string();
         if q.is_empty() {
@@ -3171,6 +3401,7 @@ impl AppView {
                     false,
                 ),
                 JobStatus::Failed(e) => (tf!("Failed: {0}", e), rgb(0xff4e45).into(), false),
+                JobStatus::Paused => (t("Paused").into(), p.text2, false),
                 JobStatus::Cancelled => (t("Cancelled").into(), p.text2, false),
             };
             let done_path = if let JobStatus::Done(pth) = &j.status { Some(pth.clone()) } else { None };
@@ -3282,9 +3513,7 @@ impl AppView {
                             .right(px(150.))
                             .w(px(400.))
                             .rounded_xl()
-                            .bg(p.surface2)
-                            .border_1()
-                            .border_color(p.border)
+                            .map(|d| p.panel(d))
                             .shadow_2xl()
                             .flex()
                             .flex_col()
@@ -3779,7 +4008,7 @@ impl AppView {
                             .rounded_l_full()
                             .border_1()
                             .border_color(p.border)
-                            .bg(if p.dark { rgb(0x121212).into() } else { p.bg })
+                            .bg(if p.dark { hsla(0., 0., 0., 0.28) } else { hsla(0., 0., 1., 0.7) })
                             // a long query scrolls inside the box instead of widening it (#574)
                             .min_w_0()
                             .overflow_hidden()
@@ -3806,6 +4035,15 @@ impl AppView {
                                 this.submit_search(q, window, cx);
                             })),
                     )
+                    .child(
+                        icon_button("voice-btn", "mic", cx)
+                            .ml_2()
+                            .flex_none()
+                            .size_10()
+                            .bg(p.chip)
+                            .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Search by voice")).build(window, cx))
+                            .on_click(|_, window, cx| window.defer(cx, open_voice)),
+                    )
                     .when(!suggestions.is_empty(), |d| {
                         d.child(
                             deferred(
@@ -3818,9 +4056,7 @@ impl AppView {
                                     .right(rems(4.))
                                     .py_2()
                                     .rounded_xl()
-                                    .bg(p.surface2)
-                                    .border_1()
-                                    .border_color(p.border)
+                                    .map(|d| p.panel(d))
                                     .shadow_lg()
                                     .children(suggestions.into_iter().enumerate().map(|(i, s)| {
                                         let is_hist = hist.contains(&s);
@@ -4071,9 +4307,9 @@ impl AppView {
                         .px_1()
                         .rounded_xl()
                         .cursor_pointer()
-                        .when(active, |d| d.bg(p.chip))
-                        .hover(move |s| s.bg(p.hover))
-                        .child(icon(ic).size_5().text_color(if active { p.accent } else { p.text }))
+                        .when(active, |d| d.bg(p.wash(0.34)))
+                        .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
+                        .child(crate::ui::woven(ic, rems(2.)))
                         .child(div().w_full().truncate().text_center().text_size(px(10.)).text_color(p.text).child(t(label))),
                     r,
                     None,
@@ -4088,11 +4324,11 @@ impl AppView {
                 .w(px(COLLAPSED_SIDEBAR_WIDTH))
                 .px_1()
                 .pt_1()
-                .child(rail("r-home", "house", "Home", Route::Home, route == Route::Home, cx))
-                .when(!s.hide_shorts, |d| d.child(rail("r-shorts", "zap", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)))
-                .child(rail("r-subs", "tv", "Subscriptions", Route::Subscriptions, route == Route::Subscriptions, cx))
-                .child(rail("r-you", "circle-user", "You", Route::Library, route == Route::Library, cx))
-                .child(rail("r-dl", "download", "Downloads", Route::Downloads, route == Route::Downloads, cx))
+                .child(rail("r-home", "home", "Home", Route::Home, route == Route::Home, cx))
+                .when(!s.hide_shorts, |d| d.child(rail("r-shorts", "shorts", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)))
+                .child(rail("r-subs", "subscriptions", "Subscriptions", Route::Subscriptions, route == Route::Subscriptions, cx))
+                .child(rail("r-you", "library", "You", Route::Library, route == Route::Library, cx))
+                .child(rail("r-dl", "downloads", "Downloads", Route::Downloads, route == Route::Downloads, cx))
                 .into_any_element();
         }
         // one row: icon (or avatar) + label, YouTube-like density
@@ -4102,21 +4338,20 @@ impl AppView {
                 .flex()
                 .flex_none()
                 .items_center()
-                .gap_5()
-                .px_3()
-                .h(rems(2.375))
-                .rounded_lg()
+                .gap_3()
+                .pl_2()
+                .pr_3()
+                .h(rems(2.625))
+                .rounded_xl()
                 .cursor_pointer()
                 .text_sm()
                 .text_color(p.text)
-                .when(active, |d| d.bg(p.chip).font_weight(FontWeight::MEDIUM))
-                .hover(move |s| s.bg(p.hover))
-                .child(div().flex().flex_none().items_center().justify_center().size(rems(1.5)).child(lead))
+                .when(active, |d| d.bg(p.wash(0.34)).font_weight(FontWeight::SEMIBOLD))
+                .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
+                .child(div().flex().flex_none().items_center().justify_center().size(rems(1.875)).child(lead))
                 .child(div().flex_1().min_w_0().truncate().child(label))
         };
-        let ic = |name: &str, active: bool| -> AnyElement {
-            icon(name).size_5().text_color(if active { p.accent } else { p.text }).into_any_element()
-        };
+        let ic = |name: &str, _active: bool| -> AnyElement { crate::ui::woven(name, rems(1.75)).into_any_element() };
         let entry = |id: &'static str, name: &'static str, label: &str, r: Route, active: bool, cx: &mut Context<Self>| {
             Self::bind_sidebar_nav(row(id.into(), ic(name, active), t(label).to_string(), active), r, None, cx)
         };
@@ -4146,9 +4381,9 @@ impl AppView {
             .pt_1()
             .pb_4()
             .overflow_y_scroll()
-            .child(entry("s-home", "house", "Home", Route::Home, route == Route::Home, cx))
-            .when(!s.hide_shorts, |d| d.child(entry("s-shorts", "zap", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)))
-            .child(entry("s-subs", "tv", "Subscriptions", Route::Subscriptions, route == Route::Subscriptions, cx))
+            .child(entry("s-home", "home", "Home", Route::Home, route == Route::Home, cx))
+            .when(!s.hide_shorts, |d| d.child(entry("s-shorts", "shorts", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)))
+            .child(entry("s-subs", "subscriptions", "Subscriptions", Route::Subscriptions, route == Route::Subscriptions, cx))
             .child(sep())
             .child(Self::bind_sidebar_nav(
                 heading("You").id("s-you").cursor_pointer().rounded_lg().h(rems(2.375)).hover(move |s| s.bg(p.hover)).child(icon("chevron-right").size_4().text_color(p.text)),
@@ -4157,7 +4392,7 @@ impl AppView {
                 cx,
             ))
             .child(entry("s-hist", "history", "History", Route::History, route == Route::History, cx))
-            .child(entry("s-pl", "list-video", "Playlists", Route::Library, route == Route::Library, cx));
+            .child(entry("s-pl", "playlists", "Playlists", Route::Library, route == Route::Library, cx));
         let incognito = crate::incognito::active();
         let SidebarData { playlists, subs, .. } = if incognito {
             SidebarData { key: 0, playlists: Vec::new(), subs: Vec::new() }
@@ -4168,7 +4403,7 @@ impl AppView {
         let favorites = self.yt_playlists.as_deref().and_then(account_favorites);
         for pl in playlists {
             let watch_later = pl.name == "Watch later";
-            let name = if watch_later { "clock" } else { "bookmark" };
+            let name = if watch_later { "later" } else { "favorites" };
             let target = match (watch_later, account, favorites) {
                 (true, true, _) => Route::Playlist("WL".into()),
                 (false, true, Some(playlist)) if pl.name == "Favorites" => Route::Playlist(playlist.id.clone()),
@@ -4185,9 +4420,9 @@ impl AppView {
         if account {
             let liked = Route::Playlist("LL".into());
             let active = route == liked;
-            col = col.child(entry("s-account-liked", "thumbs-up", "Liked videos", liked, active, cx));
+            col = col.child(entry("s-account-liked", "liked", "Liked videos", liked, active, cx));
         }
-        col = col.child(entry("s-dl", "download", "Downloads", Route::Downloads, route == Route::Downloads, cx));
+        col = col.child(entry("s-dl", "downloads", "Downloads", Route::Downloads, route == Route::Downloads, cx));
 
         if !subs.is_empty() {
             const SHOWN: usize = 7;
@@ -4243,11 +4478,11 @@ impl AppView {
         }
         if !s.hide_explore {
             col = col.child(sep()).child(heading("Explore"));
-            let icons = ["music", "gamepad-2", "newspaper", "trophy", "radio", "shirt", "lightbulb"];
+            let icons = ["music", "gaming", "news", "sports", "live", "fashion", "learning"];
             for (i, (name, _)) in innertube::EXPLORE.iter().enumerate() {
                 let active = route == Route::Explore(i);
                 col = col.child(Self::bind_sidebar_nav(
-                    row(SharedString::from(format!("s-ex-{i}")), ic(icons.get(i).copied().unwrap_or("compass"), active), t(name).to_string(), active),
+                    row(SharedString::from(format!("s-ex-{i}")), ic(icons.get(i).copied().unwrap_or("trending"), active), t(name).to_string(), active),
                     Route::Explore(i),
                     None,
                     cx,
@@ -4344,10 +4579,8 @@ impl AppView {
                 .w(px(w))
                 .rounded(crate::player::view::mini_player_radius())
                 .overflow_hidden()
-                .bg(p.surface2)
+                .map(|d| p.panel(d))
                 .shadow_2xl()
-                .border_1()
-                .border_color(p.border)
                 // the cards under the mini player must not get its clicks and hovers
                 // (a click on the video opened the video beneath it instead)
                 .occlude()
@@ -4637,11 +4870,142 @@ impl AppView {
         div().flex().flex_col().child(hero).child(body).into_any_element()
     }
 
+    fn render_download(&self, v: &VideoItem, cx: &mut Context<Self>) -> AnyElement {
+        let p = pal(cx);
+        let chosen = cx.try_global::<DownloadChoice>().map(|c| c.0).unwrap_or("mp4");
+        let accent = crate::ui::app_icon::icon_accent(store::settings_snapshot().accent);
+        let [c0, _, c2] = crate::ui::app_icon::accent_stops(accent);
+        let tile = |format: &'static str, name: &'static str, note: &'static str, cx: &mut Context<Self>| {
+            let on = format == chosen;
+            div()
+                .id(SharedString::from(format!("dl-{format}")))
+                .flex_1()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .h(px(58.))
+                .rounded(px(14.))
+                .border_1()
+                .cursor_pointer()
+                .border_color(if on { rgb(c0).into() } else { p.text.opacity(0.10) })
+                .bg(if on { Hsla::from(rgb(c0)).opacity(0.24) } else { p.text.opacity(0.06) })
+                .hover(move |s| s.bg(if on { Hsla::from(rgb(c0)).opacity(0.30) } else { p.hover }))
+                .child(div().text_base().font_weight(FontWeight::BOLD).text_color(p.text).child(t(name)))
+                .child(div().text_xs().text_color(p.text2).child(t(note)))
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    cx.set_global(DownloadChoice(format));
+                    cx.notify();
+                }))
+        };
+        let group = |title: &'static str, note: &'static str, key: &'static str, cx: &mut Context<Self>| {
+            let mut row = div().flex().gap_2().flex_none();
+            for &(format, name, detail, _) in DOWNLOAD_CHOICES.iter().filter(|c| c.3 == key) {
+                row = row.child(tile(format, name, detail, cx));
+            }
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .gap_2()
+                .child(
+                    div()
+                        .flex()
+                        .gap_2()
+                        .text_xs()
+                        .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(t(title)))
+                        .child(div().text_color(p.text2).child(t(note))),
+                )
+                .child(row)
+        };
+        let s = store::settings_snapshot();
+        let folder = if s.download_dir_chosen { s.download_dir.clone() } else { t("You choose the folder once, next").to_string() };
+        let mut texts = div().flex().flex_none().gap_2();
+        for &(format, label) in crate::downloads::TRANSCRIPTS {
+            let video = v.clone();
+            texts = texts.child(pill(SharedString::from(format!("dl-{format}")), Some("captions"), label, cx).on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
+                this.dialog = None;
+                cx.notify();
+                crate::ui::transcript_menu::open_picker(ev.position(), &video, format, window, cx);
+            })));
+        }
+        let video = v.clone();
+        let picture = v.thumbnail.clone();
+        div()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .gap_4()
+            .p_6()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_4()
+                    .flex_none()
+                    .child(crate::ui::cards::thumbnail(v, picture, px(150.), px(84.), px(12.), cx))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(div().text_xl().font_weight(FontWeight::BOLD).text_color(p.text).child(t("Download")))
+                            .child(div().text_sm().text_color(p.text).line_clamp(2).child(v.title.clone()))
+                            .child(div().text_xs().text_color(p.text2).truncate().child(v.channel_name.clone())),
+                    )
+                    .child(div().self_start().child(icon_button("dl-close", "x", cx).on_click(cx.listener(|this, _, _, cx| {
+                        this.dialog = None;
+                        cx.notify();
+                    })))),
+            )
+            // scrolls in a low window, so the button below is always in view
+            .child(
+                div()
+                    .id("dl-options")
+                    .flex()
+                    .flex_col()
+                    .gap_4()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(group("MP4", "Plays everywhere", "MP4", cx))
+                    .child(group("Best picture", "Newer codecs, for players that know them", "Any", cx))
+                    .child(group("Sound", "", "Sound", cx))
+                    .child(texts)
+                    .child(div().flex().flex_none().items_center().gap_2().text_xs().text_color(p.text2).child(icon("folder").size_4().text_color(p.text2)).child(div().flex_1().truncate().child(folder)))
+            )
+            .child(
+                div()
+                    .id("dl-go")
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap_2()
+                    .h(px(48.))
+                    .flex_none()
+                    .rounded_full()
+                    .cursor_pointer()
+                    .bg(linear_gradient(90., linear_color_stop(rgb(c0), 0.), linear_color_stop(rgb(c2), 1.)))
+                    .hover(|s| s.opacity(0.92))
+                    .active(|s| s.opacity(0.8))
+                    .text_color(white())
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(icon("download").size_4().text_color(white()))
+                    .child(t("Download"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.dialog = None;
+                        store::kv_set("download_choice", chosen);
+                        crate::downloads::start(video.clone(), Some(chosen.into()), cx);
+                        cx.notify();
+                    })),
+            )
+            .into_any_element()
+    }
+
     fn render_dialog(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let p = pal(cx);
         let d = self.dialog.as_ref()?;
         let wide = matches!(d, Dialog::SignIn | Dialog::WebSignIn);
-        let hero = matches!(d, Dialog::Update);
+        let hero = matches!(d, Dialog::Update | Dialog::Download(_) | Dialog::Voice);
+        let asks = matches!(d, Dialog::Download(_));
         let body: AnyElement = match d {
             Dialog::SignIn => self.render_sign_in(cx),
             Dialog::WebSignIn => self.render_web_sign_in(cx),
@@ -4834,6 +5198,8 @@ impl AppView {
                 )
                 .into_any_element(),
             Dialog::Update => self.render_update(cx),
+            Dialog::Download(v) => self.render_download(v, cx),
+            Dialog::Voice => self.render_voice(cx),
             Dialog::Confirm { title, body, confirm, .. } => div()
                 .flex()
                 .flex_col()
@@ -4871,9 +5237,10 @@ impl AppView {
                             .w(px(if hero { 520. } else if wide { 420. } else { 380. }))
                             .max_h(px(if hero { 640. } else { 520. }))
                             .when(!hero, |d| d.overflow_y_scroll().p_5())
-                            .when(hero, |d| d.overflow_hidden())
+                            .when(hero, |d| d.flex().flex_col().overflow_hidden())
+                            .when(asks, |d| d.max_h(relative(0.94)))
                             .rounded(px(if hero { 20. } else { 12. }))
-                            .bg(p.surface2)
+                            .map(|d| p.panel(d))
                             .shadow_2xl()
                             .on_click(|_, _, cx| cx.stop_propagation())
                             .child(body)
@@ -5003,6 +5370,7 @@ impl Render for AppView {
         let is_watch = matches!(self.route, Route::Watch { .. });
         let is_shorts = matches!(self.route, Route::Shorts(_));
         // only on a change: writing a global notifies its observers, this view among them
+        crate::ui::image_cache::set_scale(window.scale_factor());
         let vp = window.viewport_size();
         let tab_bar_open = self.tab_bar_visible();
         if !self.menu_is_drawer(window) {
@@ -5029,6 +5397,7 @@ impl Render for AppView {
             .flex()
             .flex_col()
             .bg(p.backdrop())
+            .children(p.lights())
             .text_color(p.text)
             .font_family(".SystemUIFont")
             .capture_key_down(cx.listener(Self::capture_fullscreen_escape))
@@ -5191,6 +5560,16 @@ pub fn toggle_maximize(window: &mut Window) {
 
 /// Release notes without their "Download" section (the app installs the update itself).
 fn strip_download_section(notes: &str) -> String {
+    // our own releases have the changes under a heading: the dialog needs nothing else
+    let news: Vec<&str> = notes
+        .lines()
+        .skip_while(|l| !(l.starts_with("## ") && l.to_lowercase().replace('\u{2019}', "'").contains("what's new")))
+        .skip(1)
+        .take_while(|l| !l.starts_with("## "))
+        .collect();
+    if news.iter().any(|l| !l.trim().is_empty()) {
+        return news.join("\n").trim().to_string();
+    }
     let mut out = Vec::new();
     let mut skipping = false;
     for line in notes.lines() {
@@ -5521,9 +5900,7 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                     .overflow_y_scroll()
                     .py_2()
                     .rounded_xl()
-                    .bg(p.surface2)
-                    .border_1()
-                    .border_color(p.border)
+                    .map(|d| p.panel(d))
                     .shadow_xl()
                     .on_mouse_down_out(|_, _, cx| {
                         cx.set_global(OpenMenu(None));

@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.streamtube.app.data.innertube.SearchFilters
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -175,6 +176,7 @@ fun SearchScreen(initial: String?) {
     val c = LocalContainer.current
     val actions = LocalActions.current
     val vm: SearchViewModel = viewModel { SearchViewModel(c) }
+    if (com.streamtube.app.ui.LocalTelevision.current) return com.streamtube.app.ui.screens.tv.TvSearchScreen(vm, initial)
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     var field by remember { mutableStateOf(TextFieldValue(initial.orEmpty(), TextRange(initial.orEmpty().length))) }
@@ -223,7 +225,7 @@ fun SearchScreen(initial: String?) {
                 )
                 if (field.text.isNotEmpty()) IconButton(onClick = { field = TextFieldValue(""); vm.input.value = ""; editing = true; focus.requestFocus() }) {
                     Icon(Icons.Filled.Close, "Clear", Modifier.size(20.dp))
-                }
+                } else IconButton(onClick = { focusManager.clearFocus(); actions.listen { go(it) } }) { Icon(Icons.Outlined.Mic, "Search by voice", Modifier.size(20.dp)) }
             }
         }
         AnimatedContent(editing || submitted == null, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "search") { showSuggestions ->
@@ -291,7 +293,7 @@ private fun Results(vm: SearchViewModel) {
     val items = remember(state.items, cf) { cf?.apply(state.items, allowShorts = true) ?: state.items }
     // A full-width phone card becomes a screen-sized thumbnail on a TV. The grid keeps cards at a
     // readable size and shows several per row on tablets and TVs (#547), like Home and Subscriptions.
-    val columns = if (settings.gridColumns > 0) GridCells.Fixed(settings.gridColumns) else GridCells.Adaptive(340.dp)
+    val columns = com.streamtube.app.ui.screens.tv.videoColumns(settings)
     if (sheet) FiltersSheet(filters, onDismiss = { sheet = false }) { vm.setFilters(it); sheet = false }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

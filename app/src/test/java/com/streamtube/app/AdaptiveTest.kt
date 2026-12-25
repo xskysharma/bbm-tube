@@ -64,7 +64,8 @@ class AdaptiveTest {
     @Test fun postersAskForTheLargestPicture() {
         val small = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4"
         assertEquals("https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg", Posters.candidates(small, 1400).first())
-        assertEquals("https://i.ytimg.com/vi/dQw4w9WgXcQ/hq720.jpg", Posters.candidates(small, 500).first())
+        assertEquals("a card on a phone gets the large one too", "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg", Posters.candidates(small, 500).first())
+        assertEquals("https://i.ytimg.com/vi/dQw4w9WgXcQ/hq720.jpg", Posters.candidates(small, 400).first())
         assertEquals(listOf(small), Posters.candidates(small, 200))
         assertEquals("the list's own picture is the last resort", small, Posters.candidates(small, 1400).last())
         assertEquals("https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault_live.jpg", Posters.candidates("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault_live.jpg", 1400).first())

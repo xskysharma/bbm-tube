@@ -1,5 +1,8 @@
 package com.streamtube.app.ui.screens.library
 
+import com.streamtube.app.R
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.heightIn
 import com.streamtube.app.util.Format
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.background
@@ -72,6 +75,7 @@ import kotlinx.coroutines.launch
 /** The "You" tab: history, playlists, downloads and subscriptions. */
 @Composable
 fun LibraryScreen() {
+    if (com.streamtube.app.ui.LocalTelevision.current) return com.streamtube.app.ui.screens.tv.TvLibraryScreen()
     val c = LocalContainer.current
     val actions = LocalActions.current
     val settings = LocalSettings.current
@@ -126,11 +130,11 @@ fun LibraryScreen() {
                         items(list, key = { it.videoId }) { h ->
                             val v = h.toVideo()
                             Column(
-                                Modifier.width(160.dp).clip(RoundedCornerShape(8.dp))
+                                Modifier.width(176.dp).clip(RoundedCornerShape(18.dp))
                                     .combinedClickable(onClick = { actions.playVideo(v) }, onLongClick = { actions.showVideoMenu(v, fromHistory = true) })
                                     .animateItem(),
                             ) {
-                                VideoThumbnail(v, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), progress = progress[v.id] ?: 0f)
+                                VideoThumbnail(v, Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), progress = progress[v.id] ?: 0f)
                                 Row {
                                     Column(Modifier.weight(1f).padding(top = 6.dp)) {
                                         Text(v.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -159,16 +163,29 @@ fun LibraryScreen() {
                 Spacer(Modifier.height(12.dp))
             }
             item(key = "links") {
-                Column {
-                    LibraryLink(Icons.Outlined.History, "History", null) { actions.openHistory() }
-                    LibraryLink(Icons.Outlined.WatchLater, "Watch later", playlists.firstOrNull { it.id == AppDatabase.WATCH_LATER }?.count?.let { Format.videos(LocalResources.current, it.toLong()) }) { actions.openLocalPlaylist(AppDatabase.WATCH_LATER) }
-                    LibraryLink(Icons.Outlined.ThumbUp, "Liked videos", playlists.firstOrNull { it.id == AppDatabase.LIKED }?.count?.let { Format.videos(LocalResources.current, it.toLong()) }) { actions.openLocalPlaylist(AppDatabase.LIKED) }
-                    LibraryLink(Icons.Outlined.Download, "Downloads", downloads.size.takeIf { it > 0 }?.let { "$it ${if (it == 1) "file" else "files"}" }) { actions.openDownloads() }
-                    LibraryLink(Icons.Outlined.Subscriptions, "Subscriptions", subs.size.takeIf { it > 0 }?.let { "$it channels" }) { actions.openSubscriptionsManager() }
-                    LibraryLink(Icons.Outlined.VisibilityOff, if (settings.incognito) "Turn off Incognito" else "Turn on Incognito", if (settings.incognito) "On" else null) {
+                val links = listOf<@Composable () -> Unit>(
+                    { LibraryLink(R.drawable.woven_history, "History", null) { actions.openHistory() } },
+                    { LibraryLink(R.drawable.woven_later, "Watch later", playlists.firstOrNull { it.id == AppDatabase.WATCH_LATER }?.count?.let { Format.videos(LocalResources.current, it.toLong()) }) { actions.openLocalPlaylist(AppDatabase.WATCH_LATER) } },
+                    { LibraryLink(R.drawable.woven_liked, "Liked videos", playlists.firstOrNull { it.id == AppDatabase.LIKED }?.count?.let { Format.videos(LocalResources.current, it.toLong()) }) { actions.openLocalPlaylist(AppDatabase.LIKED) } },
+                    { LibraryLink(R.drawable.woven_downloads, "Downloads", downloads.size.takeIf { it > 0 }?.let { "$it ${if (it == 1) "file" else "files"}" }) { actions.openDownloads() } },
+                    { LibraryLink(R.drawable.woven_subscriptions, "Subscriptions", subs.size.takeIf { it > 0 }?.let { "$it channels" }) { actions.openSubscriptionsManager() } },
+                    { LibraryLink(R.drawable.woven_privacy, if (settings.incognito) "Turn off Incognito" else "Turn on Incognito", if (settings.incognito) "On" else null) {
                         c.scope.launch { c.settings.set(com.streamtube.app.data.prefs.K.incognito, !settings.incognito) }
+                    } },
+                    { LibraryLink(R.drawable.woven_settings, "Settings", null) { actions.openSettings() } },
+                )
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.padding(horizontal = 12.dp)) {
+                    // Two side by side on a phone, up to four on a wide screen; one where the letters are large.
+                    val each = 168.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    val columns = (maxWidth / each).toInt().coerceIn(1, 4)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        links.chunked(columns).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                row.forEach { link -> Box(Modifier.weight(1f)) { link() } }
+                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
                     }
-                    LibraryLink(Icons.Outlined.Settings, "Settings", null) { actions.openSettings() }
                 }
             }
         }
@@ -210,7 +227,7 @@ private fun AccountHeader(account: com.streamtube.app.data.account.AccountInfo?,
 
 @Composable
 private fun LocalPlaylistTile(p: PlaylistSummary, onClick: () -> Unit) {
-    Column(Modifier.width(160.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick)) {
+    Column(Modifier.width(176.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)) {
         PlaylistThumb(p.thumbnail, p.count.toLong(), Modifier.fillMaxWidth())
         Spacer(Modifier.height(6.dp))
         Text(p.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -220,7 +237,7 @@ private fun LocalPlaylistTile(p: PlaylistSummary, onClick: () -> Unit) {
 
 @Composable
 private fun SavedPlaylistTile(p: SavedPlaylist, onClick: () -> Unit) {
-    Column(Modifier.width(160.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick)) {
+    Column(Modifier.width(176.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)) {
         PlaylistThumb(p.thumbnail, p.count, Modifier.fillMaxWidth())
         Spacer(Modifier.height(6.dp))
         Text(p.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -230,9 +247,9 @@ private fun SavedPlaylistTile(p: SavedPlaylist, onClick: () -> Unit) {
 
 @Composable
 private fun NewPlaylistTile(onClick: () -> Unit) {
-    Column(Modifier.width(160.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick)) {
+    Column(Modifier.width(176.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(StreamTubeTheme.extra.chip),
+            Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(18.dp)).background(StreamTubeTheme.extra.chip),
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Outlined.Add, null, Modifier.size(32.dp)) }
         Spacer(Modifier.height(6.dp))
@@ -241,15 +258,17 @@ private fun NewPlaylistTile(onClick: () -> Unit) {
 }
 
 @Composable
-internal fun LibraryLink(icon: ImageVector, label: String, detail: String?, onClick: () -> Unit) {
+internal fun LibraryLink(icon: Int, label: String, detail: String?, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().heightIn(min = 76.dp).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null)
-        Spacer(Modifier.width(24.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        com.streamtube.app.ui.components.WovenIcon(icon, 46.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
     }
 }
 

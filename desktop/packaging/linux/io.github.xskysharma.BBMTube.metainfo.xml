@@ -26,6 +26,11 @@
   <url type="bugtracker">https://github.com/xskysharma/bbm-tube/issues</url>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="1.0.6" date="2026-12-25" type="stable">
+      <description>
+        <p>A new design with stitched icons, three sizes for picture-in-picture, and downloads that can be paused, searched and played without a connection.</p>
+      </description>
+    </release>
     <release version="1.0.5" date="2026-12-25" type="stable" />
   </releases>
 </component>

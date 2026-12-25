@@ -48,6 +48,8 @@ fun Modifier.pressable(
     outset: Dp = 0.dp,
     highlight: Boolean = true,
     role: Role? = Role.Button,
+    /** False where the item shows the remote's focus in a way of its own. */
+    ring: Boolean = true,
 ): Modifier = composed {
     val source = remember { MutableInteractionSource() }
     val press = remember { Animatable(0f) }
@@ -90,7 +92,7 @@ fun Modifier.pressable(
                 }
             } else Modifier
         )
-        .focusRing(RoundedCornerShape(corner))
+        .then(if (ring) Modifier.focusRing(RoundedCornerShape(corner)) else Modifier)
         .combinedClickable(
             interactionSource = source,
             indication = null,

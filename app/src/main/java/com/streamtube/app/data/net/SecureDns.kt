@@ -20,6 +20,7 @@ import javax.net.ssl.SSLException
 enum class DnsProvider(val key: String, val label: String, private val url: String, private vararg val at: String) {
     Cloudflare("cloudflare", "Cloudflare", "https://cloudflare-dns.com/dns-query", "1.1.1.1", "1.0.0.1", "2606:4700:4700::1111"),
     Google("google", "Google", "https://dns.google/dns-query", "8.8.8.8", "8.8.4.4", "2001:4860:4860::8888"),
+    Dns4Eu("dns4eu", "DNS4EU Protective", "https://protective.joindns4.eu/dns-query", "86.54.11.1", "86.54.11.201", "2a13:1001::86:54:11:1"),
     Quad9("quad9", "Quad9", "https://dns.quad9.net/dns-query", "9.9.9.9", "149.112.112.112", "2620:fe::fe");
 
     val dns: Dns by lazy {
@@ -59,7 +60,7 @@ class SettingsDns(
         return runCatching { encrypted(host) }.getOrElse { throw (answer.exceptionOrNull() ?: UnknownHostException("$host: the network gives a wrong address")) }
     }
 
-    private fun encrypted(host: String, from: Collection<Dns> = providers.values): List<InetAddress> {
+    private fun encrypted(host: String, from: Collection<Dns> = providers.filterKeys { it != "dns4eu" }.values): List<InetAddress> {
         known[host]?.let { if (it.until > System.nanoTime()) return it.addresses }
         var last: Exception? = null
         for (dns in from) try {

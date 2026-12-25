@@ -1209,11 +1209,27 @@ fn find_ytdlp(custom: &str) -> Option<String> {
         let mut cmd = Command::new(&c);
         cmd.arg("--version");
         hide_window(&mut cmd);
-        if cmd.output().map(|o| o.status.success()).unwrap_or(false) {
+        let Ok(out) = cmd.output() else { continue };
+        // the copy the user chose is used whatever its age
+        if out.status.success() && (c == custom || ytdlp_recent(&String::from_utf8_lossy(&out.stdout))) {
             return Some(c);
         }
     }
     None
+}
+
+/// Whether this yt-dlp knows the options the app uses. Distributions ship copies that are
+/// years old, and those can't read YouTube any more; the app then offers a new one.
+fn ytdlp_recent(version: &str) -> bool {
+    version.trim().get(..10).is_some_and(|date| date >= "2025.11.12")
+}
+
+#[test]
+fn old_ytdlp_is_passed_over() {
+    assert!(!ytdlp_recent("2024.04.09\n"));
+    assert!(!ytdlp_recent(""));
+    assert!(ytdlp_recent("2025.11.12\n"));
+    assert!(ytdlp_recent("2026.02.04.232856"));
 }
 
 pub fn hide_window(cmd: &mut Command) {

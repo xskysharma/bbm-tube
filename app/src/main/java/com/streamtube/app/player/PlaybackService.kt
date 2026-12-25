@@ -2,6 +2,7 @@ package com.streamtube.app.player
 
 import android.app.PendingIntent
 import android.content.Intent
+import com.streamtube.app.ui.isTelevision
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.session.MediaSession
@@ -15,6 +16,9 @@ import com.streamtube.app.StreamTubeApp
  */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+
+    // PiP can outlive the activity. TV standby belongs to the playback session.
+    private var standby: android.content.BroadcastReceiver? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -30,9 +34,26 @@ class PlaybackService : MediaSessionService() {
             // playback. Other installed apps may not.
             @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
             override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
-                if (controller.isTrusted || controller.uid == android.os.Process.myUid()) super.onConnect(session, controller)
+                if (controller.isTrusted || controller.uid == android.os.Process.myUid() ||
+                    // Android 8 doesn't say who sends a headset's buttons.
+                    (android.os.Build.VERSION.SDK_INT < 28 && controller.packageName == MediaSession.ControllerInfo.LEGACY_CONTROLLER_PACKAGE_NAME)) super.onConnect(session, controller)
                 else MediaSession.ConnectionResult.reject()
         }).build()
+        if (isTelevision()) {
+            val receiver = object : android.content.BroadcastReceiver() {
+                override fun onReceive(context: android.content.Context, intent: Intent) {
+                    if (intent.action != Intent.ACTION_SCREEN_OFF) return
+                    manager.keepInBackground = false
+                    manager.player.pause()
+                    (application as StreamTubeApp).container.floating.hide()
+                }
+            }
+            androidx.core.content.ContextCompat.registerReceiver(
+                this, receiver, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            standby = receiver
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -43,6 +64,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        standby?.let { unregisterReceiver(it) }
+        standby = null
         session?.run { release() }
         session = null
         super.onDestroy()

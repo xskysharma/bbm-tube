@@ -1,9 +1,12 @@
 package com.streamtube.app.ui.components
 
+import com.streamtube.app.ui.LocalTelevision
 import com.streamtube.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -106,9 +109,9 @@ fun VideoThumbnail(
             if (badge != null) {
                 Row(
                     Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .background(if (video.isLive) extra.live else extra.badge)
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (video.isLive) {
@@ -121,7 +124,7 @@ fun VideoThumbnail(
         }
         if (progress > 0.01f) {
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.35f)))
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp).background(MaterialTheme.colorScheme.primary))
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp).background(Brush.horizontalGradient(extra.glow)))
         }
         overlay()
     }
@@ -143,23 +146,32 @@ fun VideoCard(
     queue: List<VideoItem>? = null,
     edgeToEdge: Boolean = false,
 ) {
+    if (LocalTelevision.current) return com.streamtube.app.ui.screens.tv.TvCell(video, progress, queue, modifier = modifier)
     val actions = LocalActions.current
     val c = LocalContainer.current
     val s = LocalSettings.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val branding = rememberBranding(video)
     val rounded = s.roundedThumbnails && !edgeToEdge
+    val card = RoundedCornerShape(if (rounded) 22.dp else 0.dp)
+    val tint by androidx.compose.animation.animateColorAsState(if (rounded) rememberPictureColor(branding.thumbnail ?: video.thumbnail) else Color.Transparent, androidx.compose.animation.core.tween(450), label = "cardTint")
+    val plain = MaterialTheme.colorScheme.surfaceContainer
+    val rim = MaterialTheme.colorScheme.onSurface
     Column(
-        modifier.fillMaxWidth().padding(bottom = 14.dp).pressable(
+        modifier.fillMaxWidth().padding(start = if (rounded) 10.dp else 0.dp, end = if (rounded) 10.dp else 0.dp, bottom = 14.dp).pressable(
             onClick = { if (video.isShort && !s.shortsInRegularPlayer) actions.openShort(video) else actions.playVideo(video, queue) },
             onLongClick = { actions.showVideoMenu(video) },
-            sink = 0.975f, corner = 16.dp,
+            sink = 0.975f, corner = 22.dp,
+        ).then(
+            if (rounded) Modifier.clip(card).background(plain)
+                .drawBehind { drawRect(Brush.verticalGradient(listOf(tint.copy(alpha = tint.alpha * 0.42f), tint.copy(alpha = tint.alpha * 0.14f)))) }
+                .border(1.dp, Brush.verticalGradient(listOf(rim.copy(alpha = 0.12f), rim.copy(alpha = 0.03f))), card)
+            else Modifier
         ).padding(bottom = 6.dp)
     ) {
         VideoThumbnail(
             video,
-            Modifier.padding(horizontal = if (rounded) 12.dp else 0.dp),
-            shape = if (rounded) RoundedCornerShape(12.dp) else RectangleShape,
+            shape = if (rounded) RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 14.dp, bottomEnd = 14.dp) else RectangleShape,
             thumbnailOverride = branding.thumbnail,
             progress = progress,
         )
@@ -248,7 +260,7 @@ fun VideoRow(
         if (leading != null) { Box(Modifier.align(Alignment.CenterVertically)) { leading() }; Spacer(Modifier.width(4.dp)) }
         VideoThumbnail(
             video, Modifier.width(168.dp),
-            shape = RoundedCornerShape(if (s.roundedThumbnails) 8.dp else 0.dp),
+            shape = RoundedCornerShape(if (s.roundedThumbnails) 14.dp else 0.dp),
             thumbnailOverride = branding.thumbnail, progress = progress,
         )
         Spacer(Modifier.width(12.dp))
@@ -266,7 +278,8 @@ fun VideoRow(
             val meta = metaLine(video, s.hideViewCounts, includeChannel = false)
             if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
-        Column {
+        // With a remote, holding OK opens the menu: buttons in every row would only be in its way.
+        if (!LocalTelevision.current) Column {
             IconButton(onClick = { actions.showVideoMenu(video, playlistId, fromHistory) }, modifier = Modifier.offset(y = (-6).dp)) {
                 Icon(Icons.Filled.MoreVert, "More", Modifier.size(20.dp))
             }
@@ -284,7 +297,7 @@ fun ShortCard(video: VideoItem, list: List<VideoItem>, modifier: Modifier = Modi
     val s = LocalSettings.current
     val branding = rememberBranding(video)
     Box(
-        modifier.aspectRatio(9f / 16f).clip(RoundedCornerShape(10.dp)).background(StreamTubeTheme.extra.skeleton)
+        modifier.aspectRatio(9f / 16f).clip(RoundedCornerShape(18.dp)).background(StreamTubeTheme.extra.skeleton)
             .pressable(
                 onClick = { if (s.shortsInRegularPlayer) actions.playVideo(video) else actions.openShort(video, list) },
                 onLongClick = { actions.showVideoMenu(video) },
@@ -292,7 +305,7 @@ fun ShortCard(video: VideoItem, list: List<VideoItem>, modifier: Modifier = Modi
             )
     ) {
         AsyncImage(
-            model = branding.thumbnail ?: "https://i.ytimg.com/vi/${video.id}/oar2.jpg",
+            model = branding.thumbnail ?: ShortCover(video.id), filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
             contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
         )
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
