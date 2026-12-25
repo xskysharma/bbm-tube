@@ -14,10 +14,12 @@ jobs:
           persist-credentials: false
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: player-sources-106
+          name: desktop-sources-106
           retention-days: 1
           path: |
             desktop/src/**/*.rs
-            .github/workflows/windows106.yml
+            desktop/Cargo.toml
+            desktop/Cargo.lock
+            .github/workflows/windows.yml
             .github/workflows/production.yml
           include-hidden-files: true
