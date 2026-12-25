@@ -189,6 +189,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         var downloadFor by remember { mutableStateOf<VideoItem?>(null) }
         var listening by remember { mutableStateOf(false) }
         var shareFor by remember { mutableStateOf<Pair<VideoItem, Long?>?>(null) }
+        var flyout by remember { mutableStateOf<Pair<Flyout, androidx.compose.ui.unit.Dp>?>(null) }
         var settingLinks by remember { mutableStateOf(false) }
         // Whether channels are being moved, and the code of the link that was opened for it.
         var movingChannels by remember { mutableStateOf(false) }
@@ -669,7 +670,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     val page = MaterialTheme.colorScheme.background
                     val places = tabs.map { t ->
                         val name = t.route::class.qualifiedName
-                        BarPlace(stringResource(t.label), if (t.route == SubscriptionsRoute) stringResource(R.string.nav_subs_short) else stringResource(t.label), t.icon, t.iconSelected) {
+                        BarPlace(stringResource(t.label), if (t.route == SubscriptionsRoute) stringResource(R.string.nav_subs_short) else stringResource(t.label), t.icon, t.iconSelected,
+                            held = when (t.route) { SubscriptionsRoute -> { at -> flyout = Flyout.Subscriptions to at }; LibraryRoute -> { at -> flyout = Flyout.You to at }; else -> null }) {
                             val onRoot = dest?.hasRoute(t.route::class) == true
                             when {
                                 // Already on the tab's main page: scroll it to the top (or refresh), like YouTube.
@@ -707,6 +709,10 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                             onSearch = { actions.openSearch() }, onVoice = { actions.listen() }, modifier = if (glass) Modifier else Modifier.widthIn(max = 680.dp),
                         )
                         if (!glass) Spacer(Modifier.height(navInset))
+                    }
+                    flyout?.let { (which, centre) ->
+                        val open = places.getOrNull(tabs.indexOfFirst { it.route == SubscriptionsRoute })?.open
+                        BarFlyout(which, centre, barHeight, haze.takeIf { sees }, onSeeAll = { if (currentTab != SubscriptionsRoute::class.qualifiedName) open?.invoke() else actions.openSubscriptionsManager() }) { flyout = null }
                     }
                 }
 

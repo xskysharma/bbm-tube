@@ -76,7 +76,11 @@ internal fun lensEffect(width: Float, height: Float, radius: Float, density: Flo
 }
 
 /** How much of its own colour the clear glass has: enough for white or black writing over any picture, see GlassTest. */
-internal fun liquidTint(look: String) = when (look) { "clear" -> 0.58f; "solid" -> 0.88f; else -> 0.66f }
+internal fun liquidTint(look: String) = when (look) { "clear" -> 0.76f; "solid" -> 0.90f; else -> 0.80f }
+
+/** The chosen place in a bar: a veil of the text colour and one of the accent, which fades towards the foot. */
+internal fun beadInk() = 0.06f
+internal fun beadAccent(dark: Boolean) = if (dark) 0.16f else 0.14f
 
 internal fun liquidBase(dark: Boolean) = if (dark) Color(0xFF15161B) else Color(0xFFF7F7FA)
 

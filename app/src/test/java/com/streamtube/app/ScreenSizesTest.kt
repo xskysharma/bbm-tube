@@ -2,6 +2,9 @@ package com.streamtube.app
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -83,8 +86,8 @@ class ScreenSizesTest {
         compose.mainClock.autoAdvance = false
         compose.setContent { StreamTubeRoot(c, hooks, if (page != null) flowOf(page) else emptyFlow(), emptyFlow(), emptyFlow()) }
         settle(2_500)
-        if (tap != null) { compose.onAllNodes(androidx.compose.ui.test.hasText(tap))[0].performClick(); settle(3_000) }
-        if (then != null) { compose.onAllNodes(androidx.compose.ui.test.hasText(then))[0].performClick(); settle(3_000) }
+        if (tap != null) { compose.onAllNodes(androidx.compose.ui.test.hasText(tap) or androidx.compose.ui.test.hasContentDescription(tap))[0].performClick(); settle(3_000) }
+        if (then != null) { compose.onAllNodes(androidx.compose.ui.test.hasText(then) or androidx.compose.ui.test.hasContentDescription(then))[0].performClick(); settle(3_000) }
         if (collapse) { compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; settle(1_500) }
         compose.onRoot().captureRoboImage("screenshots/size_$name.png")
     }
@@ -170,6 +173,18 @@ class ScreenSizesTest {
     @Test @Config(qualifiers = PHONE) fun barSolid() = bar("bar_solid", glass = false)
     @Test @Config(qualifiers = "w360dp-h760dp-420dpi") fun barNarrow() = bar("bar_narrow")
     @Test @Config(qualifiers = TABLET) fun barTablet() = bar("bar_tablet")
+
+    private fun flyout(name: String, tab: String, light: Boolean = false) {
+        followed(); runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.theme, if (light) "light" else "dark") }
+        show("bar_phone")
+        compose.onNodeWithContentDescription(tab).performTouchInput { longClick() }; settle(1_200)
+        compose.onRoot().captureRoboImage("screenshots/size_$name.png")
+        compose.onNodeWithText(if (tab == "You") "Watch later" else "See all").assertExists()
+        // Held, a place does not open its page.
+        compose.onNodeWithText("Your channels").assertDoesNotExist()
+    }
+    @Test @Config(qualifiers = PHONE) fun flyoutSubscriptions() = flyout("flyout_subs", "Subscriptions")
+    @Test @Config(qualifiers = PHONE) fun flyoutYou() = flyout("flyout_you", "You", light = true)
 
     /** The lens is accepted by the system's own shader compiler. */
     @Test @Config(qualifiers = PHONE) fun lensCompiles() { com.streamtube.app.ui.components.lensEffect(800f, 180f, 90f, 3f, true) }

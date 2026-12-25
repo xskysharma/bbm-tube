@@ -3,6 +3,11 @@ package com.streamtube.app.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +56,8 @@ import androidx.compose.ui.unit.sp
 import com.streamtube.app.R
 import com.streamtube.app.ui.icons.AppIcons
 import com.streamtube.app.ui.components.LiquidPane
+import com.streamtube.app.ui.components.beadAccent
+import com.streamtube.app.ui.components.beadInk
 import com.streamtube.app.ui.components.pressScale
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import dev.chrisbanes.haze.HazeState
@@ -61,7 +68,7 @@ internal val BarGap = 8.dp
 
 private val Tools = 108.dp
 
-class BarPlace(val label: String, val short: String, val icon: ImageVector, val iconSelected: ImageVector, val open: () -> Unit)
+class BarPlace(val label: String, val short: String, val icon: ImageVector, val iconSelected: ImageVector, val held: ((Dp) -> Unit)? = null, val open: () -> Unit)
 
 /**
  * The places at the foot of the screen, and beside them search and voice, all in reach of the thumb.
@@ -103,8 +110,8 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
             val lens = Size(w * (1f + stretch), (size.height - 8.dp.toPx()) * (1f - stretch * 0.35f))
             val from = Offset(w * (at + 0.5f) - lens.width / 2, (size.height - lens.height) / 2)
             val r = CornerRadius(lens.height / 2)
-            drawRoundRect(ink.copy(alpha = if (dark) 0.13f else 0.08f), from, lens, r)
-            drawRoundRect(Brush.verticalGradient(listOf(accent.copy(alpha = if (dark) 0.24f else 0.14f), Color.Transparent), from.y, from.y + lens.height), from, lens, r)
+            drawRoundRect(ink.copy(alpha = beadInk()), from, lens, r)
+            drawRoundRect(Brush.verticalGradient(listOf(accent.copy(alpha = beadAccent(dark)), Color.Transparent), from.y, from.y + lens.height), from, lens, r)
             drawRoundRect(Brush.linearGradient(listOf(ink.copy(alpha = 0.26f), ink.copy(alpha = 0.04f), ink.copy(alpha = 0.14f)), from, from + Offset(lens.width, lens.height)), from, lens, r, style = Stroke(0.8.dp.toPx()))
         },
     ) {
@@ -116,13 +123,20 @@ private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWit
 private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifier: Modifier) {
     val source = remember { MutableInteractionSource() }
     val pop = remember { Animatable(1f) }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var middle by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val before = remember { booleanArrayOf(on) }
     LaunchedEffect(on) {
         if (on && !before[0]) { pop.snapTo(0.84f); pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 480f)) }
         before[0] = on
     }
     Column(
-        modifier.fillMaxHeight().focusRing().clickable(interactionSource = source, indication = null, role = Role.Tab, onClick = place.open)
+        modifier.fillMaxHeight().focusRing().onGloballyPositioned { middle = it.boundsInRoot().center.x }
+            .combinedClickable(
+                interactionSource = source, indication = null, role = Role.Tab, onClick = place.open,
+                onLongClickLabel = place.held?.let { "Show more" }, onLongClick = place.held?.let { held -> { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); held(with(density) { middle.toDp() }) } },
+            )
             .semantics(mergeDescendants = true) { selected = on; contentDescription = place.label },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
