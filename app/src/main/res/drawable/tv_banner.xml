@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="160dp" android:height="90dp" android:viewportWidth="320" android:viewportHeight="180">
+    <path android:fillColor="#0A0E19" android:pathData="M0 0H320V180H0Z"/>
+    <path android:fillColor="#172037" android:pathData="M0 0H215L35 180H0Z"/>
+    <path android:fillColor="#EE2045" android:pathData="M35 57H78Q97 57 97 76V104Q97 123 78 123H44L24 135L28 113Q21 107 21 96V76Q21 57 35 57Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M49 72L78 90L49 108Z"/>
+    <group android:scaleX="0.78" android:translateX="25">
+    <path android:fillColor="#00000000" android:strokeColor="#F5F7FF" android:strokeWidth="5.5" android:strokeLineJoin="round" android:strokeLineCap="round"
+        android:pathData="M113 109V71H124C138 71 138 90 124 90H113H125C140 90 140 109 125 109Z M145 109V71H156C170 71 170 90 156 90H145H157C172 90 172 109 157 109Z M177 109V71L190 93L203 71V109 M211 90H218 M223 71H244 M233.5 71V109 M253 71V98Q253 109 264 109Q275 109 275 98V71 M286 109V71H297C311 71 311 90 297 90H286H298C313 90 313 109 298 109Z M338 71H319V109H338 M319 90H335"/>
+    </group>
+    <path android:fillColor="#FF3657" android:pathData="M113 121H275V124H113Z"/>
+</vector>
