@@ -26,6 +26,8 @@ class VoiceWordsTest {
     @Test fun pages() {
         assertEquals(VoiceAsk.Open(Page.Downloads), ask("Open downloads"))
         assertEquals(VoiceAsk.Open(Page.Downloads), ask("Open townloads"))
+        assertEquals(VoiceAsk.Open(Page.Downloads), ask("Open Town Loads"))
+        assertEquals(VoiceAsk.Open(Page.History), ask("show watch history"))
         assertEquals(VoiceAsk.Open(Page.History), ask("show my history"))
         assertEquals(VoiceAsk.Open(Page.Subscriptions), ask("Go to subscriptions."))
         assertEquals(VoiceAsk.Search("history of Rome"), ask("history of Rome"))

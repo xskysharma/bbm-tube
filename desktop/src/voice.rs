@@ -579,9 +579,9 @@ pub enum Ask {
     Stop,
 }
 
-/// The same word but for one letter, as in "download" or a misheard "townloads".
+/// The same word but for one letter, as in "download" or a misheard "town loads".
 fn near(said: &str, word: &str) -> bool {
-    let (a, b): (Vec<char>, Vec<char>) = (said.chars().collect(), word.chars().collect());
+    let (a, b): (Vec<char>, Vec<char>) = (said.chars().filter(|c| *c != ' ').collect(), word.chars().filter(|c| *c != ' ').collect());
     let start = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
     let (a, b) = (&a[start..], &b[start..]);
     let end = a.iter().rev().zip(b.iter().rev()).take_while(|(x, y)| x == y).count();
@@ -720,6 +720,8 @@ mod tests {
     fn pages_and_searches() {
         assert_eq!(meant("Open downloads.", false), Some(Ask::Open(Page::Downloads)));
         assert_eq!(meant("Open Townloads.", false), Some(Ask::Open(Page::Downloads)));
+        assert_eq!(meant("Open Town Loads", false), Some(Ask::Open(Page::Downloads)));
+        assert_eq!(meant("show watch history", false), Some(Ask::Open(Page::History)));
         assert_eq!(meant("open setting", false), Some(Ask::Open(Page::Settings)));
         assert_eq!(meant("open the downfall", false), Some(Ask::Search("open the downfall".into())));
         assert_eq!(meant("show me my history", false), Some(Ask::Open(Page::History)));

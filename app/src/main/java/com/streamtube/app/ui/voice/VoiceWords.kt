@@ -64,8 +64,10 @@ sealed interface VoiceAsk {
             else -> null
         }
 
-        /** The same word but for one letter, as in "download" or a misheard "townloads". */
-        private fun near(said: String, word: String): Boolean {
+        /** The same word but for one letter, as in "download" or a misheard "town loads". */
+        private fun near(heard: String, name: String): Boolean {
+            val said = heard.replace(" ", "")
+            val word = name.replace(" ", "")
             val start = said.commonPrefixWith(word).length
             val end = said.drop(start).commonSuffixWith(word.drop(start)).length
             return said.length - start - end <= 1 && word.length - start - end <= 1
