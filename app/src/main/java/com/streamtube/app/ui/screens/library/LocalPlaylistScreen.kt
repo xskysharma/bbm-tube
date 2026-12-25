@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material.icons.outlined.VideoLibrary
 import com.streamtube.app.ui.components.GlassDialog
+import com.streamtube.app.ui.components.PanelButton
 import androidx.compose.material3.Button
 import com.streamtube.app.ui.components.GlassMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -221,7 +222,7 @@ fun LocalPlaylistScreen(id: Long) {
         title = { Text(if (system) "Remove all videos?" else "Delete \"$name\"?") },
         text = { Text(if (system) "Every video will be removed from $name." else "The playlist and its list of videos will be deleted. This can't be undone.") },
         confirmButton = {
-            TextButton(onClick = {
+            PanelButton(main = true, danger = true, onClick = {
                 deleting = false
                 scope.launch {
                     if (system) c.db.playlists().clearVideos(id)
@@ -229,6 +230,6 @@ fun LocalPlaylistScreen(id: Long) {
                 }
             }) { Text(if (system) "Remove" else "Delete") }
         },
-        dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
+        dismissButton = { PanelButton(onClick = { deleting = false }) { Text("Cancel") } },
     )
 }

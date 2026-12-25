@@ -41,6 +41,7 @@ import com.streamtube.app.ui.StreamTubeRoot
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -104,7 +105,8 @@ class MainActivity : ComponentActivity(), ActivityHooks {
             }
         }
         lifecycleScope.launch {
-            container.settings.settings.map { it.highRefresh }.distinctUntilChanged().collect(::setRefreshRate)
+            combine(container.settings.settings, container.player.videoRate) { s, fps -> s.highRefresh to (if (television && s.tvMatchRate) fps else 0f) }
+                .distinctUntilChanged().collect { (high, fps) -> setRefreshRate(high, fps) }
         }
         val filter = IntentFilter(ACTION_PIP)
         ContextCompat.registerReceiver(this, pipReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -132,12 +134,16 @@ class MainActivity : ComponentActivity(), ActivityHooks {
         if (intent.getBooleanExtra(EXTRA_OPEN_DOWNLOADS, false)) openDownloads.trySend(Unit)
     }
 
-    /** Asks for the screen's fastest mode at its current resolution; phones often hold unknown apps at 60 Hz. */
-    private fun setRefreshRate(high: Boolean) {
+    /**
+     * Asks for the screen's fastest mode at its current resolution; phones often hold unknown apps at 60 Hz.
+     * With [fps], a TV gets the mode that shows every picture of the video for the same time.
+     */
+    private fun setRefreshRate(high: Boolean, fps: Float) {
         val screen = ContextCompat.getDisplayOrDefault(this)
         val now = screen.mode
         val best = screen.supportedModes.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }.maxByOrNull { it.refreshRate }
-        window.attributes = window.attributes.apply { preferredDisplayModeId = if (high) best?.modeId ?: 0 else 0 }
+        val even = if (fps > 0f) evenRate(screen.supportedModes.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }.associate { it.modeId to it.refreshRate }, fps) else null
+        window.attributes = window.attributes.apply { preferredDisplayModeId = even ?: if (high) best?.modeId ?: 0 else 0 }
     }
 
     // ------------------------------------------------------------ media session
@@ -424,3 +430,12 @@ class MainActivity : ComponentActivity(), ActivityHooks {
         private const val EXTRA_PIP_CONTROL = "control"
     }
 }
+
+/** Which of the screen's [modes] (id to rate) shows each picture of a video at [fps] equally long: the fastest whole multiple, if there is one. */
+internal fun evenRate(modes: Map<Int, Float>, fps: Float): Int? = modes.mapNotNull { (id, rate) ->
+    val times = rate / fps
+    val whole = Math.round(times)
+    // 60 for 29.97 still slips a picture every half a minute, so 59.94 goes first where the screen has it.
+    val off = if (whole < 1) 1f else kotlin.math.abs(times - whole) / whole
+    if (off < 0.002f) Triple(id, off < 0.0005f, rate) else null
+}.maxWithOrNull(compareBy({ it.second }, { it.third }))?.first

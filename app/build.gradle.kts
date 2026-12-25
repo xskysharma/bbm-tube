@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
@@ -31,7 +30,7 @@ val liveScreens = providers.gradleProperty("liveScreens").getOrElse("false")
 
 android {
     namespace = "com.streamtube.app"
-    compileSdk = 36
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         applicationId = "app.bbmtube.player"
@@ -199,11 +198,11 @@ dependencies {
     testImplementation(libs.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.work.testing)
-    // The SDK 36 jar that Robolectric 4.16 asks for; keep it out of the test classpath.
+    // The SDK 36 jar that Robolectric 4.18 asks for; keep it out of the test classpath.
     // When bumping Robolectric or adding a `@Config(sdk = ...)`, check its SdkConfig for the
     // matching android-all-instrumented version and update this pin: dependency.dir has no
     // Maven Central fallback, so a missing jar fails the test class immediately.
-    robolectricAndroidAll("org.robolectric:android-all-instrumented:16-robolectric-13921718-i7")
+    robolectricAndroidAll("org.robolectric:android-all-instrumented:16-robolectric-13921718-2-i7")
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.roborazzi.junit)

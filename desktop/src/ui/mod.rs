@@ -95,7 +95,7 @@ impl Pal {
 
     /// The lit edge of a pane of glass.
     pub fn rim(&self) -> Hsla {
-        if self.light == 0. { self.border } else if self.dark { hsla(0., 0., 1., 0.20) } else { hsla(0., 0., 0., 0.14) }
+        if self.light == 0. { self.border.blend(self.accent.opacity(0.22)) } else if self.dark { hsla(0., 0., 1., 0.20) } else { hsla(0., 0., 0., 0.14) }
     }
 
     /// A menu, dialog or other pane that lies over the page: nearly solid glass, lighter at the
@@ -103,7 +103,9 @@ impl Pal {
     pub fn panel<E: Styled>(&self, d: E) -> E {
         let d = d.border_1().border_color(self.rim());
         if self.light == 0. {
-            return d.bg(self.surface2);
+            // solid, with the accent's light along the top
+            let top = self.surface2.blend(self.accent.opacity(if self.dark { 0.13 } else { 0.08 }));
+            return d.bg(linear_gradient(170., linear_color_stop(top, 0.), linear_color_stop(self.surface2, 0.6)));
         }
         let a = self.surface2.a;
         let top = Hsla { a: 1., ..self.surface2 }.blend(hsla(0., 0., 1., if self.dark { 0.07 } else { 0.6 })).opacity(a);

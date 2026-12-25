@@ -228,7 +228,8 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
         }
     } else {
         val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val close: () -> Unit = { scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() } }
+        val aside = sidePanels()
+        val close: () -> Unit = { if (aside) onDismiss() else scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() } }
         GlassSheet(onDismissRequest = onDismiss, sheetState = sheet) {
             Column(Modifier.navigationBarsPadding().padding(horizontal = 18.dp)) {
                 head(Modifier.padding(bottom = 14.dp), false)
@@ -249,10 +250,7 @@ private fun fileSize(bytes: Long): String = Formatter.formatShortFileSize(LocalC
 /** A dialog's body, of glass when the glass theme is on. */
 @Composable
 internal fun GlassCard(modifier: Modifier, content: @Composable () -> Unit) {
-    val glass = LocalGlass.current
-    val shape = RoundedCornerShape(28.dp)
-    if (glass == null) Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)) { content() }
-    else OnGlass { Box(modifier.glass(glass, shape)) { content() } }
+    OnPanel { Box(modifier.panel(PanelShape)) { content() } }
 }
 
 @Composable

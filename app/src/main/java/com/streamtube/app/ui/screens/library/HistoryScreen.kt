@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
 import com.streamtube.app.ui.components.GlassDialog
+import com.streamtube.app.ui.components.PanelButton
 import com.streamtube.app.ui.components.GlassMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -185,13 +186,13 @@ fun HistoryScreen() {
         title = { Text("Clear watch history?") },
         text = { Text("All videos you've watched and their resume positions will be removed. This can't be undone.") },
         confirmButton = {
-            TextButton(onClick = {
+            PanelButton(main = true, danger = true, onClick = {
                 confirmClear = false
                 scope.launch { c.library.clearHistory() }
                 actions.toast("Watch history cleared")
             }) { Text("Clear") }
         },
-        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+        dismissButton = { PanelButton(onClick = { confirmClear = false }) { Text("Cancel") } },
     )
 }
 

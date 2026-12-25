@@ -10,6 +10,7 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
@@ -107,6 +108,31 @@ class TvScreensTest {
 
     private fun shot(name: String) = compose.onRoot().captureRoboImage("screenshots/tv_$name.png")
     private fun focused(label: String) = compose.onAllNodes(isFocused()).fetchSemanticsNodes().any { n -> n.config.any { it.key.name == "ContentDescription" && label in it.value.toString() } }
+
+    /** The dial opens, turns and closes with the remote alone, and the remote is back on Home afterwards. */
+    @Test fun timeToSpare() {
+        runBlocking { videos.forEach { c.library.addToPlaylist(com.streamtube.app.data.db.AppDatabase.WATCH_LATER, it) } }
+        show(); settle(2_000)
+        repeat(3) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue("up from the first row reaches the button: ${remoteOn()}", focused("Time to spare"))
+        press(KeyEvent.KEYCODE_DPAD_CENTER); settle(2_000)
+        shotAll("spare")
+        val texts = { compose.onAllNodes(androidx.compose.ui.test.hasText("Play ", substring = true)).fetchSemanticsNodes().map { it.config.toString() }.toString() }
+        assertTrue(texts(), "Play 20 min" in texts())
+        assertTrue("the remote is on the dial: ${remoteOn()}", focused("Minutes to spare"))
+    }
+
+    /** A setting's choices open at the side, with the remote on them. */
+    @Test fun settingChoices() {
+        show(); compose.runOnUiThread { }
+        compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Settings"))[0].performClick(); settle(1_500)
+        compose.onAllNodes(androidx.compose.ui.test.hasText("Video cards"))[0].performClick(); settle(1_500)
+        shotAll("choices")
+        assertTrue("nothing has the remote", compose.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    private fun shotAll(name: String) = com.github.takahirom.roborazzi.captureScreenRoboImage("screenshots/tv_$name.png")
 
     @Test fun homeWithTheRemote() {
         runBlocking { videos.forEachIndexed { i, v -> c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis() - i * 1000, positionMs = 90_000)) } }

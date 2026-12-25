@@ -173,6 +173,8 @@ pub struct Settings {
     pub display_server: String,
     pub ytdlp_path: String,
     pub proxy: String,
+    /// The proxy waits until a video turns out to be blocked where this connection comes out
+    pub proxy_only_blocked: bool,
     // Player
     pub theater_mode: bool,
     pub theater_full_height: bool,
@@ -414,6 +416,7 @@ impl Default for Settings {
             display_server: "auto".into(),
             ytdlp_path: String::new(),
             proxy: String::new(),
+            proxy_only_blocked: false,
             theater_mode: false,
             theater_full_height: false,
             pip_always_on_top: true,
@@ -694,9 +697,30 @@ pub fn mpv_http_proxy(p: &str) -> bool {
     p.starts_with("http://") || p.starts_with("https://")
 }
 
+/// Set while a video that is blocked here plays through the proxy.
+static DETOUR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_detour(on: bool) {
+    DETOUR.store(on, Ordering::Relaxed);
+}
+
+/// Whether a blocked video can be tried again through a proxy that isn't in use yet.
+pub fn can_detour() -> bool {
+    let s = settings_snapshot();
+    s.proxy_only_blocked && !s.proxy.trim().is_empty() && !DETOUR.load(Ordering::Relaxed)
+}
+
+fn proxy_of(s: &Settings, detour: bool) -> Option<String> {
+    (!s.proxy.trim().is_empty() && (!s.proxy_only_blocked || detour)).then(|| s.proxy.clone())
+}
+
+/// The proxy that requests go through now.
 pub fn proxy_setting() -> Option<String> {
-    let p = settings_snapshot().proxy.clone();
-    (!p.trim().is_empty()).then_some(p)
+    proxy_now(&settings_snapshot())
+}
+
+pub fn proxy_now(s: &Settings) -> Option<String> {
+    proxy_of(s, DETOUR.load(Ordering::Relaxed))
 }
 
 /// The profile holds the sign-in (OAuth tokens and Google cookies), so on Linux and
@@ -2299,5 +2323,21 @@ pub fn sync_autostart() {
             };
             let _ = cmd.creation_flags(0x0800_0000).output(); // CREATE_NO_WINDOW
         });
+    }
+}
+
+#[cfg(test)]
+mod detour_tests {
+    use super::{Settings, proxy_of};
+
+    #[test]
+    fn the_proxy_can_wait_for_a_blocked_video() {
+        let mut s = Settings { proxy: "http://127.0.0.1:8080".into(), ..Default::default() };
+        assert!(proxy_of(&s, false).is_some());
+        s.proxy_only_blocked = true;
+        assert!(proxy_of(&s, false).is_none());
+        assert!(proxy_of(&s, true).is_some());
+        s.proxy = " ".into();
+        assert!(proxy_of(&s, true).is_none());
     }
 }

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Tv
 import com.streamtube.app.ui.components.GlassDialog
+import com.streamtube.app.ui.components.PanelButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -130,12 +131,12 @@ fun AccountScreen(onWebSignIn: () -> Unit) {
             title = { Text("Sign out?") },
             text = { Text("BBM-Tube forgets your account on this device and asks Google to revoke its access. Your local subscriptions, playlists and history stay.") },
             confirmButton = {
-                TextButton(onClick = {
+                PanelButton(main = true, danger = true, onClick = {
                     confirmSignOut = false
                     scope.launch { c.account.disconnectWeb(); c.account.signOutTv(); actions.toast("Signed out") }
                 }) { Text("Sign out") }
             },
-            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } },
+            dismissButton = { PanelButton(onClick = { confirmSignOut = false }) { Text("Cancel") } },
         )
     }
 }

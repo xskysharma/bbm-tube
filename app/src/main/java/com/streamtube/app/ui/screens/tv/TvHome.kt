@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -183,6 +185,9 @@ fun TvHomeScreen(active: Boolean = true) {
                 }
             }
         } }
+        var sparing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        TvPill("Time to spare", Modifier.align(Alignment.TopEnd).padding(top = 26.dp, end = 40.dp).background(MaterialTheme.colorScheme.background.copy(alpha = 0.72f), RoundedCornerShape(21.dp)), Icons.Rounded.HourglassTop) { sparing = true }
+        if (sparing) com.streamtube.app.ui.components.SparePanel(vm.homeVideos(), progress) { sparing = false }
     }
 }
 

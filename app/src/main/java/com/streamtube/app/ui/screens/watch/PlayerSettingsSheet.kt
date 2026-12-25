@@ -99,8 +99,6 @@ fun PlayerSettingsSheet(
     GlassSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        sheetMaxWidth = if (isLandscape) 340.dp else BottomSheetDefaults.SheetMaxWidth,
-        dragHandle = if (isLandscape) null else { { BottomSheetDefaults.DragHandle() } },
     ) {
         AnimatedContent(
             page,
@@ -110,7 +108,7 @@ fun PlayerSettingsSheet(
             },
             label = "playerSettings",
         ) { p ->
-            Column(Modifier.fillMaxWidth().heightIn(max = if (isLandscape) 220.dp else 560.dp).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(top = if (isLandscape) 6.dp else 0.dp, bottom = if (isLandscape) 6.dp else 12.dp)) {
+            Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(top = if (isLandscape) 6.dp else 0.dp, bottom = if (isLandscape) 6.dp else 12.dp)) {
                 when (p) {
                     Page.Main -> {
                         val qualityLabel = when {

@@ -593,6 +593,7 @@ fun PlayerControls(
                 TextButton(onClick = { manager.retry() }) { Text("Retry", color = Color.White, fontWeight = FontWeight.SemiBold) }
                 if (com.streamtube.app.player.BLOCKED_HERE in err) {
                     val actions = com.streamtube.app.ui.LocalActions.current
+                    state.current?.title?.takeIf { it.isNotBlank() }?.let { t -> TextButton(onClick = { actions.openSearch(t) }) { Text("Find other uploads", color = Color.White, fontWeight = FontWeight.SemiBold) } }
                     TextButton(onClick = { actions.openSettings("network") }) { Text("Set up another route", color = Color.White, fontWeight = FontWeight.SemiBold) }
                 }
             }

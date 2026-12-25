@@ -2,6 +2,8 @@ package com.streamtube.app.ui.screens.watch
 
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -102,6 +104,13 @@ internal fun TvDetails(manager: PlayerManager, state: PlayerState, vm: WatchView
             ) {
                 Text(rememberRichText(text, d?.descriptionIsHtml == true) {}, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 21.sp)
             }
+        }
+        val next = remember(state.queue, state.queueIndex, state.details) { upNextList(state) }
+        if (next.isNotEmpty()) Column {
+            Text(state.queueTitle ?: "Up next", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            androidx.compose.foundation.lazy.LazyRow(
+                Modifier.focusRestorer().focusGroup(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 6.dp, end = 6.dp, top = 9.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(13.dp),
+            ) { items(next.size, key = { next[it].id }) { i -> com.streamtube.app.ui.screens.tv.TvCard(next[i], 0f, width = 140.dp) { manager.playFrom(state, next[i]) } } }
         }
     }
 }

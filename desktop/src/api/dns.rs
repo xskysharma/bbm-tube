@@ -28,7 +28,7 @@ impl Resolver for SettingsResolver {
         let settings = crate::store::settings_snapshot();
         let host = uri.host().unwrap_or_default().trim_matches(['[', ']']).to_ascii_lowercase();
         // a proxy finds the addresses itself, and local names are no business of a DNS provider
-        if !settings.proxy.trim().is_empty() || !is_public_name(&host) || settings.secure_dns == "off" {
+        if crate::store::proxy_setting().is_some() || !is_public_name(&host) || settings.secure_dns == "off" {
             return self.0.resolve(uri, config, timeout);
         }
         let port = uri.port_u16().unwrap_or(if uri.scheme_str() == Some("http") { 80 } else { 443 });

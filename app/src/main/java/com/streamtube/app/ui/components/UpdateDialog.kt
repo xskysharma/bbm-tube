@@ -83,10 +83,7 @@ internal fun UpdateCard(release: AppRelease, state: UpdateState, onUpdate: () ->
     // A TV, or a phone on its side, is wide and low: the badge stands beside the changes instead of over them.
     val beside = LocalTelevision.current || (screen.screenWidthDp > screen.screenHeightDp && screen.screenHeightDp < 560)
     val low = !beside && screen.screenHeightDp < 620
-    val glass = LocalGlass.current
-    val shape = RoundedCornerShape(30.dp)
-    val card = Modifier.widthIn(max = if (beside) 720.dp else 440.dp).fillMaxWidth()
-        .then(if (glass != null) Modifier.glass(glass, shape) else Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh))
+    val card = Modifier.widthIn(max = if (beside) 720.dp else 440.dp).fillMaxWidth().panel(PanelShape)
     val body = @Composable {
         if (beside) Row(card, verticalAlignment = Alignment.CenterVertically) {
             Hero(release, false, Modifier.weight(0.42f).padding(vertical = 16.dp))
@@ -96,7 +93,7 @@ internal fun UpdateCard(release: AppRelease, state: UpdateState, onUpdate: () ->
             Column(Modifier.weight(1f, fill = false).padding(start = 22.dp, end = 22.dp, bottom = 20.dp)) { Changes(release, Modifier.weight(1f, fill = false)); Foot(state, onUpdate, onLater) }
         }
     }
-    if (glass != null) OnGlass(body) else body()
+    OnPanel(body)
 }
 
 @Composable

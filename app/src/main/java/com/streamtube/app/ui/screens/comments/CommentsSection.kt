@@ -58,6 +58,7 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import com.streamtube.app.ui.components.GlassDialog
+import com.streamtube.app.ui.components.PanelButton
 import androidx.compose.material3.CircularProgressIndicator
 import com.streamtube.app.ui.components.GlassMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -227,14 +228,14 @@ fun CommentsSection(
             title = { Text("Delete comment?") },
             text = { Text("Delete your comment permanently?") },
             confirmButton = {
-                TextButton(onClick = {
+                PanelButton(main = true, danger = true, onClick = {
                     deleting = null
                     scope.launch {
                         try { ctrl.delete(c); actions.toast("Comment deleted") } catch (e: Exception) { actions.toast(describe(e)) }
                     }
                 }) { Text("Delete") }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+            dismissButton = { PanelButton(onClick = { deleting = null }) { Text("Cancel") } },
         )
     }
 }

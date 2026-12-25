@@ -17,6 +17,16 @@ class WindowSizeTest {
                 }
             }
     }
+    @Test fun resizedByHandItStaysOnTheScreenAndKeepsItsShape() {
+        for ((w, h, d) in listOf(Triple(1080, 2400, 3f), Triple(2400, 1080, 3f), Triple(2560, 1600, 2f)))
+            for (ratio in listOf(16f / 9, 1f, 9f / 16)) for (size in WindowSize.entries) for (zoom in listOf(0.01f, 0.7f, 1f, 1.4f, 50f)) {
+                val (x, y) = size.measure(ratio, w, h, d, zoom)
+                assertTrue("$size $zoom: $x x $y on $w x $h", x <= w && y <= h && x >= 100 && y >= 100)
+                assertEquals(ratio, x.toFloat() / y, 0.04f)
+            }
+        val (a, b) = WindowSize.Small.measure(16f / 9, 1080, 2400, 3f) to WindowSize.Small.measure(16f / 9, 1080, 2400, 3f, 1.5f)
+        assertEquals(1.5f, b.first.toFloat() / a.first, 0.01f)
+    }
     @Test fun goesRoundAndReadsItsSetting() {
         assertEquals(WindowSize.Small, WindowSize.Large.next())
         assertEquals(WindowSize.Medium, WindowSize.of("medium"))

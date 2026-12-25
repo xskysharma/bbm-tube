@@ -120,6 +120,7 @@ import com.streamtube.app.ui.components.BackTopBar
 import com.streamtube.app.ui.components.Chip
 import com.streamtube.app.ui.components.DownloadDialog
 import com.streamtube.app.ui.components.GlassDialog
+import com.streamtube.app.ui.components.PanelButton
 import com.streamtube.app.ui.components.GlassMenu
 import com.streamtube.app.ui.components.Poster
 import com.streamtube.app.ui.components.StateMessage
@@ -308,13 +309,13 @@ fun DownloadsScreen() {
             title = { Text(if (!done) "Cancel download?" else if (deleting.size == 1) "Delete download?" else "Delete ${deleting.size} downloads?") },
             text = { Text(if (deleting.size == 1) "\"${deleting[0].title}\" will be removed from this device." else "${Format.bytes(deleting.sumOf { it.totalBytes })} will be freed on this device.") },
             confirmButton = {
-                TextButton(onClick = {
+                PanelButton(main = true, danger = true, onClick = {
                     val gone = deleting
                     deleting = emptyList(); picked = emptySet()
                     work { gone.forEach { c.downloads.delete(it) } }
-                }) { Text(if (done) "Delete" else "Cancel download", color = MaterialTheme.colorScheme.error) }
+                }) { Text(if (done) "Delete" else "Cancel download") }
             },
-            dismissButton = { TextButton(onClick = { deleting = emptyList() }) { Text("Keep") } },
+            dismissButton = { PanelButton(onClick = { deleting = emptyList() }) { Text("Keep") } },
         )
     }
     if (addLink) LinkDialog(onDismiss = { addLink = false }) { link ->
@@ -411,7 +412,7 @@ private fun StorageCard(all: List<DownloadEntity>, speeds: List<Long>) {
             Icon(Icons.Outlined.FolderOpen, null, Modifier.size(20.dp), tint = accent)
             Spacer(Modifier.width(12.dp))
             Text(place, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text("Change", style = MaterialTheme.typography.labelLarge, color = accent)
+            Text("Change", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -636,7 +637,7 @@ private fun LinkDialog(onDismiss: () -> Unit, onLink: (String) -> Unit) {
                 OutlinedTextField(text, { text = it }, singleLine = true, placeholder = { Text("https://") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
             }
         },
-        confirmButton = { TextButton(onClick = { link?.let(onLink) }, enabled = link != null) { Text("Continue") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { PanelButton(main = true, onClick = { link?.let(onLink) }, enabled = link != null) { Text("Continue") } },
+        dismissButton = { PanelButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

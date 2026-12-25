@@ -97,6 +97,8 @@ data class AppSettings(
     val autoPip: Boolean = true,
     /** The small window over other apps: "system" is Android's own; small, medium and large are the app's. */
     val pipSize: String = "system",
+    /** The small window next to its [pipSize], after a pinch or a drag on its corner. */
+    val pipZoom: Float = 1f,
     val doubleTapSeekSec: Int = 10,
     val holdForSpeed: Boolean = true,
     val holdSpeed: Float = 2f,
@@ -184,6 +186,8 @@ data class AppSettings(
     val tvEdge: Int = 0,
     val tvCards: String = "medium",
     val tvHero: Boolean = true,
+    /** The TV changes its own rate to the video's, so films move evenly. */
+    val tvMatchRate: Boolean = false,
     val tvMenuOpen: Boolean = false,
     val tvMini: String = "medium",
     val pageTint: Boolean = true,
@@ -263,6 +267,7 @@ object K {
     val backgroundPlay = booleanPreferencesKey("background_play")
     val autoPip = booleanPreferencesKey("auto_pip")
     val pipSize = stringPreferencesKey("pip_size")
+    val pipZoom = floatPreferencesKey("pip_zoom")
     val doubleTapSeekSec = intPreferencesKey("double_tap_seek")
     val holdForSpeed = booleanPreferencesKey("hold_for_speed")
     val holdSpeed = floatPreferencesKey("hold_speed")
@@ -328,6 +333,7 @@ object K {
     val tvEdge = intPreferencesKey("tv_edge")
     val tvCards = stringPreferencesKey("tv_cards")
     val tvHero = booleanPreferencesKey("tv_hero")
+    val tvMatchRate = booleanPreferencesKey("tv_match_rate")
     val tvMenuOpen = booleanPreferencesKey("tv_menu_open")
     val tvMini = stringPreferencesKey("tv_mini")
     val pageTint = booleanPreferencesKey("page_tint")
@@ -409,6 +415,7 @@ fun Preferences.toSettings(): AppSettings {
         backgroundPlay = this[K.backgroundPlay] ?: d.backgroundPlay,
         autoPip = this[K.autoPip] ?: d.autoPip,
         pipSize = this[K.pipSize] ?: d.pipSize,
+        pipZoom = this[K.pipZoom] ?: d.pipZoom,
         doubleTapSeekSec = this[K.doubleTapSeekSec] ?: d.doubleTapSeekSec,
         holdForSpeed = this[K.holdForSpeed] ?: d.holdForSpeed,
         holdSpeed = this[K.holdSpeed] ?: d.holdSpeed,
@@ -474,6 +481,7 @@ fun Preferences.toSettings(): AppSettings {
         tvEdge = (this[K.tvEdge] ?: d.tvEdge).coerceIn(0, 8),
         tvCards = this[K.tvCards] ?: d.tvCards,
         tvHero = this[K.tvHero] ?: d.tvHero,
+        tvMatchRate = this[K.tvMatchRate] ?: d.tvMatchRate,
         tvMenuOpen = this[K.tvMenuOpen] ?: d.tvMenuOpen,
         tvMini = this[K.tvMini] ?: d.tvMini,
         pageTint = this[K.pageTint] ?: d.pageTint,

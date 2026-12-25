@@ -382,7 +382,7 @@ fn switch(id: &'static str, on: bool, set: fn(&mut Settings, bool), cx: &App) ->
 /// Inline segmented control, for settings with a few (3 or fewer) options.
 fn segmented<T: PartialEq + Clone + 'static>(id: &'static str, options: &[(T, &str)], cur: T, set: fn(&mut Settings, T), cx: &App) -> Div {
     let p = pal(cx);
-    let mut d = div().flex().flex_none().p(px(3.)).gap(px(2.)).rounded_lg().bg(p.chip);
+    let mut d = div().flex().flex_none().p(px(3.)).gap(px(2.)).rounded_full().bg(p.chip);
     for (i, (v, label)) in options.iter().enumerate() {
         let v2 = v.clone();
         let active = *v == cur;
@@ -393,7 +393,7 @@ fn segmented<T: PartialEq + Clone + 'static>(id: &'static str, options: &[(T, &s
                 .h(px(28.))
                 .flex()
                 .items_center()
-                .rounded_md()
+                .rounded_full()
                 .cursor_pointer()
                 .text_sm()
                 .when(active, |d| d.bg(p.sheen()).text_color(p.on_accent).font_weight(FontWeight::MEDIUM))
@@ -436,7 +436,7 @@ fn accent_swatches(cur: u32, cx: &App) -> Div {
 
 fn text_field(st: &Entity<InputState>, w: f32, cx: &App) -> impl IntoElement {
     let p = pal(cx);
-    div().w(px(w)).px_3().py_1().rounded_lg().border_1().border_color(p.border).bg(p.bg).child(Input::new(st).appearance(false))
+    div().w(px(w)).px_4().py_1().rounded_full().border_1().border_color(p.border).bg(p.bg).child(Input::new(st).appearance(false))
 }
 
 impl SettingsPage {
@@ -553,14 +553,14 @@ impl SettingsPage {
                 .gap_2()
                 .px_3()
                 .h_9()
-                .rounded_lg()
+                .rounded_full()
                 .border_1()
                 .border_color(if open { p.accent } else { p.border })
-                .bg(p.bg)
+                .bg(p.chip)
                 .cursor_pointer()
                 .hover(move |s| s.bg(p.hover))
                 .child(div().flex_1().min_w_0().truncate().text_sm().text_color(p.text).child(label))
-                .child(icon(if open { "chevron-up" } else { "chevron-down" }).size_4().text_color(p.text2))
+                .child(icon("chevrons-up-down").size_4().text_color(p.text2))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let just_closed = this.dd_closed_at.elapsed() < std::time::Duration::from_millis(300);
                     this.open_dd = if this.open_dd == Some(id) || just_closed { None } else { Some(id) };
@@ -576,12 +576,11 @@ impl SettingsPage {
                 // short enough to fit above or below the button in any window
                 .max_h(px(340f32.min(f32::from(cx.global::<crate::ui::app::UiState>().viewport.height) * 0.5 - 48.).max(120.)))
                 .overflow_y_scroll()
-                .py_1()
-                .rounded_lg()
-                .bg(p.surface2)
-                .border_1()
-                .border_color(p.border)
-                .shadow_lg()
+                .p_1p5()
+                .gap_1()
+                .rounded(px(18.))
+                .map(|d| p.panel(d))
+                .shadow_2xl()
                 .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                     this.open_dd = None;
                     this.dd_closed_at = std::time::Instant::now();
@@ -595,14 +594,15 @@ impl SettingsPage {
                         .items_center()
                         .gap_3()
                         .px_3()
-                        .py_1p5()
+                        .py_2()
+                        .rounded(px(12.))
                         .cursor_pointer()
                         .text_sm()
                         .text_color(p.text)
-                        .when(active, |d| d.bg(p.hover).font_weight(FontWeight::MEDIUM))
-                        .hover(move |s| s.bg(p.hover))
-                        .child(div().w_4().child(if active { icon("check").size_4().text_color(p.accent).into_any_element() } else { div().into_any_element() }))
+                        .when(active, |d| d.bg(p.wash(0.42)).font_weight(FontWeight::SEMIBOLD))
+                        .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
                         .child(div().flex_1().child(name))
+                        .when(active, |d| d.child(div().size_5().flex_none().flex().items_center().justify_center().rounded_full().bg(p.sheen()).child(icon("check").size_3().text_color(p.on_accent))))
                         .when(!detail.is_empty(), |d| d.child(div().text_xs().text_color(p.text2).child(detail)))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             let v = v.clone();
@@ -1423,6 +1423,7 @@ impl SettingsPage {
                 cx,
             ))
             .child(row("Proxy", "Restart required", text_field(&self.input("proxy"), 320., cx), cx))
+            .child(row("Proxy only for blocked videos", "Everything goes the usual way. A video that is blocked in your country is tried again through the proxy", switch("proxy-blocked", s.proxy_only_blocked, |s, v| s.proxy_only_blocked = v, cx), cx))
             .child(row("Update yt-dlp", "", pill("ytu", Some("refresh-cw"), "Update", cx).on_click(|_, _, cx| {
                 cx.spawn(async move |cx| {
                     let out = blocking(|| {

@@ -210,7 +210,7 @@ fun NameDialog(title: String, initial: String, confirm: String, onDismiss: () ->
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("Name") }, modifier = Modifier.fillMaxWidth()) },
-        confirmButton = { TextButton(onClick = { onConfirm(text.trim()) }, enabled = text.isNotBlank()) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { PanelButton(main = true, onClick = { onConfirm(text.trim()) }, enabled = text.isNotBlank()) { Text(confirm) } },
+        dismissButton = { PanelButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

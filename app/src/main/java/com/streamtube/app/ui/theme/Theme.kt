@@ -175,7 +175,7 @@ val AppTypography = Typography(
 )
 
 val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
+    extraSmall = RoundedCornerShape(14.dp),
     small = RoundedCornerShape(8.dp),
     medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(22.dp),
@@ -291,7 +291,7 @@ private fun AppColors(settings: AppSettings, dark: Boolean, content: @Composable
         glow = scheme.primary.let { listOf(it, companion(it)) },
     )
     CompositionLocalProvider(LocalExtraColors provides extra) {
-        MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes) {
+        MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes, motionScheme = androidx.compose.material3.MotionScheme.expressive()) {
             // Screens draw straight onto the window background, so plain text also needs the
             // theme's on-surface colour instead of Compose's black default.
             CompositionLocalProvider(

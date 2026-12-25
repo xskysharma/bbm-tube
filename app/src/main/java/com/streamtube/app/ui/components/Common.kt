@@ -1,5 +1,13 @@
 package com.streamtube.app.ui.components
 
+import androidx.compose.material.icons.outlined.Subscriptions
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.VideocamOff
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -112,12 +120,15 @@ fun ChipRow(
     contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp),
     /** A stitched icon for some of the chips. */
     icons: List<Int?> = emptyList(),
+    /** Something of its own before the chips. */
+    before: (@Composable () -> Unit)? = null,
 ) {
     LazyRow(
         modifier = modifier,
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (before != null) item(key = "before") { before() }
         items(labels.size) { i -> Chip(labels[i], i == selected, woven = icons.getOrNull(i)) { onSelect(i) } }
     }
 }
@@ -162,6 +173,19 @@ fun ErrorState(message: String, modifier: Modifier = Modifier, onRetry: (() -> U
     StateMessage(Icons.Outlined.CloudOff, "Something went wrong", message, modifier, if (onRetry != null) "Retry" else null, onRetry, woven = com.streamtube.app.R.drawable.woven_offline)
 }
 
+/** The woven picture that says the same as [icon]. */
+private fun wovenFor(icon: ImageVector): Int? = when (icon) {
+    Icons.Outlined.Subscriptions -> com.streamtube.app.R.drawable.woven_subscriptions
+    Icons.Outlined.VideoLibrary -> com.streamtube.app.R.drawable.woven_library
+    Icons.Outlined.History -> com.streamtube.app.R.drawable.woven_history
+    Icons.Outlined.Download -> com.streamtube.app.R.drawable.woven_downloads
+    Icons.Outlined.Explore -> com.streamtube.app.R.drawable.woven_trending
+    Icons.Outlined.VideocamOff -> com.streamtube.app.R.drawable.woven_shorts
+    Icons.Outlined.Tune -> com.streamtube.app.R.drawable.woven_settings
+    Icons.Outlined.SearchOff -> com.streamtube.app.R.drawable.woven_search
+    else -> null
+    }
+
 @Composable
 fun StateMessage(
     icon: ImageVector,
@@ -177,7 +201,8 @@ fun StateMessage(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        if (woven != null) WovenIcon(woven, 96.dp)
+        val picture = woven ?: wovenFor(icon)
+        if (picture != null) WovenIcon(picture, 96.dp)
         else Box(
             Modifier.size(88.dp).clip(CircleShape).background(StreamTubeTheme.extra.chip),
             contentAlignment = Alignment.Center,
@@ -195,7 +220,6 @@ fun StateMessage(
                 Text(actionLabel)
             }
         }
-    }
 }
 
 @Composable

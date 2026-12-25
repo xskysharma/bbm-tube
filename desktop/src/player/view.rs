@@ -44,7 +44,7 @@ fn playback_error_message(error: &str) -> String {
 }
 
 /// YouTube won't play the video where this connection comes out.
-fn blocked_here(error: &str) -> bool {
+pub(crate) fn blocked_here(error: &str) -> bool {
     let e = error.to_ascii_lowercase();
     ["in your country", "in your region", "from your location", "geo-restricted", "geographically restricted"].iter().any(|m| e.contains(m))
 }
@@ -848,7 +848,7 @@ impl Render for PlayerView {
                         if this.mini {
                             crate::ui::app::begin_mini_drag(origin, cx);
                         } else {
-                            this.pip_move_echo = true;
+                            this.pip_move_echo = cfg!(windows);
                             crate::ui::pip::begin_window_move(window);
                         }
                         return;

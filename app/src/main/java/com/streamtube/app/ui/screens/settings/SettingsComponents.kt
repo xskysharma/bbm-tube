@@ -23,9 +23,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.filled.Check
 import com.streamtube.app.ui.components.GlassDialog
+import com.streamtube.app.ui.components.PanelButton
 import com.streamtube.app.ui.components.GlassMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -216,7 +217,6 @@ internal fun ColorDot(color: Color) {
 @Composable
 private fun ChoiceRow(p: PrefItem.Choice) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val chevron by animateFloatAsState(if (open) 180f else 0f, label = "choiceChevron")
     val current = p.options.getOrNull(p.selected).orEmpty()
     BaseRow(
         p.title, p.summary ?: p.description, p.enabled, onClick = { open = true },
@@ -225,7 +225,7 @@ private fun ChoiceRow(p: PrefItem.Choice) {
         trailing = {
             Box {
                 Row(
-                    Modifier.widthIn(max = 168.dp).clip(MaterialTheme.shapes.small)
+                    Modifier.widthIn(max = 168.dp).clip(CircleShape)
                         .background(StreamTubeTheme.extra.chip)
                         .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -234,42 +234,12 @@ private fun ChoiceRow(p: PrefItem.Choice) {
                         current, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                     )
-                    Icon(
-                        Icons.Filled.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp).rotate(chevron),
-                    )
-                }
-                GlassMenu(
-                    expanded = open, onDismissRequest = { open = false },
-                    modifier = Modifier.widthIn(min = 200.dp, max = 300.dp).heightIn(max = 420.dp),
-                ) {
-                    p.options.forEachIndexed { i, label ->
-                        val sel = i == p.selected
-                        DropdownMenuItem(
-                            text = {
-                                Column(Modifier.padding(vertical = 4.dp)) {
-                                    Text(
-                                        label, style = MaterialTheme.typography.bodyLarge,
-                                        color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                                    )
-                                    p.optionDescriptions?.getOrNull(i)?.let {
-                                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            },
-                            trailingIcon = {
-                                Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-                                    if (sel) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                                }
-                            },
-                            onClick = { open = false; if (!sel) p.onSelect(i) },
-                        )
-                    }
+                    Icon(Icons.Rounded.UnfoldMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }
             }
         },
     )
+    if (open) com.streamtube.app.ui.components.ChoicePanel(p.title, p.description ?: p.summary, p.options, p.optionDescriptions, p.selected, onDismiss = { open = false }) { i -> open = false; if (i != p.selected) p.onSelect(i) }
 }
 
 @Composable
@@ -290,8 +260,8 @@ private fun InputRow(p: PrefItem.Input) {
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
-            confirmButton = { TextButton(onClick = { p.onSave(if (p.secret) text else text.trim()); open = false }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+            confirmButton = { PanelButton(main = true, onClick = { p.onSave(if (p.secret) text else text.trim()); open = false }) { Text("Save") } },
+            dismissButton = { PanelButton(onClick = { open = false }) { Text("Cancel") } },
         )
     }
 }
@@ -309,8 +279,8 @@ private fun ActionRow(p: PrefItem.Action) {
         onDismissRequest = { confirming = false },
         title = { Text(p.title) },
         text = { Text(p.confirm.orEmpty()) },
-        confirmButton = { TextButton(onClick = { confirming = false; p.onClick() }) { Text(if (p.destructive) "Delete" else "OK") } },
-        dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } },
+        confirmButton = { PanelButton(main = true, danger = p.destructive, onClick = { confirming = false; p.onClick() }) { Text(if (p.destructive) "Delete" else "OK") } },
+        dismissButton = { PanelButton(onClick = { confirming = false }) { Text("Cancel") } },
     )
 }
 

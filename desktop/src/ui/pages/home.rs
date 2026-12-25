@@ -90,6 +90,11 @@ fn cached_home() -> Option<Vec<Item>> {
     (!items.is_empty()).then_some(items)
 }
 
+/// The videos Home showed last, for "Time to spare".
+pub fn last_home() -> Vec<VideoItem> {
+    cached_home().unwrap_or_default().into_iter().filter_map(|i| if let Item::Video(v) = i { Some(v) } else { None }).collect()
+}
+
 fn save_home(items: &[Item]) {
     if crate::incognito::active() {
         return;
@@ -547,6 +552,9 @@ impl Render for HomePage {
         let width = content_width(cx);
         let (columns, card_width) = grid_columns(width, 340.0, rem);
         let mut chips: Vec<AnyElement> = vec![
+            pill("chip-spare", Some("timer"), "Time to spare", cx).px_3().border_1().border_color(p.accent.opacity(0.7)).bg(p.wash(0.30))
+                .on_click(|_, window, cx| crate::ui::app::open_spare(window, cx))
+                .into_any_element(),
             chip(
                 "chip-all",
                 if !crate::incognito::active() && (crate::api::auth::signed_in() || crate::api::web::connected() || !store::subscriptions().is_empty()) {

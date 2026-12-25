@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Sensors
@@ -160,18 +161,19 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                 TvRound(Icons.Rounded.Refresh, "Try again", named = true) { manager.retry() }
                 if (com.streamtube.app.player.BLOCKED_HERE in message) {
                     val actions = com.streamtube.app.ui.LocalActions.current
+                    state.current?.title?.takeIf { it.isNotBlank() }?.let { t -> TvRound(Icons.Rounded.Search, "Find other uploads", named = true) { actions.openSearch(t) } }
                     TvRound(Icons.Rounded.Settings, "Set up another route", named = true) { actions.openSettings("network") }
                 }
             }
         }
         AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) {
-            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xCC05070C), Color.Transparent))).padding(start = gutter, end = gutter, top = low, bottom = 44.dp)) {
+            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xF205070C), Color(0xC405070C), Color.Transparent))).padding(start = gutter, end = gutter, top = low, bottom = 64.dp)) {
                 Text(state.current?.title.orEmpty(), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.ExtraBold, fontSize = 23.sp)
                 Text(Format.meta(state.current?.channelName, state.playingQuality.takeIf { it > 0 }?.let { "${it}p" }, state.queueTitle), color = Color.White.copy(alpha = 0.78f), fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
             }
         }
         AnimatedVisibility(visible, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
-            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(if (lower) listOf(Color.Transparent, Color(0xD105070C), Color(0xF205070C), Color(0xF805070C)) else listOf(Color.Transparent, Color(0xD905070C), Color(0xF505070C)))).padding(top = 52.dp, bottom = low)) {
+            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(if (lower) listOf(Color.Transparent, Color(0xDC05070C), Color(0xF205070C), Color(0xF805070C), Color(0xFA05070C), Color(0xFC05070C)) else listOf(Color.Transparent, Color(0xD905070C), Color(0xF505070C), Color(0xF805070C)))).padding(top = 52.dp, bottom = low)) {
                 Row(Modifier.padding(horizontal = gutter), verticalAlignment = Alignment.CenterVertically) {
                     val chapter = state.details?.chapters?.lastOrNull { it.startMs() <= p.positionMs }
                     val time = when {
@@ -242,7 +244,7 @@ private fun com.streamtube.app.data.model.Chapter.startMs(): Long = startSec * 1
 internal fun upNextList(state: PlayerState): List<VideoItem> =
     (state.queue.drop(state.queueIndex + 1) + state.details?.related.orEmpty().filterIsInstance<VideoItem>()).filter { it.id != state.current?.id && !it.isShort }.distinctBy { it.id }.take(24)
 
-private fun PlayerManager.playFrom(state: PlayerState, video: VideoItem) {
+internal fun PlayerManager.playFrom(state: PlayerState, video: VideoItem) {
     val i = state.queue.indexOfFirst { it.id == video.id }
     if (i >= 0) playQueueIndex(i) else play(video)
 }

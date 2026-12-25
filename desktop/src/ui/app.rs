@@ -573,6 +573,8 @@ pub enum Dialog {
     Download(VideoItem),
     /// the voice button's window, see [`crate::voice`]
     Voice,
+    /// how long someone has, and what fits, see [`crate::spare`]
+    Spare,
 }
 
 /// State of the TV device-code sign-in shown in the sign-in dialog.
@@ -780,6 +782,26 @@ pub fn open_download_dialog(v: VideoItem, window: &mut Window, cx: &mut App) {
     let format = store::kv_get("download_choice").unwrap_or_else(|| "mp4".into());
     cx.set_global(DownloadChoice(DOWNLOAD_CHOICES.iter().map(|c| c.0).find(|f| *f == format).unwrap_or("mp4")));
     open_dialog(Dialog::Download(v), window, cx);
+}
+
+/// "Time to spare": asks how long there is, and lines up videos that fit.
+pub fn open_spare(window: &mut Window, cx: &mut App) {
+    open_dialog(Dialog::Spare, window, cx);
+    let Some(app) = cx.try_global::<AppHandle>().and_then(|h| h.0.upgrade()) else { return };
+    app.update(cx, |a, cx| {
+        a.spare.loading = true;
+        cx.spawn(async move |this, cx| {
+            let (pool, progress) = blocking(crate::spare::pool).await;
+            let _ = this.update(cx, |a, cx| {
+                a.spare.loading = false;
+                a.spare.pool = pool;
+                a.spare.progress = progress;
+                a.spare.fill();
+                cx.notify();
+            });
+        })
+        .detach();
+    });
 }
 
 /// The voice button: listens once and does what was said. A video that is playing waits.
@@ -1593,6 +1615,7 @@ pub struct AppView {
     focus: FocusHandle,
     pending_watch_sync: Option<String>,
     login: LoginFlow,
+    spare: crate::spare::State,
     web_login: WebLoginFlow,
     reload_page: bool,
     rebuild_page: bool,
@@ -2002,6 +2025,7 @@ impl AppView {
             focus,
             pending_watch_sync: None,
             login: LoginFlow::default(),
+            spare: Default::default(),
             web_login: WebLoginFlow::default(),
             reload_page: false,
             rebuild_page: false,
@@ -3143,6 +3167,161 @@ impl AppView {
             Ask::Stop => p.update(cx, |p, cx| p.stop(cx)),
         }
         cx.notify();
+    }
+
+    fn render_spare(&self, cx: &mut Context<Self>) -> AnyElement {
+        use crate::spare::{STOPS, minutes_text};
+        let p = pal(cx);
+        let last = STOPS.len() - 1;
+        let stop = self.spare.stop.min(last);
+        let minutes = STOPS[stop];
+        let videos = &self.spare.lineup;
+        let turn = |to: usize| {
+            cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
+                this.spare.turn(to);
+                cx.notify();
+            })
+        };
+        // The dial: a ring of lights, lit up to the time chosen. Press one, or drag along them.
+        let size = 236f32;
+        let mut dial = div().id("spare-dial").relative().flex_none().size(px(size)).on_scroll_wheel(cx.listener(move |this, ev: &ScrollWheelEvent, _, cx| {
+            cx.stop_propagation();
+            let y: f32 = ev.delta.pixel_delta(px(20.)).y.into();
+            if y.abs() > 0.5 {
+                this.spare.turn(if y > 0. { stop + 1 } else { stop.saturating_sub(1) });
+                cx.notify();
+            }
+        }));
+        dial = dial.child(div().absolute().inset(px(46.)).rounded_full().bg(p.wash(0.30)).border_1().border_color(p.rim()));
+        for i in 0..=last {
+            let a = (135. + 270. * i as f32 / last as f32).to_radians();
+            let (r, here) = (size / 2. - 16., i == stop);
+            let d = if here { 28. } else if STOPS[i] % 30 == 0 { 15. } else { 11. };
+            let (x, y) = (size / 2. + a.cos() * r, size / 2. + a.sin() * r);
+            let part = i as f32 / last as f32;
+            let colour = p.accent.blend(p.accent2.opacity(part));
+            dial = dial.child(
+                div()
+                    .id(("spare-stop", i))
+                    .absolute()
+                    .left(px(x - 14.))
+                    .top(px(y - 14.))
+                    .size(px(28.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .child(div().size(px(d)).rounded_full().bg(if i <= stop { colour } else { p.hover }).when(here, |d| d.border_4().border_color(white()).shadow_lg()))
+                    .on_click(turn(i))
+                    .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, _, cx| {
+                        if ev.pressed_button == Some(MouseButton::Left) && this.spare.stop != i {
+                            this.spare.turn(i);
+                            cx.notify();
+                        }
+                    })),
+            );
+        }
+        let big = if minutes < 60 { minutes.to_string() } else { format!("{}:{:02}", minutes / 60, minutes % 60) };
+        dial = dial.child(
+            div().absolute().inset(px(52.)).flex().flex_col().items_center().justify_center()
+                .child(div().text_size(px(46.)).line_height(px(50.)).font_weight(FontWeight::EXTRA_BOLD).text_color(p.text).child(big))
+                .child(div().text_sm().text_color(p.text2).child(t(if minutes < 60 { "minutes" } else { "hours" }))),
+        );
+        let step = |id: &'static str, name: &'static str, to: usize| {
+            div().id(id).size_9().flex_none().flex().items_center().justify_center().rounded_full().bg(p.chip).cursor_pointer().hover(move |s| s.bg(p.hover)).child(icon(name).size_4().text_color(p.text)).on_click(turn(to))
+        };
+        let line = if self.spare.loading {
+            t("Looking through your videos…").to_string()
+        } else if videos.is_empty() {
+            t("Nothing fits yet. Open Home for a moment, or save videos to Watch later.").to_string()
+        } else if videos.len() == 1 {
+            tf!("1 video, {0}", crate::api::json::format_duration(self.spare.seconds))
+        } else {
+            tf!("{0} videos, {1}", videos.len(), crate::api::json::format_duration(self.spare.seconds))
+        };
+        let play = |from: usize| {
+            cx.listener(move |this: &mut Self, _: &ClickEvent, window, cx| {
+                let videos = this.spare.lineup.clone();
+                let Some(first) = videos.get(from).cloned() else { return };
+                this.dialog = None;
+                cx.defer_in(window, move |_, window, cx| {
+                    player(cx).update(cx, |pl, cx| pl.set_playlist_queue(videos, from, None, false, false, cx));
+                    navigate(Route::Watch { id: first.id, playlist: None, start: None }, window, cx);
+                });
+                cx.notify();
+            })
+        };
+        div()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .gap_4()
+            .p_6()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(div().text_xl().font_weight(FontWeight::BOLD).text_color(p.text).child(t("How long have you got?")))
+                    .child(div().text_sm().text_color(p.text2).child(t("Turn the dial, and get videos that end on time."))),
+            )
+            .child(div().flex().items_center().justify_center().gap_5().child(step("spare-less", "minus", stop.saturating_sub(1))).child(dial).child(step("spare-more", "plus", stop + 1)))
+            .child(
+                div().flex().items_center().justify_between().gap_3().child(div().flex_1().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(line)).when(!videos.is_empty(), |d| {
+                    d.child(pill("spare-others", Some("shuffle"), "Others", cx).on_click(cx.listener(|this, _, _, cx| {
+                        this.spare.round += 1;
+                        this.spare.fill();
+                        cx.notify();
+                    })))
+                }),
+            )
+            .child(
+                div().id("spare-list").flex().flex_col().gap_1().min_h_0().overflow_y_scroll().children(videos.iter().enumerate().map(|(i, v)| {
+                    div()
+                        .id(("spare-video", i))
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap_3()
+                        .p_1p5()
+                        .rounded(px(14.))
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(p.hover))
+                        .child(div().w(px(92.)).h(px(52.)).flex_none().rounded(px(10.)).overflow_hidden().bg(p.chip).child(img(v.thumbnail.clone()).size_full().object_fit(ObjectFit::Cover)))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w_0()
+                                .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text).truncate().child(v.title.clone()))
+                                .child(div().text_xs().text_color(p.text2).truncate().child(v.channel_name.clone())),
+                        )
+                        .child(div().flex_none().text_xs().text_color(p.text2).child(crate::api::json::format_duration(crate::spare::length(v))))
+                        .on_click(play(i))
+                })),
+            )
+            .child(
+                div()
+                    .id("spare-play")
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .gap_2()
+                    .h(px(48.))
+                    .rounded_full()
+                    .cursor_pointer()
+                    .bg(p.sheen())
+                    .when(videos.is_empty(), |d| d.opacity(0.4))
+                    .hover(|s| s.opacity(0.92))
+                    .text_color(p.on_accent)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(icon("play").size_4().text_color(p.on_accent))
+                    .child(tf!("Play {0}", minutes_text(minutes)))
+                    .on_click(play(0)),
+            )
+            .into_any_element()
     }
 
     fn render_voice(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -5067,8 +5246,7 @@ impl AppView {
     fn render_dialog(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let p = pal(cx);
         let d = self.dialog.as_ref()?;
-        let wide = matches!(d, Dialog::SignIn | Dialog::WebSignIn);
-        let hero = matches!(d, Dialog::Update | Dialog::Download(_) | Dialog::Voice);
+        let hero = matches!(d, Dialog::Update | Dialog::Download(_) | Dialog::Voice | Dialog::Spare);
         let asks = matches!(d, Dialog::Download(_));
         let body: AnyElement = match d {
             Dialog::SignIn => self.render_sign_in(cx),
@@ -5241,15 +5419,15 @@ impl AppView {
             Dialog::TextPrompt { title, .. } => div()
                 .flex()
                 .flex_col()
-                .gap_4()
-                .child(div().text_base().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(t(title).to_string()))
-                .child(div().border_b_1().border_color(p.text2).pb_1().child(Input::new(&self.dialog_input).appearance(false)))
+                .gap_5()
+                .child(div().text_xl().font_weight(FontWeight::BOLD).text_color(p.text).child(t(title).to_string()))
+                .child(div().rounded_full().border_1().border_color(p.accent.opacity(0.6)).bg(p.chip).px_4().py_1p5().child(Input::new(&self.dialog_input).appearance(false)))
                 .child(
-                    div().flex().justify_end().gap_2().child(pill("dlg-cancel", None, "Cancel", cx).on_click(cx.listener(|this, _, _, cx| {
+                    div().flex().gap_3().child(pill("dlg-cancel", None, "Cancel", cx).flex_1().h_11().justify_center().on_click(cx.listener(|this, _, _, cx| {
                         this.dialog = None;
                         cx.notify();
                     }))).child(
-                        pill("dlg-ok", None, "Create", cx).bg(p.link).text_color(white()).on_click(cx.listener(|this, _, window, cx| {
+                        pill("dlg-ok", None, "Create", cx).flex_1().h_11().justify_center().bg(p.sheen()).text_color(p.on_accent).hover(|s| s.opacity(0.9)).on_click(cx.listener(|this, _, window, cx| {
                             let v = this.dialog_input.read(cx).value().to_string();
                             if let Some(Dialog::TextPrompt { on_submit, .. }) = this.dialog.take() {
                                 if !v.trim().is_empty() {
@@ -5264,18 +5442,19 @@ impl AppView {
             Dialog::Update => self.render_update(cx),
             Dialog::Download(v) => self.render_download(v, cx),
             Dialog::Voice => self.render_voice(cx),
+            Dialog::Spare => self.render_spare(cx),
             Dialog::Confirm { title, body, confirm, .. } => div()
                 .flex()
                 .flex_col()
-                .gap_4()
-                .child(div().text_base().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(t(title).to_string()))
+                .gap_5()
+                .child(div().text_xl().font_weight(FontWeight::BOLD).text_color(p.text).child(t(title).to_string()))
                 .child(div().text_sm().text_color(p.text2).child(t(body).to_string()))
                 .child(
-                    div().flex().justify_end().gap_2().child(pill("dlg-cancel", None, "Cancel", cx).on_click(cx.listener(|this, _, _, cx| {
+                    div().flex().gap_3().child(pill("dlg-cancel", None, "Cancel", cx).flex_1().h_11().justify_center().on_click(cx.listener(|this, _, _, cx| {
                         this.dialog = None;
                         cx.notify();
                     }))).child(
-                        pill("dlg-ok", None, confirm.clone(), cx).bg(rgb(0xcc0000)).text_color(white()).on_click(cx.listener(|this, _, window, cx| this.confirm_dialog(window, cx))),
+                        pill("dlg-ok", None, confirm.clone(), cx).flex_1().h_11().justify_center().bg(rgb(0xd3203a)).text_color(white()).hover(|s| s.bg(rgb(0xb81830))).on_click(cx.listener(|this, _, window, cx| this.confirm_dialog(window, cx))),
                     ),
                 )
                 .into_any_element(),
@@ -5298,12 +5477,12 @@ impl AppView {
                     .child(
                         div()
                             .id("dialog")
-                            .w(px(if hero { 520. } else if wide { 420. } else { 380. }))
+                            .w(px(if hero { 520. } else { 440. }))
                             .max_h(px(if hero { 640. } else { 520. }))
-                            .when(!hero, |d| d.overflow_y_scroll().p_5())
+                            .when(!hero, |d| d.overflow_y_scroll().p_6())
                             .when(hero, |d| d.flex().flex_col().overflow_hidden())
                             .when(asks, |d| d.max_h(relative(0.94)))
-                            .rounded(px(if hero { 20. } else { 12. }))
+                            .rounded(px(26.))
                             .map(|d| p.panel(d))
                             .shadow_2xl()
                             .on_click(|_, _, cx| cx.stop_propagation())
@@ -5311,8 +5490,8 @@ impl AppView {
                             // open: fade in while rising a little
                             .with_animation(
                                 "dialog-in",
-                                Animation::new(std::time::Duration::from_millis(220)).with_easing(ease_out_quint()),
-                                |d, t| d.opacity(t).mt(px((1. - t) * 18.)),
+                                Animation::new(std::time::Duration::from_millis(260)).with_easing(ease_out_quint()),
+                                |d, t| d.opacity(t).mt(px((1. - t) * 34.)),
                             ),
                     ),
             )
@@ -5323,12 +5502,15 @@ impl AppView {
 
     fn render_toasts(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let toasts = cx.try_global::<Toasts>().map(|t| t.items.clone()).unwrap_or_default();
+        let p = pal(cx);
         div()
             .absolute()
-            .left_4()
-            .bottom_4()
+            .left_0()
+            .right_0()
+            .bottom_6()
             .flex()
             .flex_col()
+            .items_center()
             .gap_2()
             .children(toasts.into_iter().map(|t| {
                 let anim_id = SharedString::from(format!("toast-in-{}", t.id));
@@ -5336,20 +5518,23 @@ impl AppView {
                     .flex()
                     .items_center()
                     .gap_4()
-                    .px_4()
+                    .px_5()
                     .py_3()
-                    .rounded_lg()
-                    .bg(rgb(0x323232))
+                    .max_w(px(620.))
+                    .occlude()
+                    .rounded(px(24.))
+                    .map(|d| p.panel(d))
                     .text_sm()
-                    .text_color(white())
-                    .shadow_lg()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(p.text)
+                    .shadow_2xl()
                     .child(t.text.clone())
                     .when_some(t.action.clone(), |d, (label, f)| {
                         let id = t.id;
                         d.child(
                             div()
                                 .id(SharedString::from(format!("toast-{id}")))
-                                .text_color(rgb(0x3ea6ff))
+                                .flex_none().px_3().py_1().rounded_full().bg(p.sheen()).text_color(p.on_accent)
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .cursor_pointer()
                                 .child(label)
@@ -5364,7 +5549,7 @@ impl AppView {
                         let id = t.id;
                         div()
                             .id(SharedString::from(format!("toast-{id}-{i}")))
-                            .text_color(rgb(0x3ea6ff))
+                            .flex_none().px_3().py_1().rounded_full().bg(p.sheen()).text_color(p.on_accent)
                             .font_weight(FontWeight::SEMIBOLD)
                             .cursor_pointer()
                             .child(label)
@@ -5377,7 +5562,7 @@ impl AppView {
                 .with_animation(
                     anim_id,
                     Animation::new(std::time::Duration::from_millis(240)).with_easing(ease_out_quint()),
-                    |d, t| d.opacity(t).ml(px((1. - t) * -24.)),
+                    |d, t| d.opacity(t).mt(px((1. - t) * 20.)),
                 )
             }))
     }
@@ -5933,12 +6118,14 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                         .flex()
                         .items_center()
                         .gap_4()
-                        .px_4()
-                        .h_9()
+                        .mx_1p5()
+                        .px_3()
+                        .h_10()
+                        .rounded(px(12.))
                         .cursor_pointer()
                         .text_sm()
                         .text_color(p.text)
-                        .hover(move |s| s.bg(p.hover))
+                        .hover(move |s| s.bg(p.wash(0.38)))
                         .child(icon(it.icon).size_5().text_color(p.text))
                         .child(div().flex_1().child(it.label.clone()))
                         .when(it.checked == Some(true), |d| d.child(icon("check").size_4().text_color(p.accent)))
@@ -5963,10 +6150,10 @@ pub(crate) fn menu_element(window: &Window, cx: &App) -> Option<AnyElement> {
                     .min_w(px(240.))
                     .max_h(max_h)
                     .overflow_y_scroll()
-                    .py_2()
-                    .rounded_xl()
+                    .py_1p5()
+                    .rounded(px(20.))
                     .map(|d| p.panel(d))
-                    .shadow_xl()
+                    .shadow_2xl()
                     .on_mouse_down_out(|_, _, cx| {
                         cx.set_global(OpenMenu(None));
                         cx.refresh_windows();

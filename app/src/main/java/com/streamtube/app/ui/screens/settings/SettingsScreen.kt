@@ -279,6 +279,8 @@ private fun tvItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Choice("Video cards", cards.map { it.second }, idx(cards, s.tvCards), description = "Smaller cards put more videos in a row", icon = Icons.Outlined.GridView) { e.set(K.tvCards, cards[it].first) },
         PrefItem.Toggle("Big picture on Home", "The chosen video fills the top of Home", "Home shows rows of videos only", s.tvHero, icon = Icons.Outlined.Wallpaper) { e.set(K.tvHero, it) },
         PrefItem.Toggle("Names in the side menu", "The menu always shows its names", "The names show while the remote is in the menu", s.tvMenuOpen, icon = Icons.AutoMirrored.Outlined.Label) { e.set(K.tvMenuOpen, it) },
+        PrefItem.Group("Picture"),
+        PrefItem.Toggle("Match the video's frame rate", "The TV changes to a rate that suits each video. The screen may go dark for a second as it does", "Films at 24 or 25 pictures a second may judder a little on a 60 Hz TV", s.tvMatchRate, icon = Icons.Outlined.Speed) { e.set(K.tvMatchRate, it) },
         PrefItem.Group("Small window"),
         PrefItem.Choice("Size in the app", cards.map { it.second }, idx(cards, s.tvMini), description = "Back leaves the video playing at the bottom of the page, with Pause, Full screen and Stop beside it", icon = Icons.Outlined.PictureInPictureAlt) { e.set(K.tvMini, cards[it].first) },
         PrefItem.Toggle("Picture-in-picture over other apps", "Pressing Home while a video plays opens a small window, if this TV has them", "Pressing Home pauses the video", s.autoPip, icon = Icons.Outlined.PictureInPictureAlt) { e.set(K.autoPip, it) },
@@ -459,10 +461,11 @@ private fun playerItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Toggle("Picture-in-picture", "Leaving the app during playback opens a small window", "Leaving the app doesn't open a window", s.autoPip) { e.set(K.autoPip, it) },
         PrefItem.Choice(
             "Small window size", WINDOW_SIZES.map { it.second }, idx(WINDOW_SIZES, s.pipSize),
-            description = if (e.context.isTelevision()) "The window that stays over other apps. One of its buttons changes the size." else "The window that stays over other apps. Double-tap it for the next size.",
+            description = if (e.context.isTelevision()) "The window that stays over other apps. One of its buttons changes the size." else "The window that stays over other apps. Pinch it or drag a lower corner for any size, double-tap it for the next of these.",
             optionDescriptions = listOf("Android's own window. Pinch it to resize", "About half the screen's width", "About two thirds of the width", "Almost the whole width"),
         ) { i ->
             e.set(K.pipSize, WINDOW_SIZES[i].first)
+            e.set(K.pipZoom, 1f)
             if (i > 0 && !e.c.floating.allowed) allowOverlay(e)
         },
         *(if (s.pipSize == "system" || e.c.floating.allowed) emptyArray() else arrayOf<PrefItem>(PrefItem.Action(

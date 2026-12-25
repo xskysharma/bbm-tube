@@ -175,6 +175,8 @@ class PlayerManager(
         .setSeekForwardIncrementMs(10_000)
         .build()
 
+    /** Pictures a second of the video that is playing; 0 while there is none or it is unknown. */
+    val videoRate = MutableStateFlow(0f)
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
@@ -255,6 +257,7 @@ class PlayerManager(
             override fun onTracksChanged(tracks: Tracks) = readTracks(tracks)
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
+                videoRate.value = if (videoSize.width > 0) player.videoFormat?.frameRate?.takeIf { it > 1f } ?: 0f else 0f
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     val ratio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
                     _state.update { it.copy(aspectRatio = ratio, playingQuality = min(videoSize.width, videoSize.height)) }

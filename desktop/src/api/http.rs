@@ -90,14 +90,15 @@ impl NetworkAgent {
         family: IpFamily,
         configure: impl FnOnce(ConfigBuilder<AgentScope>) -> ConfigBuilder<AgentScope>,
     ) -> ureq::Agent {
+        let route = crate::store::proxy_now(settings).unwrap_or_default();
         let mut cached = self.0.lock();
-        cached.retain(|c| c.proxy == settings.proxy);
+        cached.retain(|c| c.proxy == route);
         if let Some(current) = cached.iter().find(|c| c.family == family) {
             return current.agent.clone();
         }
         let mut builder = configure(ureq::Agent::config_builder()).ip_family(family);
-        if !settings.proxy.trim().is_empty() {
-            if let Ok(proxy) = ureq::Proxy::new(&settings.proxy) {
+        if !route.is_empty() {
+            if let Ok(proxy) = ureq::Proxy::new(&route) {
                 builder = builder.proxy(Some(proxy));
             }
         }
@@ -108,7 +109,7 @@ impl NetworkAgent {
         );
         cached.push(CachedAgent {
             family,
-            proxy: settings.proxy.clone(),
+            proxy: route,
             agent: agent.clone(),
         });
         agent

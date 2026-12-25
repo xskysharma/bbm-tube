@@ -43,6 +43,7 @@ import com.streamtube.app.ui.LocalActions
 import com.streamtube.app.ui.LocalContainer
 import com.streamtube.app.ui.LocalSettings
 import com.streamtube.app.ui.components.GlassDialog
+import com.streamtube.app.ui.components.PanelButton
 import com.streamtube.app.ui.components.NameDialog
 import com.streamtube.app.ui.components.ShortCard
 import kotlinx.coroutines.launch
@@ -169,8 +170,8 @@ fun TvHistoryScreen() {
         onDismissRequest = { clearing = false },
         title = { Text("Clear watch history?") },
         text = { Text("All videos you've watched and their resume positions will be removed. This can't be undone.") },
-        confirmButton = { TextButton(onClick = { clearing = false; c.scope.launch { c.library.clearHistory() }; actions.toast("Watch history cleared") }) { Text("Clear") } },
-        dismissButton = { TextButton(onClick = { clearing = false }) { Text("Cancel") } },
+        confirmButton = { PanelButton(main = true, danger = true, onClick = { clearing = false; c.scope.launch { c.library.clearHistory() }; actions.toast("Watch history cleared") }) { Text("Clear") } },
+        dismissButton = { PanelButton(onClick = { clearing = false }) { Text("Cancel") } },
     )
 }
 

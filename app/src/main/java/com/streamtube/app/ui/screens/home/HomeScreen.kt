@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.streamtube.app.ui.LocalBarInset
@@ -141,6 +142,14 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    /** Every video the open rows of Home hold, for "Time to spare". */
+    @Composable
+    fun homeVideos(): List<VideoItem> {
+        val states = tabs.map { pager(it).state.collectAsState().value.items }
+        val f = filter.collectAsState().value
+        return remember(states, f) { states.flatMap { items -> (f?.apply(items, allowShorts = false) ?: items).filterIsInstance<VideoItem>() } }
+    }
+
     private val personal = com.streamtube.app.data.PersonalFeed(
         c.db, c.account,
         search = { q -> c.youtube.search(q, SearchFilter.Videos).items },
@@ -228,10 +237,13 @@ fun HomeScreen() {
         else if (g.firstVisibleItemIndex > 12) g.scrollToItem(0) else g.animateScrollToItem(0)
     }
 
+    var sparing by rememberSaveable { mutableStateOf(false) }
+    if (sparing) com.streamtube.app.ui.components.SparePanel(vm.homeVideos(), vm.progress.collectAsState().value) { sparing = false }
+
     HideOnScrollScaffold(header = {
         Column {
             MainTopBar()
-            ChipRow(tabs.map { stringResource(it.label) }, selected, { selected = it }, Modifier.padding(bottom = 8.dp), icons = tabs.map { it.icon })
+            ChipRow(tabs.map { stringResource(it.label) }, selected, { selected = it }, Modifier.padding(bottom = 8.dp), icons = tabs.map { it.icon }, before = { com.streamtube.app.ui.components.SparePill { sparing = true } })
         }
     }) { padding ->
         AnimatedContent(

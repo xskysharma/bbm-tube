@@ -194,6 +194,8 @@ pub struct Player {
     ambient_at: std::time::Instant,
     pub caption: Option<usize>,
     pub queue: Vec<VideoItem>,
+    /// The blocked video that goes through the proxy, see [`Self::detour`]
+    detour_for: Option<String>,
     pub queue_pos: Option<usize>,
     pub(crate) autoplay_next: Option<VideoItem>,
     /// Videos played before the current one in this session, newest last,
@@ -455,6 +457,7 @@ impl Player {
             ambient_at: std::time::Instant::now(),
             caption: None,
             queue: Vec::new(),
+            detour_for: None,
             queue_pos: None,
             autoplay_next: None,
             played_before: Vec::new(),
@@ -696,7 +699,7 @@ impl Player {
             ("framedrop", "vo"),
         ];
         let opts: Vec<(&str, &str)> = opts.into_iter().collect();
-        let proxy = s.proxy.clone();
+        let proxy = store::proxy_setting().unwrap_or_default();
         let mut opts_owned: Vec<(String, String)> = opts.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
         opts_owned.push((
             "af".into(),
@@ -1560,7 +1563,27 @@ impl Player {
         }
     }
 
+    /// A video that is blocked here is tried once more through the proxy, where the settings keep it for that.
+    fn detour(&mut self, error: &str, start: Option<f64>, cx: &mut Context<Self>) -> bool {
+        let Some(video) = self.video.clone().filter(|_| crate::player::view::blocked_here(error) && store::can_detour()) else { return false };
+        streams::invalidate(&video.id);
+        self.detour_for = Some(video.id.clone());
+        self.play(video, start, cx);
+        true
+    }
+
     pub fn play(&mut self, video: VideoItem, start: Option<f64>, cx: &mut Context<Self>) {
+        // only the blocked video itself goes the long way round; the next one goes the usual way again
+        let around = self.detour_for.as_deref() == Some(video.id.as_str());
+        if !around {
+            self.detour_for = None;
+        }
+        if store::settings_snapshot().proxy_only_blocked {
+            store::set_detour(around);
+            if let Some(mpv) = &self.mpv {
+                mpv.set("http-proxy", &store::proxy_setting().filter(|p| store::mpv_http_proxy(p)).unwrap_or_default());
+            }
+        }
         self.rotation = rotation_for_video(self.video.as_ref().map(|current| current.id.as_str()), &video.id, self.rotation);
         self.remember_played(&video);
         self.autoplay_next = None;
@@ -1737,6 +1760,9 @@ impl Player {
                     }
                     Err(e) => {
                         let e = e.to_string();
+                        if p.detour(&e, start, cx) {
+                            return;
+                        }
                         p.loading = false;
                         if streams::is_unavailable(&e) {
                             p.skip_unavailable(cx);

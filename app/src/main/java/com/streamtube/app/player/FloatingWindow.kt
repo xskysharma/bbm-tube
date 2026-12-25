@@ -58,14 +58,27 @@ enum class WindowSize(val key: String, val label: String, val share: Float) {
         return w.roundToInt() to h.roundToInt()
     }
 
+    /** [measure], made larger or smaller by hand; never too small for its buttons nor larger than the screen. */
+    fun measure(ratio: Float, screenW: Int, screenH: Int, density: Float, zoom: Float): Pair<Int, Int> {
+        val (w, h) = measure(ratio, screenW, screenH, density)
+        val k = zoom.coerceIn(limits(w, h, screenW, screenH, density))
+        return (w * k).roundToInt() to (h * k).roundToInt()
+    }
+
     companion object {
+        /** How much smaller and larger a window of [w] x [h] can get. */
+        fun limits(w: Int, h: Int, screenW: Int, screenH: Int, density: Float): ClosedFloatingPointRange<Float> {
+            val most = maxOf(1f, minOf((screenW - 16 * density) / w, (screenH - 56 * density) / h))
+            return minOf(1f, maxOf(112 * density / w, 84 * density / h))..most
+        }
+
         fun of(key: String): WindowSize? = entries.firstOrNull { it.key == key }
     }
 }
 
 /**
  * The app's own small window over other apps. Android decides the size of its picture-in-picture
- * window by itself; this one comes in three sizes, moves anywhere and has every control on it.
+ * window by itself; this one comes in three sizes and any other by a pinch or a drag on its lower corners, moves anywhere and has every control on it.
  * It needs the "Display over other apps" permission; without it Android's window is used.
  *
  * On a TV it listens to the remote for a few seconds after it opens from the app, and again after the
@@ -130,6 +143,7 @@ class FloatingWindow(private val c: AppContainer) {
         private val manager = context.getSystemService(WindowManager::class.java)
         private val density get() = context.resources.displayMetrics.density
         private val player = c.player.player
+        private var zoom = if (television) 1f else c.settings.current.pipZoom
         private val picture = TextureView(context)
         private val play = button(R.drawable.ic_widget_pause, "Pause", 48) { c.player.togglePlay() }
         private val back = button(R.drawable.ic_window_back, "Back 10 seconds", 40) { c.player.seekBy(-10_000) }
@@ -193,6 +207,10 @@ class FloatingWindow(private val c: AppContainer) {
             add(top, button(R.drawable.ic_window_size, "Size: ${size.label}. Change", 32) { resize(size.next(), remember = true) }.also { sizeButton = it }, 32, 4)
             add(top, button(R.drawable.ic_window_open, "Back to BBM-Tube", 32) { backToApp() }, 32, 4)
             controls.addView(top, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { setMargins(dp(6), dp(6), dp(6), 0) })
+            if (!television) for (side in listOf(Gravity.START, Gravity.END)) controls.addView(View(context).apply {
+                background = CornerMark(side == Gravity.END, density)
+                contentDescription = "Drag to resize"
+            }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.BOTTOM or side))
             val centre = LinearLayout(context).apply { gravity = Gravity.CENTER }
             // The smallest window has room for one big button only.
             val roomy = params.width >= dp(210)
@@ -243,7 +261,7 @@ class FloatingWindow(private val c: AppContainer) {
 
         private fun measure() {
             val (sw, sh) = screen()
-            val (w, h) = size.measure(c.player.state.value.aspectRatio, sw, sh, density)
+            val (w, h) = size.measure(c.player.state.value.aspectRatio, sw, sh, density, zoom)
             params.width = w
             params.height = h
         }
@@ -259,6 +277,7 @@ class FloatingWindow(private val c: AppContainer) {
 
         fun resize(to: WindowSize, remember: Boolean) {
             size = to
+            if (remember) zoom = 1f
             // Grows and shrinks from the nearest corner, so it stays where it was put.
             val (sw, sh) = screen()
             val right = params.x + params.width / 2 > sw / 2
@@ -273,7 +292,21 @@ class FloatingWindow(private val c: AppContainer) {
             apply()
             root.invalidateOutline()
             if (onSize) sizeButton?.requestFocus()
-            if (remember) c.scope.launch { c.settings.set(K.pipSize, to.key) }
+            if (remember) c.scope.launch { c.settings.set(K.pipSize, to.key); c.settings.set(K.pipZoom, 1f) }
+        }
+
+        /** Another size by hand: [keepRight] and [keepBottom] say which edges stay where they are. */
+        private fun zoomTo(to: Float, keepRight: Boolean, keepBottom: Boolean) {
+            val (sw, sh) = screen()
+            val (w, h) = size.measure(c.player.state.value.aspectRatio, sw, sh, density)
+            zoom = to.coerceIn(WindowSize.limits(w, h, sw, sh, density))
+            val (oldW, oldH) = params.width to params.height
+            measure()
+            if (params.width == oldW && params.height == oldH) return
+            if (keepRight) params.x += oldW - params.width
+            if (keepBottom) params.y += oldH - params.height
+            apply()
+            root.invalidateOutline()
         }
 
         fun wake() {
@@ -316,10 +349,23 @@ class FloatingWindow(private val c: AppContainer) {
         @Deprecated("Deprecated in Java")
         override fun onLowMemory() = Unit
 
-        /** Drag to move, let go near a side to rest there, tap for the controls, double tap for the next size. */
+        /** Drag to move, drag a lower corner or pinch to resize, let go near a side to rest there, tap for the controls, double tap for the next size. */
         private inner class Drag : View.OnTouchListener {
             private var startX = 0; private var startY = 0
             private var downX = 0f; private var downY = 0f
+            /** Which lower corner is being dragged: -1 left, 1 right, 0 none. */
+            private var corner = 0
+            private var low = false
+            private var startW = 0; private var startH = 0; private var startZoom = 1f
+            private var resized = false
+            private val pinch = android.view.ScaleGestureDetector(context, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScaleBegin(detector: android.view.ScaleGestureDetector): Boolean { resized = true; corner = 0; return true }
+                override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
+                    val (sw, sh) = screen()
+                    zoomTo(zoom * detector.scaleFactor, params.x + params.width / 2 > sw / 2, params.y + params.height / 2 > sh / 2)
+                    return true
+                }
+            }).apply { isQuickScaleEnabled = false }
             private val taps = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
                 override fun onDown(e: MotionEvent) = true
                 override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
@@ -332,10 +378,30 @@ class FloatingWindow(private val c: AppContainer) {
             @SuppressLint("ClickableViewAccessibility")
             override fun onTouch(v: View, e: MotionEvent): Boolean {
                 taps.onTouchEvent(e)
+                if (!television) pinch.onTouchEvent(e)
                 when (e.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> { startX = params.x; startY = params.y; downX = e.rawX; downY = e.rawY }
-                    MotionEvent.ACTION_MOVE -> { params.x = startX + (e.rawX - downX).roundToInt(); params.y = startY + (e.rawY - downY).roundToInt(); apply() }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> settle()
+                    MotionEvent.ACTION_DOWN -> { startX = params.x; startY = params.y; downX = e.rawX; downY = e.rawY
+                        val reach = dp(30)
+                        corner = if (television || e.y < root.height - reach) 0 else if (e.x < reach) -1 else if (e.x > root.width - reach) 1 else 0
+                        low = params.y + params.height / 2 > screen().second / 2
+                        startW = params.width; startH = params.height; startZoom = zoom; resized = corner != 0
+                        if (corner != 0) wake()
+                    }
+                    MotionEvent.ACTION_MOVE -> if (corner != 0) {
+                        // On the lower half the bottom stays and the window grows upwards, so it can't leave the screen.
+                        val wide = (startW + corner * (e.rawX - downX)) / startW
+                        val k = if (low) wide else maxOf(wide, (startH + e.rawY - downY) / startH)
+                        zoomTo(startZoom * k, keepRight = corner < 0, keepBottom = low)
+                    } else if (!resized) { params.x = startX + (e.rawX - downX).roundToInt(); params.y = startY + (e.rawY - downY).roundToInt(); apply() }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (resized) {
+                            layoutControls(); wake()
+                            val now = zoom
+                            c.scope.launch { c.settings.set(K.pipZoom, now) }
+                        }
+                        corner = 0; resized = false
+                        settle()
+                    }
                 }
                 return true
             }
@@ -361,4 +427,21 @@ class FloatingWindow(private val c: AppContainer) {
             }
         }
     }
+}
+
+/** The curved mark in a lower corner that says it can be dragged. */
+private class CornerMark(private val right: Boolean, private val density: Float) : android.graphics.drawable.Drawable() {
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND; color = Color.WHITE; strokeWidth = 2.5f * density
+    }
+    override fun draw(canvas: android.graphics.Canvas) {
+        val r = 14 * density
+        val y = bounds.bottom - 6 * density - r
+        val x = if (right) bounds.right - 6 * density - r else bounds.left + 6 * density + r
+        canvas.drawArc(x - r, y - r, x + r, y + r, if (right) 10f else 100f, 70f, false, paint)
+    }
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+    override fun setColorFilter(filter: android.graphics.ColorFilter?) { paint.colorFilter = filter }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
