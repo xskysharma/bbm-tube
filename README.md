@@ -14,7 +14,7 @@ Use the same APK on ARM TVs running Android TV 8 or later. Open BBM-Tube from th
 
 ## Linux
 
-Install the Debian package with `sudo apt install ./bbm-tube_1.0.5-2_all.deb` in the download folder. Run `bbm-tube` on X11 or XWayland. The lightweight player uses system mpv, FFmpeg and yt-dlp for local media, supported links and one download at a time. The separate native desktop project lives in `desktop/`.
+For a native desktop interface on 64-bit Intel and AMD systems, use the amd64 Debian package or AppImage. The system-dependency edition is another option. Install that edition with `sudo apt install ./bbm-tube_1.0.5-2_all.deb` in the download folder. Run `bbm-tube` on X11 or XWayland. The lightweight player uses system mpv, FFmpeg and yt-dlp for local media, supported links and one download at a time. The two Debian packages share a package name. Choose one.
 
 ## Privacy and compatibility
 

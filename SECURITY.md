@@ -12,12 +12,12 @@ Say which version you use, what happens, and how to repeat it. Please leave out 
 
 ## Check a download
 
-Each release has a `SHA256SUMS` file:
+Each release has a `SHA256SUMS.txt` file:
 
-    sha256sum -c SHA256SUMS
+    sha256sum -c SHA256SUMS.txt
 
 Official APKs are signed with the certificate that has this SHA-256 fingerprint:
 
     ffa386eedfb46e2431ec1b3be727c57a66ee3ecbf636c5b4039051adb5edb5ba
 
-    apksigner verify --print-certs BBM-Tube-1.0.3.apk
+    apksigner verify --print-certs BBM-Tube-1.0.5.apk
