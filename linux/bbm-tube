@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import threading
 import tkinter as tk
-from tkinter import filedialog, ttk
+from tkinter import filedialog, ttk, messagebox
 from urllib.parse import urlsplit, parse_qs
 
 def canonical(link):
@@ -85,6 +85,9 @@ class Desktop:
             b=tk.Button(parent,text=label,command=fn,relief="flat",bd=0,padx=10,pady=7,bg="#bd1639" if hot else "#242e42",fg="white",activebackground="#384969",activeforeground="white",font=("Sans",10,"bold"),cursor="hand2")
             b.pack(side="left",padx=2)
             return b
+        menu=tk.Menu(root)
+        menu.add_command(label="About BBM-Tube",command=self.about)
+        root.configure(menu=menu)
         self.top=row()
         self.link=tk.Entry(self.top,bg="#192233",fg="white",insertbackground="white",relief="flat",font=("Sans",11))
         self.link.pack(side="left",expand=True,fill="x",ipady=8,padx=3)
@@ -114,6 +117,9 @@ class Desktop:
         root.protocol("WM_DELETE_WINDOW",self.close)
         root.after(120,self.tick)
         self.link.focus_set()
+
+    def about(self):
+        messagebox.showinfo("About BBM-Tube","BBM-Tube 1.0.5\nDeveloped by Aakash Sharma\n\nLinux player • mpv, FFmpeg and yt-dlp",parent=self.root)
 
     def send(self,*cmd):
         try:

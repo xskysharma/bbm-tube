@@ -33,11 +33,11 @@ def pack(entries):
             t.addfile(info,io.BytesIO(data))
     return gzip.compress(buffer.getvalue(),mtime=0)
 control=b"""Package: bbm-tube
-Version: 1.0.5
+Version: 1.0.5-2
 Architecture: all
 Section: video
 Priority: optional
-Maintainer: BBM-Tube <xskysharma@users.noreply.github.com>
+Maintainer: Aakash Sharma <xskysharma@users.noreply.github.com>
 Depends: python3 (>= 3.9), python3-tk, mpv, yt-dlp, ffmpeg
 Recommends: xwayland
 Homepage: https://github.com/xskysharma/bbm-tube
@@ -54,7 +54,7 @@ Terminal=false
 Categories=AudioVideo;Player;
 """
 files=[("usr/bin/bbm-tube",src,0o755),("usr/share/applications/bbm-tube.desktop",desktop,0o644),("usr/share/pixmaps/bbm-tube.png",(root/"icon.png").read_bytes(),0o644),("usr/share/doc/bbm-tube/copyright",(root.parent/"LICENSE").read_bytes(),0o644)]
-out=Path(sys.argv[1] if len(sys.argv)>1 else "bbm-tube_1.0.5_all.deb")
+out=Path(sys.argv[1] if len(sys.argv)>1 else "bbm-tube_1.0.5-2_all.deb")
 with out.open("wb") as ar:
     ar.write(b"!<arch>\n")
     for name,data in [("debian-binary",b"2.0\n"),("control.tar.gz",pack([("control",control,0o644)])),("data.tar.gz",pack(files))]:
