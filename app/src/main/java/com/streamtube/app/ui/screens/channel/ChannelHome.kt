@@ -157,7 +157,7 @@ private fun ShelfPlaylist(p: PlaylistItem) {
 private fun ShelfChannel(ch: ChannelItem) {
     val actions = LocalActions.current
     Column(Modifier.width(110.dp).clip(RoundedCornerShape(8.dp)).clickable { actions.openChannel(ch.url, ch.name) }.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Avatar(ch.avatar, 84.dp)
+        Avatar(ch.avatar, 84.dp, name = ch.name)
         Spacer(Modifier.height(6.dp))
         Text(ch.name, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }

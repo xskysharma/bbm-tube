@@ -73,7 +73,7 @@ internal fun TvDetails(manager: PlayerManager, state: PlayerState, vm: WatchView
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(d?.title ?: video.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(d?.channelAvatar ?: video.channelAvatar, 38.dp)
+            Avatar(d?.channelAvatar ?: video.channelAvatar, 38.dp, name = d?.channelName ?: video.channelName)
             Column(Modifier.padding(start = 11.dp)) {
                 Text(d?.channelName ?: video.channelName, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val views = d?.viewCount ?: video.viewCount

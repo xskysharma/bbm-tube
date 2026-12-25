@@ -300,7 +300,7 @@ private fun ChannelHeader(url: String, d: ChannelDetails, subscribed: Boolean, b
             )
         }
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(d.avatar, 72.dp)
+            Avatar(d.avatar, 72.dp, name = d.name)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

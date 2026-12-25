@@ -317,6 +317,8 @@ impl Render for ChannelsPage {
                             )
                             .child(
                                 div()
+                                    .id("channel-search")
+                                    .on_click(cx.listener(|this, _, window, cx| this.filter.update(cx, |f, cx| f.focus(window, cx))))
                                     .flex()
                                     .items_center()
                                     .w(px(280.))

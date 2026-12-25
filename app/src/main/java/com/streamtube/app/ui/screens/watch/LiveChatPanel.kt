@@ -80,7 +80,7 @@ fun LiveChatTeaser(ctrl: LiveChatController, onClick: () -> Unit) {
             val last = st.messages.lastOrNull()
             when {
                 last != null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(last.authorPhoto, 24.dp)
+                    Avatar(last.authorPhoto, 24.dp, name = last.author)
                     Spacer(Modifier.width(8.dp))
                     Text(line(last), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, inlineContent = emojiContent(last))
                 }
@@ -174,7 +174,7 @@ private fun ChatRow(m: ChatMessage) {
         ),
         verticalAlignment = Alignment.Top,
     ) {
-        Avatar(m.authorPhoto, 24.dp)
+        Avatar(m.authorPhoto, 24.dp, name = m.author)
         Spacer(Modifier.width(10.dp))
         Text(line(m), style = MaterialTheme.typography.bodyMedium, inlineContent = emojiContent(m))
     }

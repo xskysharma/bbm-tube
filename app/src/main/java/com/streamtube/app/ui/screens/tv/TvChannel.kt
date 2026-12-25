@@ -95,7 +95,7 @@ fun TvChannelScreen(vm: ChannelViewModel, url: String, name: String?) {
                     if (d.banner != null) AsyncImage(d.banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x33000000), Color(0xE6000000)))))
                     Row(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(d.avatar, 74.dp)
+                        Avatar(d.avatar, 74.dp, name = d.name)
                         Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f)) {
                             Text(d.name, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

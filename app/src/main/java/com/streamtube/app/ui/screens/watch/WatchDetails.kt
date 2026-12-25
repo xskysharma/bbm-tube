@@ -201,7 +201,7 @@ fun WatchDetails(
                 Modifier.fillMaxWidth().clickable { actions.openChannel(v.channelUrl, v.channelName) }.padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Avatar(d?.channelAvatar ?: v.channelAvatar, 40.dp)
+                Avatar(d?.channelAvatar ?: v.channelAvatar, 40.dp, name = d?.channelName ?: v.channelName)
                 Spacer(Modifier.width(12.dp))
                 val subscribers: @Composable () -> Unit = {
                     if (!settings.hideSubscriberCounts && (d?.channelSubscribers ?: -1) >= 0)
@@ -283,10 +283,15 @@ fun WatchDetails(
                 LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(chapters) { ch ->
                         Column(Modifier.width(150.dp).clip(RoundedCornerShape(14.dp)).clickable { manager.seekTo(ch.startSec * 1000) }) {
-                            AsyncImage(ch.thumbnail ?: d?.thumbnail, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(StreamTubeTheme.extra.skeleton))
-                            Spacer(Modifier.height(4.dp))
-                            Text(ch.title, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(Format.position(ch.startSec * 1000), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                            Box {
+                                AsyncImage(ch.thumbnail ?: d?.thumbnail, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(StreamTubeTheme.extra.skeleton))
+                                Text(
+                                    Format.position(ch.startSec * 1000), color = Color.White, style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                            // Clear of the rounded corners, which cut into the first letter.
+                            Text(ch.title, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp))
                         }
                     }
                 }
@@ -477,7 +482,7 @@ private fun CommentsTeaser(count: String?, first: com.streamtube.app.data.innert
             when {
                 disabled -> Text("Comments are turned off.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 first != null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(first.authorAvatar, 24.dp)
+                    Avatar(first.authorAvatar, 24.dp, name = first.author)
                     Spacer(Modifier.width(8.dp))
                     Text(first.text.ifEmpty { "GIF" }, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }

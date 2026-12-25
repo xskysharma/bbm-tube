@@ -340,7 +340,7 @@ private fun CommentRow(c: WebComment, row: CommentRowActions, small: Boolean = f
     val mine = row.isMine(c)
     val channelUrl = c.authorChannelId?.let(Items::channelUrl)
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 10.dp, bottom = 2.dp)) {
-        Avatar(c.authorAvatar, if (small) 24.dp else 32.dp, onClick = { channelUrl?.let { actions.openChannel(it, c.author) } })
+        Avatar(c.authorAvatar, if (small) 24.dp else 32.dp, name = c.author, onClick = { channelUrl?.let { actions.openChannel(it, c.author) } })
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             if (c.pinned) Row(verticalAlignment = Alignment.CenterVertically) {

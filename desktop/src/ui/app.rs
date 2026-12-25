@@ -3927,7 +3927,7 @@ impl AppView {
         let width = window.viewport_size().width;
         let rem = window.rem_size();
         let roomy = width >= rem * 62.5;
-        let wide = width >= rem * 56.;
+        let wide = width >= rem * 60.;
         let bar = div()
             .id("topbar")
             .flex()
@@ -3997,7 +3997,7 @@ impl AppView {
                     .items_center()
                     // YouTube-width search box that gives way on narrow windows
                     .flex_shrink(1.)
-                    .min_w(px(160.))
+                    .min_w(px(200.))
                     .w(px(640.))
                     .child(
                         div()
@@ -4021,7 +4021,8 @@ impl AppView {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .w(rems(4.))
+                            .flex_none()
+                            .w(rems(if roomy { 4. } else { 2.75 }))
                             .h_10()
                             .rounded_r_full()
                             .border_1()
@@ -4110,7 +4111,7 @@ impl AppView {
                     .gap_1()
                     .child(self.render_dl_button(cx))
                     .child(icon_button("settings", "settings", cx).on_click(cx.listener(|this, _, window, cx| this.go(Route::Settings, window, cx))))
-                    .child(self.account_button(!wide, cx))
+                    .child(self.account_button(!roomy, cx))
                     .child(drag_gap("drag-c").w_3())
                     .child(window_controls(maximized, cx)),
             );

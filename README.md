@@ -22,7 +22,7 @@ BBM-Tube is an independent YouTube client without adverts, and you don't need a 
 - **Your channels, in your order.** Subscriptions can be sorted from A to Z, from Z to A, by newest video, or by when you followed them, on every platform.
 - **A new Subscriptions page.** Channels with a video from the last day have a coloured ring. The full list has a search field, a heading for each letter, and the alphabet at the side to jump with.
 - **Quicker start on Android.** The app no longer prepares every icon before its first page.
-- **Clearer details.** Clean cards in the light theme, an icon of its own for every setting, and the first letter of the name where a channel has no picture.
+- **Clearer details.** Clean cards in the light theme, chapter times that are no longer cut off, an icon of its own for every setting, and the first letter of the name where a channel has no picture.
 
 **New since 1.0.6**
 

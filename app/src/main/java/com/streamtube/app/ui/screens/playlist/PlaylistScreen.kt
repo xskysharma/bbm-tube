@@ -192,7 +192,7 @@ private fun PlaylistHeader(d: PlaylistDetails, items: List<VideoItem>, shuffling
             Modifier.clickable(enabled = d.uploaderUrl != null) { d.uploaderUrl?.let { actions.openChannel(it, d.uploader) } }.padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Avatar(d.uploaderAvatar, 24.dp)
+            Avatar(d.uploaderAvatar, 24.dp, name = d.uploader)
             Spacer(Modifier.width(8.dp))
             Text("by " + d.uploader, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
