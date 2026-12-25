@@ -7,6 +7,10 @@ from pathlib import Path
 app = runpy.run_path('/usr/bin/bbm-tube')['Desktop'](tk.Tk())
 try:
     app.root.update()
+    app.play("http://127.0.0.1/test.mp4")
+    assert app.player is None
+    app.play("/etc/passwd")
+    assert app.player is None
     for geometry in ('440x360', '1000x700'):
         app.root.geometry(geometry)
         app.root.update()

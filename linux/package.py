@@ -10,7 +10,7 @@ helpers=ast.Module([item for item in tree.body if isinstance(item,ast.FunctionDe
 exec(compile(helpers,"helpers","exec"))
 assert canonical("https://youtu.be/xhXtQn98h9E?t=40")=="https://www.youtube.com/watch?v=xhXtQn98h9E"
 assert canonical("https://youtube.com/live/xhXtQn98h9E")==canonical("https://youtu.be/xhXtQn98h9E")
-for link in ["file:///etc/passwd","https://youtube.com.example.net/watch?v=xhXtQn98h9E","https://you:pass@youtu.be/xhXtQn98h9E","--exec","http://127.0.0.1"]:
+for link in ["https://@youtu.be/xhXtQn98h9E","file:///etc/passwd","https://youtube.com.example.net/watch?v=xhXtQn98h9E","https://you:pass@youtu.be/xhXtQn98h9E","--exec","http://127.0.0.1"]:
     assert not canonical(link)
 assert metrics("BBM|512|1024|NA|2048|60")== (50.0,"512.0 B / 1.0 KiB    2.0 KiB/s    1:00 left")
 assert metrics("BBM|123|NA|NA|NA|NA")[0]==0
@@ -33,7 +33,7 @@ def pack(entries):
             t.addfile(info,io.BytesIO(data))
     return gzip.compress(buffer.getvalue(),mtime=0)
 control=b"""Package: bbm-tube
-Version: 1.0.5~preview1
+Version: 1.0.5
 Architecture: all
 Section: video
 Priority: optional
@@ -41,7 +41,7 @@ Maintainer: BBM-Tube <xskysharma@users.noreply.github.com>
 Depends: python3 (>= 3.9), python3-tk, mpv, yt-dlp, ffmpeg
 Recommends: xwayland
 Homepage: https://github.com/xskysharma/bbm-tube
-Description: BBM-Tube desktop preview for X11 and XWayland
+Description: BBM-Tube desktop player for X11 and XWayland
  Play local media and YouTube links and save permitted videos.
 """
 desktop=b"""[Desktop Entry]
@@ -54,7 +54,7 @@ Terminal=false
 Categories=AudioVideo;Player;
 """
 files=[("usr/bin/bbm-tube",src,0o755),("usr/share/applications/bbm-tube.desktop",desktop,0o644),("usr/share/pixmaps/bbm-tube.png",(root/"icon.png").read_bytes(),0o644),("usr/share/doc/bbm-tube/copyright",(root.parent/"LICENSE").read_bytes(),0o644)]
-out=Path(sys.argv[1] if len(sys.argv)>1 else "bbm-tube_1.0.5-preview1_all.deb")
+out=Path(sys.argv[1] if len(sys.argv)>1 else "bbm-tube_1.0.5_all.deb")
 with out.open("wb") as ar:
     ar.write(b"!<arch>\n")
     for name,data in [("debian-binary",b"2.0\n"),("control.tar.gz",pack([("control",control,0o644)])),("data.tar.gz",pack(files))]:

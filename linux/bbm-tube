@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""BBM-Tube Linux preview. Tk on X11 or XWayland, mpv via private IPC."""
+"""BBM-Tube Linux player. Tk on X11 or XWayland, mpv via private IPC."""
 import json
 import os
 from pathlib import Path
@@ -17,7 +17,7 @@ from urllib.parse import urlsplit, parse_qs
 def canonical(link):
     try:
         u = urlsplit(link.strip())
-        if u.scheme != "https" or u.username or u.password or u.port not in (None,443):
+        if u.scheme != "https" or u.username is not None or u.password is not None or u.port not in (None,443):
             return None
         if u.hostname == "youtu.be":
             code = u.path[1:]
@@ -69,7 +69,7 @@ class Desktop:
         self.folder=Path.home()/"Downloads"
         self.cancelled=False
         self.full=False
-        root.title("BBM-Tube  ·  1.0.5 preview")
+        root.title("BBM-Tube  ·  1.0.5")
         root.geometry("980x720")
         root.minsize(410,355)
         bg="#0d111b"
@@ -139,10 +139,19 @@ class Desktop:
             self.play(path)
 
     def play(self,path):
+        remote = canonical(path)
+        if remote:
+            path=remote
+        else:
+            local=Path(path)
+            if not local.is_absolute() or not local.is_file() or local.suffix.lower() not in {".mp4",".webm",".mkv",".m4a",".mp3",".opus",".mov",".ogg",".flac"}:
+                self.status.set("Choose a local media file or a supported HTTPS link.")
+                return
+            path=str(local)
         self.stop_player()
         Path(self.sock).unlink(missing_ok=True)
         self.audio=False
-        self.player=subprocess.Popen(["/usr/bin/mpv","--no-config","--no-terminal","--hwdec=auto-safe","--force-window=yes","--cache=yes","--demuxer-max-bytes=128MiB","--wid="+str(self.video.winfo_id()),"--input-ipc-server="+self.sock,"--",path],start_new_session=True)
+        self.player=subprocess.Popen(["/usr/bin/mpv","--no-config","--load-scripts=no","--no-terminal","--no-input-terminal","--ytdl=yes" if remote else "--ytdl=no","--ytdl-raw-options=ignore-config=","--script-opts=ytdl_hook-ytdl_path=/usr/bin/yt-dlp","--sub-auto=no","--audio-file-auto=no","--hwdec=auto-safe","--force-window=yes","--cache=yes","--demuxer-max-bytes=128MiB","--wid="+str(self.video.winfo_id()),"--input-ipc-server="+self.sock,"--",path],start_new_session=True,umask=0o077,env={**os.environ,"PATH":"/usr/bin:/bin"})
         self.status.set("Playing  ·  "+path)
 
     def stop_player(self):
@@ -202,7 +211,7 @@ class Desktop:
         try:
             self.folder.mkdir(parents=True,exist_ok=True)
             template="download:BBM|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)d|%(progress.eta)d"
-            self.job=subprocess.Popen(["/usr/bin/yt-dlp","--ignore-config","--no-playlist","--no-overwrites","--continue","--newline","--progress-template",template,"-P",str(self.folder),"-o","%(title).140B [%(id)s].%(ext)s","--",url],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors="replace",start_new_session=True)
+            self.job=subprocess.Popen(["/usr/bin/yt-dlp","--ignore-config","--no-playlist","--no-cache-dir","--no-overwrites","--continue","--newline","--progress-template",template,"-P",str(self.folder),"-o","%(title).140B [%(id)s].%(ext)s","--",url],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors="replace",start_new_session=True,umask=0o077,env={**os.environ,"PATH":"/usr/bin:/bin"})
         except OSError as err:
             self.status.set(str(err))
             return
@@ -255,4 +264,5 @@ class Desktop:
         self.root.destroy()
 
 if __name__=="__main__":
+    os.umask(0o077)
     Desktop(tk.Tk()).root.mainloop()
