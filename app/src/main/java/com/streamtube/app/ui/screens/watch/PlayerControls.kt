@@ -157,6 +157,10 @@ fun PlayerControls(
     /** Opens the small window that stays over other apps; null where the device has none. */
     onPip: (() -> Unit)? = null,
 ) {
+    if (fullscreen && com.streamtube.app.ui.LocalTelevision.current) {
+        TelevisionPlayer(manager, state, onOpenSettings, onToggleFullscreen, modifier)
+        return
+    }
     val appActions = com.streamtube.app.ui.LocalActions.current
     val container = com.streamtube.app.ui.LocalContainer.current
     val uiScope = rememberCoroutineScope()
