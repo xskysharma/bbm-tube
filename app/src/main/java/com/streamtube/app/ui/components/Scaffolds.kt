@@ -158,10 +158,8 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
                 actions.toast("Incognito is off")
             }) { Icon(Icons.Outlined.VisibilityOff, "Incognito is on. Turn it off", tint = MaterialTheme.colorScheme.primary) }
         }
-        IconButton(onClick = { actions.openSearch() }) { Icon(Icons.Outlined.Search, stringResource(R.string.action_search), Modifier.size(22.dp)) }
+        // Search and the microphone are in the bar at the foot of the screen.
         IconButton(onClick = { actions.moveChannels() }) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.size(22.dp)) }
-        // The row is full on a phone; there the microphone is in the bottom bar.
-        if (!com.streamtube.app.ui.LocalSettings.current.incognito && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 480) IconButton(onClick = { actions.listen() }) { Icon(Icons.Outlined.Mic, "Search by voice", Modifier.size(22.dp)) }
         NoticeBell()
         IconButton(onClick = { actions.openSettings() }) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings), Modifier.size(22.dp)) }
     }

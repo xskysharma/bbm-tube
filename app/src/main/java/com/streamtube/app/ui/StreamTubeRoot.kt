@@ -395,8 +395,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val navInset = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
             // Frosted glass: the bar floats over the page, which scrolls on underneath it.
             val glass = settings.glassBar && showBottomBar
-            val glassGap = if (glass) 6.dp else 0.dp
-            val barHeight = if (showBottomBar && !television) 54.dp + glassGap + navInset else navInset
+            val glassGap = if (glass) BarGap else 0.dp
+            val barHeight = if (showBottomBar && !television) BarHeight + glassGap + navInset else navInset
             val haze = dev.chrisbanes.haze.rememberHazeState()
             // Read where things are placed, not here: this whole screen would be built anew on each frame of the player's movement.
             val open = { if (hasPlayer) sheet.progress.value else 0f }
@@ -440,7 +440,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val barWidth by androidx.compose.animation.core.animateDpAsState(place.width, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), label = "barWidth")
             val barShift by androidx.compose.animation.core.animateDpAsState(place.shift, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), label = "barShift")
             // Lists can scroll their last rows clear of the mini player.
-            val miniRoom = if (docked != 0) (floatW * 9f / 16f - 46.dp).coerceAtLeast(0.dp) else 0.dp
+            val miniRoom = if (docked != 0) (floatW * 9f / 16f - 54.dp).coerceAtLeast(0.dp) else 0.dp
 
             // Android TV: the side menu's width, the room kept free at the screen's edges, and where the remote goes.
             val config = LocalConfiguration.current
@@ -528,7 +528,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 // theme, so the strip around its bar is too.
                 @Composable fun Above(height: androidx.compose.ui.unit.Dp, behindBar: Color = Color.Unspecified, content: @Composable () -> Unit) =
                     Box(Modifier.fillMaxSize().background(behindBar).padding(bottom = if (settings.glassBar) height else 0.dp)) { content() }
-                CompositionLocalProvider(LocalBarInset provides if (settings.glassBar && !television) 56.dp + 6.dp + navInset + miniRoom else miniRoom) {
+                CompositionLocalProvider(LocalBarInset provides if (settings.glassBar && !television) BarHeight + BarGap + navInset + miniRoom else miniRoom) {
                 NavHost(
                     navController = nav,
                     startDestination = start,
@@ -543,7 +543,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     predictivePopExitTransition = { edge -> if (television) popExit(true) else swipeExit(edge) },
                 ) {
                     page<HomeRoute> { if (television) com.streamtube.app.ui.screens.tv.TvHomeScreen(active = !hasPlayer, barOnTop = barOnTop, spare = spare, inPage = inPage && !inMenu && !covered, toMenu = { runCatching { menuFocus.requestFocus() }; Unit }) else HomeScreen() }
-                    page<ShortsRoute> { Above(if (settings.shortsFullscreen) 0.dp else 70.dp + navInset, Color.Black) { ShortsScreen(session = null) } }
+                    page<ShortsRoute> { Above(if (settings.shortsFullscreen) 0.dp else BarHeight + BarGap + navInset, Color.Black) { ShortsScreen(session = null) } }
                     page<SubscriptionsRoute> { SubscriptionsScreen() }
                     page<LibraryRoute> { LibraryScreen() }
                     page<SearchRoute> { Above(navInset) { SearchScreen(it.toRoute<SearchRoute>().query) } }
@@ -641,71 +641,46 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 }
 
                 if (showBottomBar && !television && !sheet.fullscreen) OverVideoTheme(settings, active = inShorts) {
-                    // The microphone stands beside the glass bar, in reach of the thumb; a plain bar has it as its last button.
-                    val mic = 54.dp + 8.dp
-                    if (glass) Box(
-                        Modifier.align(Alignment.BottomCenter).offset { androidx.compose.ui.unit.IntOffset(((barShift + (barWidth - 54.dp) / 2) * 1f).roundToPx() - (barShift * open()).roundToPx(), (barHeight * open()).roundToPx()) }.padding(bottom = navInset + glassGap)
-                            .size(54.dp).glass(haze, CircleShape, MaterialTheme.colorScheme.background).clickable(onClickLabel = "Search by voice") { actions.listen() },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Outlined.Mic, "Voice", Modifier.size(22.dp)) }
-                    val pill = RoundedCornerShape(27.dp)
                     val page = MaterialTheme.colorScheme.background
-                    Column(
-                        if (glass) Modifier.align(Alignment.BottomCenter).offset { androidx.compose.ui.unit.IntOffset((barShift * (1f - open()) - mic / 2).roundToPx(), (barHeight * open()).roundToPx()) }.padding(bottom = navInset + glassGap)
-                            .width(barWidth - mic)
-                            .glass(haze, pill, page)
-                        else Modifier.align(Alignment.BottomCenter)
-                            .then(if (docked != 0) Modifier.width(barWidth) else Modifier.fillMaxWidth())
-                            .offset { androidx.compose.ui.unit.IntOffset(if (docked != 0) (barShift * (1f - open())).roundToPx() else 0, (barHeight * open()).roundToPx()) }
-                            .background(page)
-                    ) {
-                        if (!glass) Box(Modifier.fillMaxWidth().height(1.dp).background(StreamTubeTheme.extra.divider))
-                        val chosen = tabs.indexOfFirst { it.route::class.qualifiedName == currentTab }.coerceAtLeast(0)
-                        val spot by androidx.compose.animation.core.animateFloatAsState(chosen.toFloat(), androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 420f), label = "navSpot")
-                        val glow = StreamTubeTheme.extra.glow
-                        // A short line of light over the place you are in, and a little of it falling on the icon.
-                        Row(Modifier.fillMaxWidth().height(54.dp).drawBehind {
-                            val places = tabs.size + if (glass) 0 else 1
-                            val each = size.width / places
-                            val mid = each * ((if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) places - 1 - spot else spot) + 0.5f)
-                            val reach = 34.dp.toPx()
-                            drawRect(
-                                androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.first().copy(alpha = 0.30f), Color.Transparent), androidx.compose.ui.geometry.Offset(mid, 0f), reach),
-                                androidx.compose.ui.geometry.Offset(mid - reach, 0f), androidx.compose.ui.geometry.Size(reach * 2, reach),
-                            )
-                            val w = 26.dp.toPx(); val h = 2.5.dp.toPx()
-                            drawRoundRect(androidx.compose.ui.graphics.Brush.horizontalGradient(glow, mid - w / 2, mid + w / 2), androidx.compose.ui.geometry.Offset(mid - w / 2, 0f), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(h / 2))
-                        }) {
-                            tabs.forEach { t ->
-                                val name = t.route::class.qualifiedName
-                                val selected = currentTab == name
-                                BottomItem(t, selected, settings.showNavLabels, Modifier.weight(1f)) {
-                                    val onRoot = dest?.hasRoute(t.route::class) == true
-                                    when {
-                                        // Already on the tab's main page: scroll it to the top (or refresh), like YouTube.
-                                        onRoot -> reselect.tryEmit(t.route)
-                                        // Deeper inside the same tab: back to its main page.
-                                        selected -> {
-                                            if (!nav.popBackStack(t.route, inclusive = false)) {
-                                                nav.navigate(t.route) {
-                                                    popUpTo(nav.graph.findStartDestination().id)
-                                                    launchSingleTop = true
-                                                }
-                                            }
-                                        }
-                                        else -> {
-                                            activeTab = name
-                                            nav.navigate(t.route) {
-                                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                                launchSingleTop = true
-                                                restoreState = true
-                                            }
+                    val places = tabs.map { t ->
+                        val name = t.route::class.qualifiedName
+                        BarPlace(stringResource(t.label), if (t.route == SubscriptionsRoute) stringResource(R.string.nav_subs_short) else stringResource(t.label), t.icon, t.iconSelected) {
+                            val onRoot = dest?.hasRoute(t.route::class) == true
+                            when {
+                                // Already on the tab's main page: scroll it to the top (or refresh), like YouTube.
+                                onRoot -> reselect.tryEmit(t.route)
+                                // Deeper inside the same tab: back to its main page.
+                                currentTab == name -> {
+                                    if (!nav.popBackStack(t.route, inclusive = false)) {
+                                        nav.navigate(t.route) {
+                                            popUpTo(nav.graph.findStartDestination().id)
+                                            launchSingleTop = true
                                         }
                                     }
                                 }
+                                else -> {
+                                    activeTab = name
+                                    nav.navigate(t.route) {
+                                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                }
                             }
-                            if (!glass) BottomItem(Tab(ShortsRoute, R.string.nav_voice, Icons.Outlined.Mic, Icons.Outlined.Mic), false, settings.showNavLabels, Modifier.weight(1f)) { actions.listen() }
                         }
+                    }
+                    Column(
+                        // It slides away under the opening player; the shift is read while placing it, not while building it.
+                        Modifier.align(Alignment.BottomCenter)
+                            .offset { androidx.compose.ui.unit.IntOffset((barShift * (1f - open())).roundToPx(), ((barHeight + 12.dp) * open()).roundToPx()) }
+                            .then(if (glass) Modifier.padding(bottom = navInset + glassGap).width(barWidth) else Modifier.then(if (docked != 0) Modifier.width(barWidth) else Modifier.fillMaxWidth()).background(page)),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (!glass) Box(Modifier.fillMaxWidth().height(1.dp).background(StreamTubeTheme.extra.divider))
+                        BottomBar(
+                            places, tabs.indexOfFirst { it.route::class.qualifiedName == currentTab }.coerceAtLeast(0), settings.showNavLabels, haze.takeIf { glass },
+                            onSearch = { actions.openSearch() }, onVoice = { actions.listen() }, modifier = if (glass) Modifier else Modifier.widthIn(max = 680.dp),
+                        )
                         if (!glass) Spacer(Modifier.height(navInset))
                     }
                 }
@@ -786,32 +761,6 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
 private fun translatingNow(container: AppContainer, videoId: String?): Boolean {
     val t by container.translator.state.collectAsState()
     return t.target != null && t.videoId == videoId
-}
-
-@Composable
-private fun BottomItem(tab: Tab, selected: Boolean, showLabel: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    // Becoming the selected tab gives the icon a small pop, as the filled icon comes in.
-    val pop = remember { androidx.compose.animation.core.Animatable(1f) }
-    var first by remember { mutableStateOf(true) }
-    LaunchedEffect(selected) {
-        if (selected && !first) {
-            pop.snapTo(0.82f)
-            pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.42f, stiffness = 500f))
-        }
-        first = false
-    }
-    Column(
-        modifier.fillMaxSize().focusRing().clickable(interactionSource = source, indication = androidx.compose.material3.ripple(bounded = false, radius = 32.dp), onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-    ) {
-        val ink = androidx.compose.material3.LocalContentColor.current.copy(alpha = if (selected) 1f else 0.66f)
-        androidx.compose.animation.Crossfade(selected, androidx.compose.ui.Modifier.pressScale(source, 0.86f).graphicsLayer { scaleX = pop.value; scaleY = pop.value }, label = "navIcon") { sel ->
-            Icon(if (sel) tab.iconSelected else tab.icon, stringResource(tab.label), Modifier.size(if (showLabel) 22.dp else 25.dp), tint = ink)
-        }
-        if (showLabel) Text(stringResource(tab.label), Modifier.padding(top = 2.dp), color = ink, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-    }
 }
 
 // Material motion: fade through between tabs, shared X axis for pushed pages.

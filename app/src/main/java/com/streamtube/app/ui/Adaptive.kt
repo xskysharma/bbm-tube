@@ -43,9 +43,9 @@ object Adaptive {
     /** Width of the bottom bar, and how far it moves aside. */
     data class Bar(val width: Dp, val shift: Dp)
 
-    private val BarMax = 520.dp
-    private val BarMin = 300.dp
-    private val Gap = 14.dp
+    private val BarMax = 640.dp
+    private val BarMin = 360.dp
+    private val Gap = 12.dp
 
     /** Whether the mini player fits next to the bottom bar, instead of above it. */
     fun miniBesideBar(width: Dp, mini: Dp): Boolean = width - mini - Gap * 3 >= BarMin && width >= 600.dp

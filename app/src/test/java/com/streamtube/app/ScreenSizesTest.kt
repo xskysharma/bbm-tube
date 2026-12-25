@@ -150,6 +150,28 @@ class ScreenSizesTest {
         p.value = com.streamtube.app.player.Progress(positionMs = 9_000_000, durationMs = 14_400_000, bufferedMs = 9_100_000, live = true)
         show("watch_live_phone")
     }
+    /** The bar at the foot of the screen: whole on every width, each place wide enough for a thumb and its word uncut. */
+    private fun bar(name: String, light: Boolean = false, glass: Boolean = true) {
+        runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.theme, if (light) "light" else "dark"); c.settings.set(com.streamtube.app.data.prefs.K.glassBar, glass) }
+        try {
+            show(name)
+            for (n in listOf("Home", "Shorts", "Subscriptions", "You", "Search", "Voice")) {
+                val b = compose.onAllNodes(androidx.compose.ui.test.hasContentDescription(n)).fetchSemanticsNodes().maxBy { it.boundsInRoot.top }.boundsInRoot
+                val d = compose.density.density
+                org.junit.Assert.assertTrue("$n is too small: ${b.width / d} x ${b.height / d}", b.width / d >= 46f && b.height / d >= 46f)
+            }
+        } finally { runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.theme, "dark"); c.settings.set(com.streamtube.app.data.prefs.K.glassBar, true) } }
+    }
+
+    @Test @Config(qualifiers = PHONE) fun barPhone() = bar("bar_phone")
+    @Test @Config(qualifiers = PHONE) fun barLight() = bar("bar_light", light = true)
+    @Test @Config(qualifiers = PHONE) fun barSolid() = bar("bar_solid", glass = false)
+    @Test @Config(qualifiers = "w360dp-h760dp-420dpi") fun barNarrow() = bar("bar_narrow")
+    @Test @Config(qualifiers = TABLET) fun barTablet() = bar("bar_tablet")
+
+    /** The lens is accepted by the system's own shader compiler. */
+    @Test @Config(qualifiers = PHONE) fun lensCompiles() { com.streamtube.app.ui.components.lensEffect(800f, 180f, 90f, 3f, true) }
+
     @Test @Config(qualifiers = PHONE) fun watchPhone() { playing(); show("watch_phone") }
     @Test @Config(qualifiers = "w874dp-h402dp-land-420dpi") fun watchFullscreen() { playing(); show("watch_fullscreen") }
     @Test @Config(qualifiers = COVER) fun watchCover() { playing(); show("watch_cover") }
