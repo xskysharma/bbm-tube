@@ -5,7 +5,6 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -35,7 +34,10 @@ class TvWindowTest {
             root.measure(View.MeasureSpec.makeMeasureSpec(p.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(p.height, View.MeasureSpec.EXACTLY))
             root.layout(0, 0, p.width, p.height)
             shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
-            root.captureRoboImage("screenshots/tv_window.png")
+            val b = android.graphics.Bitmap.createBitmap(p.width, p.height, android.graphics.Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(b))
+            java.io.File("screenshots").mkdirs()
+            java.io.File("screenshots/tv_window.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
             val back = all(root).filterIsInstance<TextView>().first { it.text == "Back to BBM-Tube" }
             assertTrue("the remote starts on it", back.isFocused)
             assertTrue("all of its name shows", back.layout.getEllipsisCount(0) == 0 && back.width < p.width)

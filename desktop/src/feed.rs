@@ -96,8 +96,45 @@ fn fetch_channel(sub: &Subscription, full: bool, shorts: bool, live: bool) -> Op
     Some(out)
 }
 
+/// Channels from an imported file come without a picture: finds them, one after the other.
+pub fn find_pictures() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    if BUSY.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(|| {
+        let mut found = 0;
+        let mut failed = 0;
+        for s in crate::store::subscriptions().into_iter().filter(|s| s.avatar.is_none()) {
+            match crate::api::innertube::channel_avatar(&s.channel_id) {
+                Ok(Some(url)) => {
+                    crate::store::set_channel_picture(&s.channel_id, &url);
+                    found += 1;
+                    // a few at a time, so that the side menu isn't built anew for each
+                    if found % 8 == 0 {
+                        crate::store::bump_generation();
+                    }
+                }
+                Ok(None) => {}
+                Err(_) => {
+                    failed += 1;
+                    if failed >= 3 {
+                        break; // no connection: the next refresh tries again
+                    }
+                }
+            }
+        }
+        if found % 8 != 0 {
+            crate::store::bump_generation();
+        }
+        BUSY.store(false, Ordering::SeqCst);
+    });
+}
+
 /// Refreshes the feed for all (or filtered) subscriptions. `progress(done, total)` is called from worker threads.
 pub fn refresh(channel_filter: Option<Vec<String>>, progress: impl Fn(usize, usize) + Send + Sync + 'static) -> (Vec<VideoItem>, usize) {
+    find_pictures();
     let s = store::settings_snapshot();
     let full = s.feed_source != "rss";
     let (shorts, live) = (s.feed_include_shorts && !s.hide_shorts, s.feed_include_live);

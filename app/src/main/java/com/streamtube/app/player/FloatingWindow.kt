@@ -232,7 +232,7 @@ class FloatingWindow(private val c: AppContainer) {
                 contentDescription = "Back to BBM-Tube"
                 gravity = Gravity.CENTER
                 setPadding(dp(18), 0, dp(18), 0)
-                isFocusable = true; defaultFocusHighlightEnabled = false
+                isFocusable = true; isFocusableInTouchMode = true; defaultFocusHighlightEnabled = false
                 background = StateListDrawable().apply {
                     addState(intArrayOf(android.R.attr.state_focused), pill(c.settings.current.accent.toInt() or (0xFF shl 24), Color.WHITE))
                     addState(intArrayOf(), pill(0x7A101114, 0x40FFFFFF))
@@ -372,7 +372,7 @@ class FloatingWindow(private val c: AppContainer) {
             val none = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             params.flags = if (on) params.flags and none.inv() else params.flags or none
             apply()
-            if (on) root.post { if (!root.hasFocus()) (open ?: play).requestFocus() }
+            if (on) root.post { (open ?: play).requestFocus() }
         }
 
         private fun playState() {

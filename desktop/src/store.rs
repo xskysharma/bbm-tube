@@ -1006,7 +1006,7 @@ pub fn generation() -> u64 {
     GENERATION.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-fn bump_generation() {
+pub fn bump_generation() {
     GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
@@ -1055,6 +1055,11 @@ pub fn subscribe(channel_id: &str, name: &str, avatar: Option<&str>) {
         params![channel_id, name, avatar, crate::api::json::now()],
     );
     bump_generation();
+}
+
+/// Adds the picture of a channel that was followed without one. Says nothing to the pages yet.
+pub fn set_channel_picture(channel_id: &str, avatar: &str) {
+    let _ = db().lock().execute("UPDATE subscriptions SET avatar=?2 WHERE channel_id=?1 AND avatar IS NULL", params![channel_id, avatar]);
 }
 
 pub fn unsubscribe(channel_id: &str) {
