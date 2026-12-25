@@ -4816,6 +4816,8 @@ impl AppView {
         if !full {
             // compact rail
             const TALL: f32 = 60.;
+            // The English word is wider than the rail.
+            let short = |name: &'static str| if name == "Subscriptions" { "Subs" } else { name };
             at.set(6.);
             let rail = |id: &'static str, ic: &'static str, label: &'static str, r: Route, active: bool, fly: Option<FlyKind>, cx: &mut Context<Self>| {
                 let y = at.get();
@@ -4839,7 +4841,7 @@ impl AppView {
                         .cursor_pointer()
                         .on_hover(cx.listener(move |this, over: &bool, window, cx| this.hover_row(y, *over, fly, window, cx)))
                         .child(side_icon(ic, px(22.), active, &p))
-                        .child(side_text(div().w_full().truncate().text_center().text_size(px(11.)).font_weight(if active { FontWeight::BOLD } else { FontWeight::MEDIUM }).child(t(label)), active, &p)),
+                        .child(side_text(div().w_full().truncate().text_center().text_size(px(11.)).font_weight(if active { FontWeight::BOLD } else { FontWeight::MEDIUM }).child(short(t(label))), active, &p)),
                     r,
                     None,
                     cx,
