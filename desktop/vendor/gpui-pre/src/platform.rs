@@ -689,6 +689,31 @@ pub struct SystemNotification {
     pub actions: Vec<SystemNotificationAction>,
 }
 
+/// Stream Tube patch: what else a notification can do. Kept apart from [`SystemNotification`]
+/// because gpui-component builds that one field by field.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SystemNotificationExtras {
+    /// Play the system's notification sound.
+    pub sound: bool,
+    /// A link in the app's own URL scheme that Windows opens when the notification is
+    /// clicked, which also works after the app has been closed. No response is reported
+    /// for such a notification there.
+    pub link: Option<SharedString>,
+}
+
+thread_local! {
+    static SYSTEM_NOTIFICATION_EXTRAS: std::cell::RefCell<SystemNotificationExtras> = std::cell::RefCell::default();
+}
+
+pub(crate) fn set_system_notification_extras(extras: SystemNotificationExtras) {
+    SYSTEM_NOTIFICATION_EXTRAS.with(|e| *e.borrow_mut() = extras);
+}
+
+/// Stream Tube patch: the extras of the notification that a platform is being asked to show.
+pub fn take_system_notification_extras() -> SystemNotificationExtras {
+    SYSTEM_NOTIFICATION_EXTRAS.with(|e| std::mem::take(&mut *e.borrow_mut()))
+}
+
 /// A button offered on a [`SystemNotification`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SystemNotificationAction {

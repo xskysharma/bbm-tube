@@ -89,6 +89,11 @@ pub fn register_scheme() {
             crate::api::streams::hide_window(&mut c);
             c.output().map(|o| o.status.success()).unwrap_or(false)
         };
+        // the picture beside this app's notifications
+        let icon = crate::store::data_dir().join("notification.png");
+        if icon.is_file() || std::fs::write(&icon, include_bytes!("../assets/icons/128.png")).is_ok() {
+            let _ = reg(&["add", &format!(r"HKCU\Software\Classes\AppUserModelId\{}", crate::notify::APP_ID), "/v", "IconUri", "/d", &icon.to_string_lossy(), "/f"]);
+        }
         if reg(&["query", &format!(r"{key}\shell\open\command"), "/ve"]) {
             return; // registered already (by the installer or an earlier run)
         }

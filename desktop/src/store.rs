@@ -356,6 +356,20 @@ pub struct Settings {
     pub delete_installer_after_update: bool,
     /// days between automatic backups, 0 for none
     pub auto_backup_days: u32,
+    // Notifications
+    pub notify: bool,
+    pub notify_videos: bool,
+    pub notify_downloads: bool,
+    pub notify_updates: bool,
+    pub notify_sound: bool,
+    /// no pop-ups between `notify_quiet_from` and `notify_quiet_to` (hours of the day)
+    pub notify_quiet: bool,
+    pub notify_quiet_from: u32,
+    pub notify_quiet_to: u32,
+    /// minutes between looks for new videos
+    pub notify_every: u32,
+    /// no pop-ups while a video fills the screen
+    pub notify_fullscreen_hold: bool,
 }
 
 fn default_hwdec() -> String {
@@ -499,6 +513,16 @@ impl Default for Settings {
             only_youtube_playlists_in_save: false,
             delete_installer_after_update: true,
             auto_backup_days: 7,
+            notify: true,
+            notify_videos: true,
+            notify_downloads: true,
+            notify_updates: true,
+            notify_sound: true,
+            notify_quiet: false,
+            notify_quiet_from: 22,
+            notify_quiet_to: 8,
+            notify_every: 30,
+            notify_fullscreen_hold: true,
             download_dir: dirs::download_dir()
                 .map(|d| d.join("BBM-Tube").to_string_lossy().into_owned())
                 .unwrap_or_default(),
@@ -661,6 +685,9 @@ fn normalize_settings(s: &mut Settings) {
     if !matches!(s.hwdec.as_str(), "auto" | "auto-copy" | "no") {
         s.hwdec = default_hwdec();
     }
+    s.notify_quiet_from = s.notify_quiet_from.min(23);
+    s.notify_quiet_to = s.notify_quiet_to.min(23);
+    s.notify_every = s.notify_every.clamp(15, 24 * 60);
 }
 
 pub fn settings_snapshot() -> Arc<Settings> {
@@ -818,7 +845,7 @@ fn system_data_dir() -> PathBuf {
     d
 }
 
-const TABLES: &str = "CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+pub(crate) const TABLES: &str = "CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
      CREATE TABLE IF NOT EXISTS subscriptions (channel_id TEXT PRIMARY KEY, name TEXT NOT NULL, avatar TEXT, added_at INTEGER NOT NULL);
      CREATE TABLE IF NOT EXISTS profiles (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, color INTEGER NOT NULL);
      CREATE TABLE IF NOT EXISTS profile_channels (profile_id INTEGER NOT NULL, channel_id TEXT NOT NULL, PRIMARY KEY(profile_id, channel_id));
@@ -829,7 +856,10 @@ const TABLES: &str = "CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value
      CREATE TABLE IF NOT EXISTS search_history (query TEXT PRIMARY KEY, at INTEGER NOT NULL);
      CREATE TABLE IF NOT EXISTS feed_cache (channel_id TEXT PRIMARY KEY, json TEXT NOT NULL, fetched_at INTEGER NOT NULL);
      CREATE TABLE IF NOT EXISTS channel_speed (channel_id TEXT PRIMARY KEY, speed REAL NOT NULL);
-     CREATE TABLE IF NOT EXISTS saved_playlists (playlist_id TEXT PRIMARY KEY, json TEXT NOT NULL, added_at INTEGER NOT NULL);";
+     CREATE TABLE IF NOT EXISTS saved_playlists (playlist_id TEXT PRIMARY KEY, json TEXT NOT NULL, added_at INTEGER NOT NULL);
+     CREATE TABLE IF NOT EXISTS notices (key TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL, image TEXT NOT NULL, target TEXT NOT NULL, at INTEGER NOT NULL, read INTEGER NOT NULL DEFAULT 0);
+     CREATE TABLE IF NOT EXISTS notice_seen (channel_id TEXT NOT NULL, video_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(channel_id, video_id));
+     CREATE INDEX IF NOT EXISTS notice_seen_video ON notice_seen(video_id);";
 
 /// Opens the database and checks it. A damaged one (its pages no longer agree
 /// with each other, so lookups can return another row's data) is rebuilt from
@@ -1028,7 +1058,36 @@ pub struct Subscription {
     pub added_at: i64,
 }
 
+type Followed = (u64, Arc<(Vec<Subscription>, HashSet<String>)>);
+
+/// The followed channels as they were last read. Pages ask for them on every frame while they are
+/// scrolled, and a read would wait for whatever a background thread is writing at that moment.
+/// Everything that changes them ends with [`bump_generation`].
+fn followed() -> Arc<(Vec<Subscription>, HashSet<String>)> {
+    static CACHE: Mutex<Option<Followed>> = Mutex::new(None);
+    let now = generation();
+    if let Some((at, list)) = &*CACHE.lock() {
+        if *at == now {
+            return list.clone();
+        }
+    }
+    let list = read_subscriptions();
+    let ids = list.iter().map(|s| s.channel_id.clone()).collect();
+    let list = Arc::new((list, ids));
+    *CACHE.lock() = Some((now, list.clone()));
+    list
+}
+
 pub fn subscriptions() -> Vec<Subscription> {
+    followed().0.clone()
+}
+
+/// Whether any channel is followed.
+pub fn follows_any() -> bool {
+    !followed().0.is_empty()
+}
+
+fn read_subscriptions() -> Vec<Subscription> {
     let conn = db().lock();
     let mut st = conn
         .prepare("SELECT channel_id, name, avatar, added_at FROM subscriptions ORDER BY name COLLATE NOCASE")
@@ -1040,12 +1099,7 @@ pub fn subscriptions() -> Vec<Subscription> {
 }
 
 pub fn is_subscribed(channel_id: &str) -> bool {
-    db().lock()
-        .query_row("SELECT 1 FROM subscriptions WHERE channel_id=?1", [channel_id], |_| Ok(()))
-        .optional()
-        .ok()
-        .flatten()
-        .is_some()
+    followed().1.contains(channel_id)
 }
 
 pub fn subscribe(channel_id: &str, name: &str, avatar: Option<&str>) {
@@ -1055,6 +1109,19 @@ pub fn subscribe(channel_id: &str, name: &str, avatar: Option<&str>) {
         params![channel_id, name, avatar, crate::api::json::now()],
     );
     bump_generation();
+}
+
+/// Takes over a followed channel's current name and picture. One that isn't followed (any more:
+/// it can be unfollowed while its videos are being fetched) stays that way, and the lists are
+/// only read again when something changed.
+pub fn update_channel(channel_id: &str, name: &str, avatar: Option<&str>) {
+    let changed = db().lock().execute(
+        "UPDATE subscriptions SET name=?2, avatar=COALESCE(?3, avatar) WHERE channel_id=?1 AND (name<>?2 OR (?3 IS NOT NULL AND avatar IS NOT ?3))",
+        params![channel_id, name, avatar],
+    );
+    if changed.unwrap_or(0) > 0 {
+        bump_generation();
+    }
 }
 
 /// Adds channels that aren't followed yet, with the day they were followed elsewhere; how many were new.
@@ -1085,6 +1152,7 @@ pub fn unsubscribe(channel_id: &str) {
     let _ = conn.execute("DELETE FROM subscriptions WHERE channel_id=?1", [channel_id]);
     let _ = conn.execute("DELETE FROM profile_channels WHERE channel_id=?1", [channel_id]);
     let _ = conn.execute("DELETE FROM feed_cache WHERE channel_id=?1", [channel_id]);
+    let _ = conn.execute("DELETE FROM notice_seen WHERE channel_id=?1", [channel_id]);
     bump_generation();
 }
 
@@ -2368,5 +2436,22 @@ mod detour_tests {
         assert!(proxy_of(&s, true).is_some());
         s.proxy = " ".into();
         assert!(proxy_of(&s, true).is_none());
+    }
+}
+
+#[cfg(test)]
+mod followed_tests {
+    use super::*;
+
+    #[test]
+    fn a_channel_unfollowed_during_a_refresh_stays_unfollowed() {
+        subscribe("UCrefresh", "Old name", None);
+        assert!(is_subscribed("UCrefresh"));
+        update_channel("UCrefresh", "New name", Some("pic"));
+        assert!(subscriptions().iter().any(|s| s.channel_id == "UCrefresh" && s.name == "New name" && s.avatar.as_deref() == Some("pic")));
+        unsubscribe("UCrefresh");
+        update_channel("UCrefresh", "New name", Some("pic"));
+        assert!(!is_subscribed("UCrefresh"));
+        assert!(!subscriptions().iter().any(|s| s.channel_id == "UCrefresh"));
     }
 }

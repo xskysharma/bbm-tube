@@ -1981,6 +1981,12 @@ impl App {
         self.platform.show_system_notification(notification);
     }
 
+    /// Stream Tube patch: like [`Self::show_system_notification`], with a sound or a link.
+    pub fn show_system_notification_with(&self, notification: SystemNotification, extras: crate::SystemNotificationExtras) {
+        crate::platform::set_system_notification_extras(extras);
+        self.platform.show_system_notification(notification);
+    }
+
     /// Removes the delivered or pending notification with this tag.
     ///
     /// Best-effort: some platforms cannot retract a notification once shown,

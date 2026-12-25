@@ -901,15 +901,9 @@ impl Platform for WindowsPlatform {
             return;
         }
 
-        let identifier_utf16 = windows::core::HSTRING::from(identifier);
-        // SAFETY: `identifier_utf16` outlives the call and is null-terminated.
-        if let Err(error) = unsafe {
-            windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(
-                windows::core::PCWSTR(identifier_utf16.as_ptr()),
-            )
-        } {
-            log::warn!("failed to set the process AppUserModelID: {error}");
-        }
+        // Stream Tube patch: the identity is only used for notifications. Given to the whole
+        // process, it would no longer match a taskbar button people pinned earlier, and the
+        // app would show up beside its own pin.
         *self.app_identity.borrow_mut() = Some((identifier.to_string(), name.to_string()));
     }
 

@@ -42,3 +42,8 @@ virtual machine there without a usable graphics driver.
   `open_window` (`src/linux/x11/client.rs`) opens it again. It then uses the screen's own visual
   and the window manager's decorations; later windows do so at once.
 - `WgpuContext::is_software` (`gpui-pre-wgpu`) tells the two apart.
+
+## Notifications
+
+`src/linux/system_notifications.rs` sends the app's icon and desktop entry with a
+notification, and plays the desktop's sound only when `SystemNotificationExtras::sound` is set.

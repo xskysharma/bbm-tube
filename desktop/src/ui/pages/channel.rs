@@ -21,6 +21,7 @@ pub struct ChannelPage {
     search: Entity<InputState>,
     searching: Option<String>,
     serial: u64,
+    more_failures: u8,
     /// the channel description is shown in full
     about_open: bool,
     _sub: Subscription,
@@ -59,6 +60,7 @@ impl ChannelPage {
             search,
             searching: None,
             serial: 0,
+            more_failures: 0,
             about_open: false,
             _sub: sub,
         };
@@ -86,7 +88,7 @@ impl ChannelPage {
                         this.sort_chips = cp.sort_chips;
                         crate::ui::app::remember_title(&cp.info.id, &cp.info.name);
                         if !crate::incognito::active() && store::is_subscribed(&cp.info.id) {
-                            store::subscribe(&cp.info.id, &cp.info.name, cp.info.avatar.as_deref());
+                            store::update_channel(&cp.info.id, &cp.info.name, cp.info.avatar.as_deref());
                         }
                         this.data = Load::Ready(ChannelPage0 { info: cp.info, banner: cp.banner, tabs });
                     }
@@ -220,9 +222,27 @@ impl ChannelPage {
             return;
         };
         let info = self.data.ready().map(|d| d.info.clone());
+        let serial = self.serial;
         cx.spawn(async move |this, cx| {
             let res = blocking(move || innertube::browse_continue(&tok)).await;
             let _ = this.update(cx, |this, cx| {
+                // another tab, order or search was chosen since: this belongs to the old list
+                if this.serial != serial {
+                    this.loading_more = false;
+                    cx.notify();
+                    return;
+                }
+                if res.is_err() && this.more_failures < MORE_TRIES {
+                    // a short gap in the connection doesn't end the list
+                    this.more_failures += 1;
+                    cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(MORE_PAUSE).await;
+                        let _ = this.update(cx, |this, cx| this.load_more(cx));
+                    })
+                    .detach();
+                    return;
+                }
+                this.more_failures = 0;
                 this.loading_more = false;
                 match res {
                     Ok(mut p) => {

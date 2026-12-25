@@ -1,5 +1,7 @@
 //! Application shell: routing, top bar, sidebar, overlays, keyboard shortcuts.
 use super::pages::*;
+mod notices;
+pub use notices::{notify_page, open_notice};
 use crate::i18n::{t, tf};
 use super::*;
 use crate::api::innertube;
@@ -1682,6 +1684,8 @@ pub struct AppView {
     subs_expanded: bool,
     /// downloads dropdown under the topbar button
     dl_panel: bool,
+    /// the list under the bell, while it is open
+    notices: Option<notices::Panel>,
     _subs: Vec<Subscription>,
     had_mini_video: bool,
 }
@@ -1888,6 +1892,7 @@ impl AppView {
         subs.push(cx.observe_global::<Toasts>(|_, cx| cx.notify()));
         subs.push(cx.observe_global::<crate::downloads::Downloads>(|_, cx| cx.notify()));
         subs.push(cx.observe_global::<crate::updater::Updates>(|_, cx| cx.notify()));
+        subs.push(cx.observe_global::<crate::notify::Notices>(|_, cx| cx.notify()));
         subs.push(cx.observe_global::<crate::ui::pip::PipWindow>(|_, cx| cx.notify()));
         subs.push(cx.observe_window_bounds(window, |this: &mut Self, window, cx| {
             // persist placement at most twice a second while the user drags/resizes
@@ -2091,6 +2096,7 @@ impl AppView {
             drawer_open: false,
             subs_expanded: false,
             dl_panel: false,
+            notices: None,
             space_down: false,
             _subs: subs,
         }
@@ -2469,7 +2475,7 @@ impl AppView {
         crate::player::preview::stop(cx);
         self.dialog = None;
         self.drawer_open = false;
-        self.dl_panel = false;
+        self.close_panels();
         self.show_suggestions = false;
         self.sel_suggestion = None;
         self.history_suggestions.clear();
@@ -2608,6 +2614,10 @@ impl AppView {
         crate::player::preview::stop(cx);
         crate::ui::image_cache::on_navigate(cx);
         self.drawer_open = false;
+        self.notices = None;
+        if let Route::Watch { id, .. } = &route {
+            crate::notify::mark_opened(id, cx);
+        }
         if route == self.route {
             // re-navigating to the same place refreshes it (like clicking Home again)
             if !matches!(route, Route::Watch { .. }) {
@@ -3735,18 +3745,16 @@ impl AppView {
             .when(open, |d| d.bg(p.hover))
             .hover(move |s| s.bg(p.hover))
             .on_click(cx.listener(|this, _, _, cx| {
-                this.dl_panel ^= true;
+                let open = this.dl_panel;
+                this.close_panels();
+                this.dl_panel = !open;
                 cx.notify();
             }));
         if active > 0 {
             btn = btn
-                .child(
-                    icon("arrow-down-to-line").size_5().text_color(p.accent).with_animation(
-                        "dl-bob",
-                        Animation::new(std::time::Duration::from_millis(1100)).repeat().with_easing(pulsating_between(0.35, 1.0)),
-                        |svg, d| svg.opacity(d),
-                    ),
-                )
+                // a still icon: one that moves drew the whole window anew on every
+                // frame for as long as something was downloading
+                .child(icon("arrow-down-to-line").size_5().text_color(p.accent))
                 // progress track under the icon
                 .child(
                     div()
@@ -3759,29 +3767,7 @@ impl AppView {
                         .bg(p.border)
                         .child(div().h_full().rounded_full().bg(p.accent).w(relative(prog.clamp(0.04, 1.0)))),
                 )
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(1.))
-                        .right(px(0.))
-                        .min_w(px(16.))
-                        .h(px(16.))
-                        .px(px(4.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_full()
-                        .bg(p.accent)
-                        .text_size(px(10.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(white())
-                        .child(active.to_string())
-                        .with_animation(
-                            SharedString::from(format!("dl-badge-{active}")),
-                            Animation::new(std::time::Duration::from_millis(350)).with_easing(ease_out_quint()),
-                            |d, t| d.opacity(t),
-                        ),
-                );
+                .child(notices::badge(active, cx));
         } else {
             btn = btn.child(icon("download").text_color(p.text));
         }
@@ -3998,6 +3984,7 @@ impl AppView {
         if ev.keystroke.key == "escape"
             && cx.global::<UiState>().fullscreen
             && !self.dl_panel
+            && self.notices.is_none()
             && self.dialog.is_none()
             && cx.global::<OpenMenu>().0.is_none()
         {
@@ -4088,8 +4075,7 @@ impl AppView {
                 _ => {}
             }
         }
-        if k == "escape" && self.dl_panel {
-            self.dl_panel = false;
+        if k == "escape" && self.close_panels() {
             cx.notify();
             return;
         }
@@ -4552,7 +4538,9 @@ impl AppView {
                     .flex_none()
                     .items_center()
                     .gap_1()
+                    .children(self.render_update_pill(roomy, cx))
                     .child(self.render_dl_button(cx))
+                    .child(self.render_bell(cx))
                     .child(icon_button("settings", "settings", cx).on_click(cx.listener(|this, _, window, cx| this.go(Route::Settings, window, cx))))
                     .child(self.account_button(!roomy, cx))
                     .child(drag_gap("drag-c").w_3())
@@ -4674,7 +4662,7 @@ impl AppView {
             Some(c) if c.key == key && c.order == order => c.clone(),
             _ => {
                 let mut subs = store::subscriptions();
-                let newest = if order == store::SubscriptionOrder::Latest { channels::newest_videos(&crate::feed::cached_feed(None).0) } else { Default::default() };
+                let newest = if order == store::SubscriptionOrder::Latest { crate::feed::newest() } else { Default::default() };
                 order.sort(&mut subs, |id| newest.get(id).copied().unwrap_or(0));
                 let d = SidebarData {
                     key,
@@ -5189,9 +5177,16 @@ impl AppView {
         let Some(status) = cx.try_global::<crate::updater::Updates>().map(|u| u.status.clone()) else {
             return div().into_any_element();
         };
+        let mut ready = false;
+        let installing = matches!(status, Status::Installing(_));
         let (rel, progress) = match status {
             Status::Available(r) => (r, None),
             Status::Downloading(r, f) => (r, Some(f)),
+            Status::Installing(r) => (r, Some(1.)),
+            Status::Ready(r) => {
+                ready = true;
+                (r, None)
+            }
             _ => {
                 return div().p_5().text_sm().text_color(p.text2).child(t("No update available")).into_any_element();
             }
@@ -5219,11 +5214,7 @@ impl AppView {
                     .items_center()
                     .justify_center()
                     .child(
-                        div().absolute().inset_0().rounded_full().bg(p.accent.opacity(0.35)).with_animation(
-                            "upd-glow",
-                            Animation::new(std::time::Duration::from_millis(1800)).repeat().with_easing(pulsating_between(0.0, 1.0)),
-                            |d, t| d.opacity(0.25 + 0.55 * t),
-                        ),
+                        div().absolute().inset_0().rounded_full().bg(p.accent.opacity(0.2)),
                     )
                     .child(crate::ui::logo(px(62.))),
             )
@@ -5280,7 +5271,7 @@ impl AppView {
                             .flex()
                             .justify_between()
                             .text_sm()
-                            .child(div().text_color(p.text).font_weight(FontWeight::MEDIUM).child(if f >= 0.999 { t("Installing…") } else { t("Downloading…") }))
+                            .child(div().text_color(p.text).font_weight(FontWeight::MEDIUM).child(if installing { t("Installing…") } else { t("Downloading…") }))
                             .child(div().text_color(p.text2).child(format!("{:.0}%", f * 100.0))),
                     )
                     .child(
@@ -5290,25 +5281,25 @@ impl AppView {
                                 .h_full()
                                 .rounded_full()
                                 .w(relative(f.max(0.02)))
-                                .bg(p.sheen())
-                                .overflow_hidden()
-                                // moving shine
-                                .child(
-                                    div().absolute().top_0().bottom_0().w(px(60.)).bg(linear_gradient(
-                                        90.,
-                                        linear_color_stop(hsla(0., 0., 1., 0.), 0.),
-                                        linear_color_stop(hsla(0., 0., 1., 0.45), 1.),
-                                    ))
-                                    .with_animation(
-                                        "upd-shine",
-                                        Animation::new(std::time::Duration::from_millis(1200)).repeat(),
-                                        |d, t| d.left(relative(-0.3 + 1.3 * t)),
-                                    ),
-                                ),
+                                .bg(p.sheen()),
                         ),
                     )
-                    .child(div().text_xs().text_color(p.text2).child(t("BBM-Tube restarts by itself when it's done."))),
+                    .child(div().text_xs().text_color(p.text2).child(if installing { t("BBM-Tube restarts by itself when it's done.") } else { t("It comes in the background, so go on watching. Nothing is installed until you say so.") })),
             );
+            if !installing {
+                body = body.child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .justify_end()
+                        .gap_2()
+                        .child(pill("upd-stop", None, "Cancel", cx).on_click(|_, _, cx| crate::updater::cancel(cx)))
+                        .child(pill("upd-hide", None, "Keep watching", cx).on_click(cx.listener(|this, _, _, cx| {
+                            this.dialog = None;
+                            cx.notify();
+                        }))),
+                );
+            }
             return div().flex().flex_col().min_h_0().child(hero).child(body).into_any_element();
         }
         body = body.child(
@@ -5350,13 +5341,16 @@ impl AppView {
                         .active(|s| s.opacity(0.8))
                         .text_color(p.on_accent)
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(icon(if has_installer { "download" } else { "external-link" }).size_4().text_color(p.on_accent))
-                        .child(if has_installer { t("Update now") } else { t("Download") })
+                        .child(icon(if ready { "rotate-cw" } else if has_installer { "download" } else { "external-link" }).size_4().text_color(p.on_accent))
+                        .child(if ready { t("Restart to update") } else if has_installer { t("Update now") } else { t("Download") })
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if !has_installer {
+                            if ready {
+                                crate::updater::install(cx);
+                            } else {
+                                // the top bar shows how far it is
                                 this.dialog = None;
+                                crate::updater::download(cx);
                             }
-                            crate::updater::install(cx);
                             cx.notify();
                         })),
                 ),
@@ -6033,7 +6027,7 @@ impl Render for AppView {
             // deferred: drawn above the player, which `Shell` draws over this view
             root = root.children(self.render_drawer(window, cx).map(deferred));
         }
-        root = root.children(self.render_dl_panel(cx));
+        root = root.children(self.render_dl_panel(cx)).children(self.render_notices(window, cx));
         root = root.children(self.render_menu(window, cx)).children(self.render_dialog(cx)).child(deferred(self.render_toasts(cx)).with_priority(5));
         root
     }

@@ -19,6 +19,7 @@ mod media_session;
 mod mpris;
 mod perf;
 mod player;
+mod notify;
 mod recommend;
 mod spare;
 mod store;
@@ -191,6 +192,7 @@ fn main() {
             perf::mark("window open");
             ui::app_icon::apply(cx);
             links::register_scheme();
+            notify::init(cx);
             perf::mark("icon");
             if let Some(mut rx) = incoming {
                 cx.spawn(async move |cx| {
@@ -205,7 +207,9 @@ fn main() {
                             let _ = main.update(cx, |_, window, cx| {
                                 ui::app::restore_window(window);
                                 window.activate_window();
-                                if let Some(route) = ui::app::route_from_link(&arg) {
+                                if let Some(key) = notify::key_from_link(&arg) {
+                                    ui::app::open_notice(&key, window, cx);
+                                } else if let Some(route) = ui::app::route_from_link(&arg) {
                                     ui::app::navigate(route, window, cx);
                                 }
                             });

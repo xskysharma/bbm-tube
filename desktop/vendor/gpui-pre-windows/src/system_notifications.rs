@@ -51,7 +51,8 @@ impl SystemNotificationState {
             return Ok(());
         };
 
-        let document = toast_document(&notification)?;
+        let extras = gpui::take_system_notification_extras();
+        let document = toast_document(&notification, &extras)?;
         let toast = ToastNotification::CreateToastNotification(&document)?;
         // Windows caps toast tags at 64 characters (post-Creators Update),
         // so hash the arbitrary GPUI tag down to a fixed-width value.
@@ -62,10 +63,15 @@ impl SystemNotificationState {
         };
         toast.SetTag(&tag.into())?;
 
+        // Stream Tube patch: Windows opens the link itself (see `toast_document`).
+        let handled_by_link = extras.link.is_some();
         let sender = self.response_sender.clone();
         let response_tag = notification.tag.clone();
         toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(
             move |_sender, arguments| {
+                if handled_by_link {
+                    return Ok(());
+                }
                 let action_id = arguments
                     .as_ref()
                     .and_then(|arguments| arguments.cast::<ToastActivatedEventArgs>().ok())
@@ -154,10 +160,17 @@ impl SystemNotificationState {
     }
 }
 
-fn toast_document(notification: &SystemNotification) -> windows::core::Result<XmlDocument> {
+fn toast_document(notification: &SystemNotification, extras: &gpui::SystemNotificationExtras) -> windows::core::Result<XmlDocument> {
     let document = XmlDocument::new()?;
     let toast = document.CreateElement(h!("toast"))?;
     document.AppendChild(&toast)?;
+
+    if let Some(link) = &extras.link {
+        // Stream Tube patch: started through the URL scheme, so a click also works from the
+        // notification centre after the app was closed.
+        toast.SetAttribute(h!("activationType"), h!("protocol"))?;
+        toast.SetAttribute(h!("launch"), &link.as_ref().into())?;
+    }
 
     let visual = document.CreateElement(h!("visual"))?;
     toast.AppendChild(&visual)?;
@@ -181,9 +194,12 @@ fn toast_document(notification: &SystemNotification) -> windows::core::Result<Xm
         }
     }
 
-    let audio = document.CreateElement(h!("audio"))?;
-    audio.SetAttribute(h!("silent"), h!("true"))?;
-    toast.AppendChild(&audio)?;
+    // Stream Tube patch: without this element Windows plays its own sound.
+    if !extras.sound {
+        let audio = document.CreateElement(h!("audio"))?;
+        audio.SetAttribute(h!("silent"), h!("true"))?;
+        toast.AppendChild(&audio)?;
+    }
     Ok(document)
 }
 

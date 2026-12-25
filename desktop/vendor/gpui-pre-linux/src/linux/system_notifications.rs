@@ -35,7 +35,7 @@ impl SystemNotificationState {
         }
     }
 
-    pub(crate) fn show(&self, app_name: Option<&str>, notification: SystemNotification) {
+    pub(crate) fn show(&self, app_id: Option<&str>, app_name: Option<&str>, notification: SystemNotification) {
         let mut builder = notify_rust::Notification::new();
         if let Some(app_name) = app_name {
             builder.appname(app_name);
@@ -44,6 +44,16 @@ impl SystemNotificationState {
             .summary(&notification.title)
             .body(&notification.body)
             .action(DEFAULT_ACTION, DEFAULT_ACTION);
+        // Stream Tube patch: the app's icon and its own entry in the desktop's
+        // notification settings, and a sound only when asked for.
+        if let Some(id) = app_id {
+            builder.icon(id).hint(notify_rust::Hint::DesktopEntry(id.to_string()));
+        }
+        if gpui::take_system_notification_extras().sound {
+            builder.sound_name("message-new-instant");
+        } else {
+            builder.hint(notify_rust::Hint::SuppressSound(true));
+        }
         let mut action_ids = HashMap::new();
         for (index, action) in notification.actions.iter().enumerate() {
             let transport_id = format!("gpui-action-{index}");

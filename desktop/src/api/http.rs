@@ -368,6 +368,75 @@ pub fn download_to(
     Ok(())
 }
 
+/// Why a download that goes on from its part file stopped.
+#[derive(Debug)]
+pub enum Stopped {
+    Cancelled,
+    /// worth another try from where it stopped
+    Broken(anyhow::Error),
+}
+
+/// Downloads into `part`, going on after what is there already. The caller checks the result.
+/// `progress` gets the bytes there are, and says whether to go on.
+pub fn download_resumed(url: &str, part: &std::path::Path, size: u64, mut progress: impl FnMut(u64) -> bool) -> std::result::Result<(), Stopped> {
+    use std::io::{Seek, Write};
+    let broken = |e: std::io::Error| Stopped::Broken(e.into());
+    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(part).map_err(broken)?;
+    let mut have = file.metadata().map_err(broken)?.len();
+    if size > 0 && have > size {
+        file.set_len(0).map_err(broken)?;
+        have = 0;
+    }
+    if size > 0 && have == size {
+        return Ok(());
+    }
+    let mut request = agent()
+        .get(url)
+        .config()
+        .timeout_global(None)
+        .timeout_resolve(Some(REQUEST_TIMEOUT))
+        .timeout_connect(Some(REQUEST_TIMEOUT))
+        .timeout_send_request(Some(REQUEST_TIMEOUT))
+        .timeout_recv_response(Some(REQUEST_TIMEOUT))
+        .timeout_per_read(Some(REQUEST_TIMEOUT))
+        .build();
+    if have > 0 {
+        request = request.header("Range", format!("bytes={have}-"));
+    }
+    let mut resp = request.call().map_err(|e| Stopped::Broken(e.into()))?;
+    let goes_on = resp.status().as_u16() == 206
+        && resp.headers().get("content-range").and_then(|v| v.to_str().ok()).is_some_and(|v| v.starts_with(&format!("bytes {have}-")));
+    if have > 0 && !goes_on {
+        // the server starts over, or has nothing after this
+        file.set_len(0).map_err(broken)?;
+        file.rewind().map_err(broken)?;
+        have = 0;
+    }
+    if !matches!(resp.status().as_u16(), 200 | 206) || (resp.status().as_u16() == 206 && !goes_on) {
+        return Err(Stopped::Broken(anyhow!("HTTP {}", resp.status())));
+    }
+    let mut reader = resp.body_mut().with_config().limit(u64::MAX).reader();
+    let mut buf = vec![0u8; 256 * 1024];
+    loop {
+        if !progress(have) {
+            return Err(Stopped::Cancelled);
+        }
+        let n = reader.read(&mut buf).map_err(broken)?;
+        if n == 0 {
+            break;
+        }
+        file.write_all(&buf[..n]).map_err(broken)?;
+        have += n as u64;
+        if size > 0 && have > size {
+            break; // not the file that was announced; its checksum fails
+        }
+    }
+    if size > 0 && have < size {
+        return Err(Stopped::Broken(anyhow!("the download is incomplete")));
+    }
+    Ok(())
+}
+
 pub fn urlencode(s: &str) -> String {
     let mut o = String::with_capacity(s.len() * 3);
     for b in s.bytes() {

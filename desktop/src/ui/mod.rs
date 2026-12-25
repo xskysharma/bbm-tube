@@ -551,6 +551,10 @@ pub fn empty_state(icon_name: &str, title: &str, subtitle: &str, cx: &App) -> Di
         .child(div().text_sm().text_color(p.text2).max_w(px(480.)).text_center().child(subtitle.to_string()))
 }
 
+/// How often the next page of a list is asked for again when it doesn't come, and the pause between.
+pub const MORE_TRIES: u8 = 5;
+pub const MORE_PAUSE: std::time::Duration = std::time::Duration::from_secs(4);
+
 pub fn error_state(err: &str, cx: &App) -> Div {
     empty_state("circle-alert", "Something went wrong", &friendly_error(err), cx)
 }

@@ -2,8 +2,9 @@
 use crate::api::types::*;
 use crate::api::{innertube, services};
 use crate::store::{self, Subscription};
+use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 pub const VIDEOS_TAB: &str = "EgZ2aWRlb3PyBgQKAjoA";
 pub const SHORTS_TAB: &str = "EgZzaG9ydHPyBgUKA5oBAA==";
@@ -34,6 +35,33 @@ pub fn sort_feed(v: &mut Vec<VideoItem>) {
     v.retain(|x| seen.insert(x.id.clone()));
 }
 
+/// When each channel's newest video came out. Kept in memory: reading it from the saved lists
+/// means parsing all of them, which the window waited for whenever the side menu changed.
+static NEWEST: parking_lot::Mutex<Option<HashMap<String, i64>>> = parking_lot::Mutex::new(None);
+
+/// Each channel's newest video, empty until [`load_newest`] is through.
+pub fn newest() -> HashMap<String, i64> {
+    NEWEST.lock().clone().unwrap_or_default()
+}
+
+/// Reads the saved lists once, away from the window.
+pub fn load_newest() {
+    std::thread::spawn(|| {
+        note_newest(&cached_feed(None).0);
+        store::bump_generation();
+    });
+}
+
+fn note_newest(videos: &[VideoItem]) -> bool {
+    let mut known = NEWEST.lock();
+    let known = known.get_or_insert_default();
+    let mut changed = false;
+    for (id, at) in crate::ui::pages::channels::newest_videos(videos) {
+        changed |= known.insert(id, at) != Some(at);
+    }
+    changed
+}
+
 fn fetch_channel(sub: &Subscription, full: bool, shorts: bool, live: bool) -> Option<Vec<VideoItem>> {
     let mut out: Vec<VideoItem> = Vec::new();
     let mut ok = false;
@@ -42,10 +70,8 @@ fn fetch_channel(sub: &Subscription, full: bool, shorts: bool, live: bool) -> Op
             ok = true;
             // refresh name/avatar in subscription list
             if !p.info.name.is_empty() {
-                store::subscribe(&sub.channel_id, &p.info.name, p.info.avatar.as_deref());
+                store::update_channel(&sub.channel_id, &p.info.name, p.info.avatar.as_deref());
             }
-            let rss_dates = None::<()>;
-            let _ = rss_dates;
             out.extend(p.page.items.into_iter().filter_map(|i| match i {
                 Item::Video(v) => Some(v),
                 _ => None,
@@ -98,7 +124,6 @@ fn fetch_channel(sub: &Subscription, full: bool, shorts: bool, live: bool) -> Op
 
 /// Channels from an imported file come without a picture: finds them, one after the other.
 pub fn find_pictures() {
-    use std::sync::atomic::{AtomicBool, Ordering};
     static BUSY: AtomicBool = AtomicBool::new(false);
     if BUSY.swap(true, Ordering::SeqCst) {
         return;
@@ -147,17 +172,22 @@ pub fn refresh(channel_filter: Option<Vec<String>>, progress: impl Fn(usize, usi
     let next = Arc::new(AtomicUsize::new(0));
     let done = Arc::new(AtomicUsize::new(0));
     let failed = Arc::new(AtomicUsize::new(0));
+    let changed = Arc::new(AtomicBool::new(false));
     let progress = Arc::new(progress);
     let workers = 8.min(total.max(1));
     let mut handles = Vec::new();
     for _ in 0..workers {
-        let (subs, next, done, failed, progress) = (subs.clone(), next.clone(), done.clone(), failed.clone(), progress.clone());
+        let (subs, next, done, failed, changed, progress) = (subs.clone(), next.clone(), done.clone(), failed.clone(), changed.clone(), progress.clone());
         handles.push(std::thread::spawn(move || {
             loop {
                 let i = next.fetch_add(1, Ordering::SeqCst);
                 let Some(sub) = subs.get(i) else { break };
                 match fetch_channel(sub, full, shorts, live) {
-                    Some(v) => store::feed_cache_put(&sub.channel_id, &v),
+                    Some(v) => {
+                        store::feed_cache_put(&sub.channel_id, &v);
+                        changed.fetch_or(note_newest(&v), Ordering::SeqCst);
+                        crate::notify::note_channel(&sub.channel_id, &v);
+                    }
                     None => {
                         failed.fetch_add(1, Ordering::SeqCst);
                     }
@@ -170,6 +200,14 @@ pub fn refresh(channel_filter: Option<Vec<String>>, progress: impl Fn(usize, usi
     for h in handles {
         let _ = h.join();
     }
+    if changed.load(Ordering::SeqCst) {
+        // the side menu can be sorted by the newest video
+        store::bump_generation();
+    }
+    if channel_filter.is_none() && failed.load(Ordering::SeqCst) < total {
+        crate::notify::checked_now();
+    }
+    crate::notify::flush();
     let filter = channel_filter.as_deref();
     let (feed, _) = cached_feed(filter);
     (feed, failed.load(Ordering::SeqCst))
