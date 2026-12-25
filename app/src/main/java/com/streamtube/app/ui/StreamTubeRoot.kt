@@ -266,7 +266,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         LaunchedEffect(hasPlayer) {
             if (hasPlayer) {
                 hooks.ensureMediaSession()
-                if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                if (!television && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                     notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             } else {
@@ -307,7 +307,9 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val glassGap = if (glass) 6.dp else 0.dp
             val barHeight = if (showBottomBar && !television) 56.dp + glassGap + navInset else navInset
             val haze = dev.chrisbanes.haze.rememberHazeState()
-            val p = if (hasPlayer) sheet.progress.value else 0f
+            // Read where things are placed, not here: this whole screen would be built anew on each frame of the player's movement.
+            val open = { if (hasPlayer) sheet.progress.value else 0f }
+            val overHalf by remember(hasPlayer) { androidx.compose.runtime.derivedStateOf { hasPlayer && sheet.progress.value >= 0.5f } }
             // Shorts is dark with its bottom bar in either theme, and the open player has black behind the status bar.
             val inShorts = dest != null && (dest.hasRoute<ShortsRoute>() || dest.hasRoute<ShortsViewerRoute>())
             val playerOpen by remember { androidx.compose.runtime.derivedStateOf { sheet.progress.value > 0.5f } }
@@ -417,7 +419,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 }
 
                 // Bottom navigation slides away as the player opens.
-                if (television && !sheet.fullscreen && p < 0.5f && dest?.hasRoute<WebSignInRoute>() != true) {
+                if (television && !sheet.fullscreen && !overHalf && dest?.hasRoute<WebSignInRoute>() != true) {
                     fun go(route: Any) { nav.navigate(route) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true } }
                     com.streamtube.app.ui.screens.tv.TvRail(
                         buildList {
@@ -453,12 +455,12 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     val pill = RoundedCornerShape(28.dp)
                     val page = MaterialTheme.colorScheme.background
                     Column(
-                        if (glass) Modifier.align(Alignment.BottomCenter).offset(x = barShift * (1f - p), y = barHeight * p).padding(bottom = navInset + glassGap)
+                        if (glass) Modifier.align(Alignment.BottomCenter).offset { androidx.compose.ui.unit.IntOffset((barShift * (1f - open())).roundToPx(), (barHeight * open()).roundToPx()) }.padding(bottom = navInset + glassGap)
                             .width(barWidth)
                             .glass(haze, pill, page)
                         else Modifier.align(Alignment.BottomCenter)
                             .then(if (docked != 0) Modifier.width(barWidth) else Modifier.fillMaxWidth())
-                            .offset(x = if (docked != 0) barShift * (1f - p) else 0.dp, y = barHeight * p)
+                            .offset { androidx.compose.ui.unit.IntOffset(if (docked != 0) (barShift * (1f - open())).roundToPx() else 0, (barHeight * open()).roundToPx()) }
                             .background(page)
                     ) {
                         if (!glass) Box(Modifier.fillMaxWidth().height(1.dp).background(StreamTubeTheme.extra.divider))
@@ -521,7 +523,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
 
                 SnackbarHost(
                     snackbar,
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = if (p > 0.5f) navInset + 8.dp else barHeight + miniSpace + 8.dp),
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = if (overHalf) navInset + 8.dp else barHeight + miniSpace + 8.dp),
                 ) { data ->
                     Snackbar(
                         shape = RoundedCornerShape(10.dp),
@@ -537,7 +539,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 VideoMenuSheet(v, pid, fromHistory = fromHistory, onDismiss = { menuFor = null }, onSave = { saveFor = v }, onDownload = { downloadFor = v })
             }
             saveFor?.let { v -> SaveToPlaylistSheet(v) { saveFor = null } }
-            com.streamtube.app.ui.components.UpdateDialog(container.updater)
+            com.streamtube.app.ui.components.UpdateDialog(container.updater, free = !overHalf && !inShorts)
             downloadFor?.let { v -> DownloadDialog(v) { downloadFor = null } }
             }
         }

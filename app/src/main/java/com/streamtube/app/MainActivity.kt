@@ -218,11 +218,28 @@ class MainActivity : ComponentActivity(), ActivityHooks {
 
     private val hasPip by lazy { packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE) }
 
-    override val enterPip: (() -> Unit)? get() = if (!hasPip && !container.floating.ready) null else ({
+    override val enterPip: (() -> Unit)? get() = if (!hasPip && !container.floating.ready && !television) null else ({
         ensureMediaSession()
-        if (television) android.widget.Toast.makeText(this, "Hold Home on the remote to pause, stop or open the small window", android.widget.Toast.LENGTH_LONG).show()
-        if (container.floating.show()) moveTaskToBack(true) else enterSystemPip()
+        when {
+            container.floating.show(byRemote = television) -> {
+                if (television) say("Play/Pause on the remote brings these buttons back. Open BBM-Tube to return to the video")
+                moveTaskToBack(true)
+            }
+            hasPip -> {
+                if (television) say("Hold Home on the remote to pause, stop or open the small window")
+                enterSystemPip()
+            }
+            else -> {
+                say("This TV has no picture-in-picture of its own. Allow BBM-Tube to display over other apps, then press the button again")
+                val page = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+                runCatching { startActivity(page.setData(android.net.Uri.fromParts("package", packageName, null))) }
+                    .recoverCatching { startActivity(page.setData(null)) }
+                    .onFailure { say("In the TV's settings, open Apps, Special app access, Display over other apps, and allow BBM-Tube") }
+            }
+        }
     })
+
+    private fun say(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
 
     private fun enterSystemPip() {
         val opened = runCatching { enterPictureInPictureMode(pipParams()) }.getOrDefault(false)
@@ -351,10 +368,17 @@ class MainActivity : ComponentActivity(), ActivityHooks {
         exitListener?.disable()
         window.decorView.removeCallbacks(exitIfUpright)
         exitPending = false
+        // Android can take ten seconds to tell an app that it has left the screen; the sound must not go on that long.
+        if (television) window.decorView.postDelayed(leftTv, 700)
+    }
+
+    private val leftTv = Runnable {
+        if (!isInPictureInPictureMode && !container.floating.shown.value) container.player.player.pause()
     }
 
     override fun onResume() {
         super.onResume()
+        window.decorView.removeCallbacks(leftTv)
         if (!isInPictureInPictureMode) {
             container.floating.hide()
             container.player.keepInBackground = false

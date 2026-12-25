@@ -458,7 +458,7 @@ private fun playerItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Toggle("Picture-in-picture", "Leaving the app during playback opens a small window", "Leaving the app doesn't open a window", s.autoPip) { e.set(K.autoPip, it) },
         PrefItem.Choice(
             "Small window size", WINDOW_SIZES.map { it.second }, idx(WINDOW_SIZES, s.pipSize),
-            description = "The window that stays over other apps. Double-tap it for the next size.",
+            description = if (e.context.isTelevision()) "The window that stays over other apps. One of its buttons changes the size." else "The window that stays over other apps. Double-tap it for the next size.",
             optionDescriptions = listOf("Android's own window. Pinch it to resize", "About half the screen's width", "About two thirds of the width", "Almost the whole width"),
         ) { i ->
             e.set(K.pipSize, WINDOW_SIZES[i].first)

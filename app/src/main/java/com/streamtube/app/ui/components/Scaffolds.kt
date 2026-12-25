@@ -117,7 +117,7 @@ fun HideOnScrollScaffold(
 @Composable
 fun AppLogo(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.ic_logo_badge), null, Modifier.size(32.dp))
+        Image(wovenPicture(R.drawable.ic_logo_badge), null, Modifier.size(32.dp))
         Spacer(Modifier.width(6.dp))
         Text(
             buildAnnotatedString {

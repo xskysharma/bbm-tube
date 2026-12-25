@@ -1,0 +1,11 @@
+# Compiled ahead by Android, so the first screens and movements run at full speed from the start.
+Lcom/streamtube/app/**;
+HSPLcom/streamtube/app/**->**(**)**
+HSPLdev/chrisbanes/haze/**->**(**)**
+HSPLcoil3/**->**(**)**
+HSPLandroidx/datastore/**->**(**)**
+HSPLandroidx/navigation/**->**(**)**
+HSPLkotlinx/coroutines/**->**(**)**
+HPLokhttp3/**->**(**)**
+HPLokio/**->**(**)**
+HPLkotlinx/serialization/json/**->**(**)**

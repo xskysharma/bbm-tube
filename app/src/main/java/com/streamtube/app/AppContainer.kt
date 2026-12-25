@@ -49,12 +49,17 @@ class AppContainer(val context: Context) {
         NetworkOptions.use(settings.current)
         proxyLogin
         com.streamtube.app.player.MediaCache.init(context, settings.current.mediaCacheMb)
+        // The icons' pictures are ready before a page asks for them.
+        scope.launch(Dispatchers.Default) { com.streamtube.app.ui.components.WovenPictures.warm(context.resources) }
         scope.launch { settings.settings.map { Triple(it.skipSilence, it.volumeBoost, it.equaliser) }.distinctUntilChanged().collect { player.applySound() } }
-        scope.launch { bells.schedule(db.bells().list().isNotEmpty()) }
-        scope.launch { settings.settings.map { it.autoBackupDays }.distinctUntilChanged().collect { com.streamtube.app.data.backup.AutoBackup.schedule(context, it) } }
+        scope.launch { settled(); bells.schedule(db.bells().list().isNotEmpty()) }
+        scope.launch { settled(); settings.settings.map { it.autoBackupDays }.distinctUntilChanged().collect { com.streamtube.app.data.backup.AutoBackup.schedule(context, it) } }
         com.streamtube.app.player.TvWatchNext.follow(this)
-        scope.launch { downloads.pump() }
-        scope.launch { kotlinx.coroutines.delay(8_000); updater.checkIfDue() }
+        scope.launch { settled(); downloads.pump() }
+        // A new version is offered each time the app is opened, once its first screen is up.
+        androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) { scope.launch { kotlinx.coroutines.delay(1_200); updater.opened() } }
+        })
         // Keeps yt-dlp current, well after start-up so it never slows the first screen.
         scope.launch { kotlinx.coroutines.delay(20_000); if (settings.current.ytdlpFallback) runCatching { ytdlp.updateIfStale() } }
         scope.launch { settings.settings.collect(NetworkOptions::use) }
@@ -90,7 +95,10 @@ class AppContainer(val context: Context) {
     }
 }
 
+/** Work that can wait gives the first screen the processor to itself. */
+private suspend fun settled() = kotlinx.coroutines.delay(2_500)
+
 /** The Keystore-backed store, or memory where there is no Keystore (unit tests). */
 private fun secureStore(context: Context, name: String = "account"): com.streamtube.app.data.account.SecureStore =
-    runCatching { java.security.KeyStore.getInstance("AndroidKeyStore").also { it.load(null) }; com.streamtube.app.data.account.KeystoreSecureStore(context, name) }
+    runCatching { java.security.KeyStore.getInstance("AndroidKeyStore"); com.streamtube.app.data.account.KeystoreSecureStore(context, name) }
         .getOrElse { com.streamtube.app.data.account.MemorySecureStore() }

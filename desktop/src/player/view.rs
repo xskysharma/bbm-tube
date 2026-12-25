@@ -6,7 +6,6 @@ use crate::api::json::format_duration;
 use crate::api::services;
 use crate::store;
 use crate::ui::app::{Route, UiState, navigate, open_menu};
-use crate::ui::cards::download_menu_items;
 use crate::ui::{icon, icon_button, pal};
 use gpui_kit::*;
 use gpui_kit::prelude::*;
@@ -1107,9 +1106,9 @@ impl Render for PlayerView {
                     .occlude()
                     .tooltip(|window, cx| component::tooltip::Tooltip::new(translate("Download")).build(window, cx))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(move |ev, window, cx| {
+                    .on_click(move |_, window, cx| {
                         cx.stop_propagation();
-                        open_menu(ev.position(), download_menu_items(&video, ev.position()), window, cx);
+                        crate::ui::app::open_download_dialog(video.clone(), window, cx);
                     }),
             );
         }

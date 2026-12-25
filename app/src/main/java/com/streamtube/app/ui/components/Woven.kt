@@ -38,10 +38,42 @@ object Woven {
     }
 }
 
+/**
+ * The icons' pictures, read once and kept. [warm] reads them on another thread while the first screen
+ * comes up, so no page has to stop for them when it opens.
+ */
+internal object WovenPictures {
+    private val kept = java.util.concurrent.ConcurrentHashMap<Int, ImageBitmap>()
+
+    fun get(resources: android.content.res.Resources, id: Int): ImageBitmap = kept[id] ?: ImageBitmap.imageResource(resources, id).also { kept[id] = it }
+
+    fun warm(resources: android.content.res.Resources) {
+        val icons = listOf(R.drawable.ic_logo_badge) + ALL
+        for (id in icons) runCatching { get(resources, id).prepareToDraw() }
+    }
+
+    private val ALL get() = listOf(
+        R.drawable.woven_home, R.drawable.woven_search, R.drawable.woven_shorts, R.drawable.woven_subscriptions,
+        R.drawable.woven_library, R.drawable.woven_history, R.drawable.woven_downloads, R.drawable.woven_settings,
+        R.drawable.woven_about, R.drawable.woven_account, R.drawable.woven_backup, R.drawable.woven_bells,
+        R.drawable.woven_captions, R.drawable.woven_content, R.drawable.woven_dearrow, R.drawable.woven_engine,
+        R.drawable.woven_fashion, R.drawable.woven_favorites, R.drawable.woven_gaming, R.drawable.woven_general,
+        R.drawable.woven_gestures, R.drawable.woven_later, R.drawable.woven_learning, R.drawable.woven_liked,
+        R.drawable.woven_listen, R.drawable.woven_live, R.drawable.woven_movies, R.drawable.woven_music,
+        R.drawable.woven_network, R.drawable.woven_news, R.drawable.woven_offline, R.drawable.woven_player,
+        R.drawable.woven_playlists, R.drawable.woven_podcasts, R.drawable.woven_privacy, R.drawable.woven_ryd,
+        R.drawable.woven_sponsorblock, R.drawable.woven_sports, R.drawable.woven_trending, R.drawable.woven_window,
+    )
+}
+
+@Composable
+internal fun wovenPicture(@DrawableRes icon: Int): ImageBitmap {
+    val resources = LocalResources.current
+    return remember(icon) { WovenPictures.get(resources, icon) }
+}
+
 /** One stitched icon. Its colours are its own, so it takes no tint. */
 @Composable
 fun WovenIcon(@DrawableRes icon: Int, size: Dp, modifier: Modifier = Modifier, desc: String? = null) {
-    val resources = LocalResources.current
-    val picture = remember(icon, resources) { ImageBitmap.imageResource(resources, icon) }
-    Image(picture, desc, modifier.size(size), filterQuality = FilterQuality.High)
+    Image(wovenPicture(icon), desc, modifier.size(size), filterQuality = FilterQuality.High)
 }

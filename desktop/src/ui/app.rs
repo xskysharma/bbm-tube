@@ -569,6 +569,8 @@ pub enum Dialog {
     Confirm { title: String, body: String, confirm: String, on_confirm: Arc<dyn Fn(&mut Window, &mut App)> },
     /// a newer version is on GitHub
     Update,
+    /// what to save of a video: its quality, the kind of file or only the sound
+    Download(VideoItem),
 }
 
 /// State of the TV device-code sign-in shown in the sign-in dialog.
@@ -770,6 +772,30 @@ fn after_account_change(cx: &mut App) {
     })
     .detach();
 }
+
+/// Asks what to download, starting from the choice made the last time.
+pub fn open_download_dialog(v: VideoItem, window: &mut Window, cx: &mut App) {
+    let format = store::kv_get("download_choice").unwrap_or_else(|| "mp4".into());
+    cx.set_global(DownloadChoice(DOWNLOAD_CHOICES.iter().map(|c| c.0).find(|f| *f == format).unwrap_or("mp4")));
+    open_dialog(Dialog::Download(v), window, cx);
+}
+
+/// The format picked in the download dialog.
+struct DownloadChoice(&'static str);
+impl Global for DownloadChoice {}
+
+/// The dialog's choices: (format of `downloads::FORMATS`, name, note, group).
+const DOWNLOAD_CHOICES: &[(&str, &str, &str, &str)] = &[
+    ("mp4", "1080p", "Full HD", "MP4"),
+    ("mp4-720", "720p", "HD", "MP4"),
+    ("mp4-480", "480p", "Standard", "MP4"),
+    ("mp4-360", "360p", "Small file", "MP4"),
+    ("best", "Best", "Up to 4K", "Any"),
+    ("1080", "1080p", "Full HD", "Any"),
+    ("720", "720p", "HD", "Any"),
+    ("480", "480p", "Standard", "Any"),
+    ("audio", "Sound only", "The best sound the video has", "Sound"),
+];
 
 pub fn open_save_dialog(v: VideoItem, window: &mut Window, cx: &mut App) {
     if crate::incognito::active() {
@@ -4631,11 +4657,142 @@ impl AppView {
         div().flex().flex_col().child(hero).child(body).into_any_element()
     }
 
+    fn render_download(&self, v: &VideoItem, cx: &mut Context<Self>) -> AnyElement {
+        let p = pal(cx);
+        let chosen = cx.try_global::<DownloadChoice>().map(|c| c.0).unwrap_or("mp4");
+        let accent = crate::ui::app_icon::icon_accent(store::settings_snapshot().accent);
+        let [c0, _, c2] = crate::ui::app_icon::accent_stops(accent);
+        let tile = |format: &'static str, name: &'static str, note: &'static str, cx: &mut Context<Self>| {
+            let on = format == chosen;
+            div()
+                .id(SharedString::from(format!("dl-{format}")))
+                .flex_1()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .h(px(58.))
+                .rounded(px(14.))
+                .border_1()
+                .cursor_pointer()
+                .border_color(if on { rgb(c0).into() } else { p.text.opacity(0.10) })
+                .bg(if on { Hsla::from(rgb(c0)).opacity(0.24) } else { p.text.opacity(0.06) })
+                .hover(move |s| s.bg(if on { Hsla::from(rgb(c0)).opacity(0.30) } else { p.hover }))
+                .child(div().text_base().font_weight(FontWeight::BOLD).text_color(p.text).child(t(name)))
+                .child(div().text_xs().text_color(p.text2).child(t(note)))
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    cx.set_global(DownloadChoice(format));
+                    cx.notify();
+                }))
+        };
+        let group = |title: &'static str, note: &'static str, key: &'static str, cx: &mut Context<Self>| {
+            let mut row = div().flex().gap_2().flex_none();
+            for &(format, name, detail, _) in DOWNLOAD_CHOICES.iter().filter(|c| c.3 == key) {
+                row = row.child(tile(format, name, detail, cx));
+            }
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .gap_2()
+                .child(
+                    div()
+                        .flex()
+                        .gap_2()
+                        .text_xs()
+                        .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(t(title)))
+                        .child(div().text_color(p.text2).child(t(note))),
+                )
+                .child(row)
+        };
+        let s = store::settings_snapshot();
+        let folder = if s.download_dir_chosen { s.download_dir.clone() } else { t("You choose the folder once, next").to_string() };
+        let mut texts = div().flex().flex_none().gap_2();
+        for &(format, label) in crate::downloads::TRANSCRIPTS {
+            let video = v.clone();
+            texts = texts.child(pill(SharedString::from(format!("dl-{format}")), Some("captions"), label, cx).on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
+                this.dialog = None;
+                cx.notify();
+                crate::ui::transcript_menu::open_picker(ev.position(), &video, format, window, cx);
+            })));
+        }
+        let video = v.clone();
+        let picture = v.thumbnail.clone();
+        div()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .gap_4()
+            .p_6()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_4()
+                    .flex_none()
+                    .child(crate::ui::cards::thumbnail(v, picture, px(150.), px(84.), px(12.), cx))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(div().text_xl().font_weight(FontWeight::BOLD).text_color(p.text).child(t("Download")))
+                            .child(div().text_sm().text_color(p.text).line_clamp(2).child(v.title.clone()))
+                            .child(div().text_xs().text_color(p.text2).truncate().child(v.channel_name.clone())),
+                    )
+                    .child(div().self_start().child(icon_button("dl-close", "x", cx).on_click(cx.listener(|this, _, _, cx| {
+                        this.dialog = None;
+                        cx.notify();
+                    })))),
+            )
+            // scrolls in a low window, so the button below is always in view
+            .child(
+                div()
+                    .id("dl-options")
+                    .flex()
+                    .flex_col()
+                    .gap_4()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(group("MP4", "Plays everywhere", "MP4", cx))
+                    .child(group("Best picture", "Newer codecs, for players that know them", "Any", cx))
+                    .child(group("Sound", "", "Sound", cx))
+                    .child(texts)
+                    .child(div().flex().flex_none().items_center().gap_2().text_xs().text_color(p.text2).child(icon("folder").size_4().text_color(p.text2)).child(div().flex_1().truncate().child(folder)))
+            )
+            .child(
+                div()
+                    .id("dl-go")
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap_2()
+                    .h(px(48.))
+                    .flex_none()
+                    .rounded_full()
+                    .cursor_pointer()
+                    .bg(linear_gradient(90., linear_color_stop(rgb(c0), 0.), linear_color_stop(rgb(c2), 1.)))
+                    .hover(|s| s.opacity(0.92))
+                    .active(|s| s.opacity(0.8))
+                    .text_color(white())
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(icon("download").size_4().text_color(white()))
+                    .child(t("Download"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.dialog = None;
+                        store::kv_set("download_choice", chosen);
+                        crate::downloads::start(video.clone(), Some(chosen.into()), cx);
+                        cx.notify();
+                    })),
+            )
+            .into_any_element()
+    }
+
     fn render_dialog(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let p = pal(cx);
         let d = self.dialog.as_ref()?;
         let wide = matches!(d, Dialog::SignIn | Dialog::WebSignIn);
-        let hero = matches!(d, Dialog::Update);
+        let hero = matches!(d, Dialog::Update | Dialog::Download(_));
+        let asks = matches!(d, Dialog::Download(_));
         let body: AnyElement = match d {
             Dialog::SignIn => self.render_sign_in(cx),
             Dialog::WebSignIn => self.render_web_sign_in(cx),
@@ -4828,6 +4985,7 @@ impl AppView {
                 )
                 .into_any_element(),
             Dialog::Update => self.render_update(cx),
+            Dialog::Download(v) => self.render_download(v, cx),
             Dialog::Confirm { title, body, confirm, .. } => div()
                 .flex()
                 .flex_col()
@@ -4865,7 +5023,8 @@ impl AppView {
                             .w(px(if hero { 520. } else if wide { 420. } else { 380. }))
                             .max_h(px(if hero { 640. } else { 520. }))
                             .when(!hero, |d| d.overflow_y_scroll().p_5())
-                            .when(hero, |d| d.overflow_hidden())
+                            .when(hero, |d| d.flex().flex_col().overflow_hidden())
+                            .when(asks, |d| d.max_h(relative(0.94)))
                             .rounded(px(if hero { 20. } else { 12. }))
                             .map(|d| p.panel(d))
                             .shadow_2xl()
@@ -5187,6 +5346,16 @@ pub fn toggle_maximize(window: &mut Window) {
 
 /// Release notes without their "Download" section (the app installs the update itself).
 fn strip_download_section(notes: &str) -> String {
+    // our own releases have the changes under a heading: the dialog needs nothing else
+    let news: Vec<&str> = notes
+        .lines()
+        .skip_while(|l| !(l.starts_with("## ") && l.to_lowercase().replace('\u{2019}', "'").contains("what's new")))
+        .skip(1)
+        .take_while(|l| !l.starts_with("## "))
+        .collect();
+    if news.iter().any(|l| !l.trim().is_empty()) {
+        return news.join("\n").trim().to_string();
+    }
     let mut out = Vec::new();
     let mut skipping = false;
     for line in notes.lines() {

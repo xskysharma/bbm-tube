@@ -1,53 +1,128 @@
 package com.streamtube.app.ui.components
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.horizontalScroll
+import android.text.format.Formatter
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import com.streamtube.app.ui.components.GlassSheet
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil3.compose.AsyncImage
 import com.streamtube.app.data.innertube.J
 import com.streamtube.app.data.innertube.J.get
+import com.streamtube.app.data.model.VideoDetails
 import com.streamtube.app.data.model.VideoItem
 import com.streamtube.app.data.prefs.K
 import com.streamtube.app.data.ytdlp.DownloadFormat
 import com.streamtube.app.data.ytdlp.DownloadPlan
+import com.streamtube.app.download.Folders
 import com.streamtube.app.ui.LocalActions
 import com.streamtube.app.ui.LocalContainer
 import com.streamtube.app.ui.LocalSettings
+import com.streamtube.app.ui.LocalTelevision
+import com.streamtube.app.ui.theme.StreamTubeTheme
+import com.streamtube.app.util.Format
 import kotlinx.coroutines.launch
+
+/** What can be had of a video that is open in the player: its heights, and how large each file gets. */
+internal class DownloadChoices(private val d: VideoDetails?) {
+    private fun tier(h: Int) = HEIGHTS.minBy { kotlin.math.abs(it - h) }
+    private val offered = d?.videoStreams.orEmpty().filter { it.height > 0 }.groupBy { tier(if (it.width in 1 until it.height) it.width else it.height) }
+
+    /** Largest first. Everything when the video isn't known yet. */
+    val heights: List<Int> = HEIGHTS.filter { it in offered }.ifEmpty { HEIGHTS }
+
+    /** The height a wish for [wanted] ends up with: the closest one that isn't above it. */
+    fun closest(wanted: Int): Int = heights.firstOrNull { it <= wanted } ?: heights.last()
+
+    /** Bytes, or null when YouTube doesn't say. */
+    fun size(format: DownloadFormat, height: Int): Long? {
+        val sounds = d?.audioStreams.orEmpty().filter { it.contentLength > 0 }
+        val sound = when (format) {
+            DownloadFormat.M4a, DownloadFormat.Mp4 -> sounds.filter { "mp4" in it.mimeType }
+            else -> sounds.filter { "webm" in it.mimeType }
+        }.ifEmpty { sounds }.maxOfOrNull { it.contentLength }
+        // An MP3 is made anew, at about 245 kbit/s.
+        if (format == DownloadFormat.Mp3) return d?.durationSec?.takeIf { it > 0 }?.let { it * 245_000 / 8 }
+        if (format.audio) return sound
+        val pictures = offered[height].orEmpty().filter { it.contentLength > 0 }
+        val picture = when {
+            format == DownloadFormat.Mp4 && height <= 1080 -> pictures.filter { "avc" in it.codec }
+            format == DownloadFormat.Mp4 -> pictures.filter { "mp4" in it.mimeType }
+            else -> pictures.filter { "avc" !in it.codec }
+        }.ifEmpty { pictures }.maxOfOrNull { it.contentLength } ?: return null
+        return picture + (sound ?: 0)
+    }
+
+    companion object { val HEIGHTS = listOf(4320, 2160, 1440, 1080, 720, 480, 360, 240, 144) }
+}
 
 /** Pick what to download. A link to another site has the link as its id, and yt-dlp looks it up. */
 @Composable
@@ -55,9 +130,13 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
     val c = LocalContainer.current
     val s = LocalSettings.current
     val actions = LocalActions.current
+    val scope = rememberCoroutineScope()
     val otherSite = video.id.contains("://")
-    var format by remember { mutableStateOf(if (s.dlAudioOnly) DownloadFormat.M4a else DownloadFormat.of(s.dlFormat)) }
-    var quality by remember { mutableIntStateOf(s.dlQuality) }
+    var videoFormat by remember { mutableStateOf(DownloadFormat.of(s.dlFormat).takeIf { !it.audio } ?: DownloadFormat.Mp4) }
+    var audioFormat by remember { mutableStateOf(DownloadFormat.of(s.dlFormat).takeIf { it.audio } ?: DownloadFormat.M4a) }
+    var audio by remember { mutableStateOf(s.dlAudioOnly || DownloadFormat.of(s.dlFormat).audio) }
+    val choices = remember(video.id) { DownloadChoices(c.player.state.value.details?.takeIf { it.id == video.id }) }
+    var quality by remember { mutableIntStateOf(choices.closest(s.dlQuality)) }
     var subtitles by remember { mutableStateOf(s.dlSubtitles) }
     var cut by remember { mutableStateOf(s.dlCutSponsors) }
     var picked by remember { mutableStateOf(batch.map { it.id }.toSet()) }
@@ -71,77 +150,286 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
             )
         }.onFailure { value = video.copy(channelName = it.message ?: "yt-dlp can't read this link") }
     }
-    GlassSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
-            Text(if (batch.isEmpty()) "Download" else "Download ${picked.size} of ${batch.size} videos", style = MaterialTheme.typography.titleLarge)
-            Text(found.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (otherSite) Text(found.channelName.ifBlank { "Looking up this link…" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (batch.isNotEmpty()) {
-                Row {
-                    TextButton(onClick = { picking = !picking }) { Text(if (picking) "Hide the list" else "Choose videos") }
-                    if (picking) TextButton(onClick = { picked = if (picked.isEmpty()) batch.map { it.id }.toSet() else emptySet() }) { Text(if (picked.isEmpty()) "Select all" else "Select none") }
-                }
-                // The list has a height of its own, so it can scroll inside the sheet.
-                if (picking) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
-                    items(batch) { v ->
-                        val on = v.id in picked
-                        Row(
-                            Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox) { picked = if (on) picked - v.id else picked + v.id },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(on, null, Modifier.padding(12.dp))
-                            Text(v.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
+    val format = if (audio) audioFormat else videoFormat
+
+    fun start(close: () -> Unit) {
+        val plan = DownloadPlan(format, quality, subtitles && !format.audio, cut && !otherSite)
+        val item = found
+        val chosen = batch.filter { it.id in picked }
+        // The app scope: closing the sheet would cancel a scope of its own before the download is queued.
+        c.scope.launch {
+            c.settings.set(K.dlFormat, format.key)
+            c.settings.set(K.dlSubtitles, subtitles)
+            c.settings.set(K.dlCutSponsors, cut)
+            if (batch.isEmpty()) c.downloads.enqueue(item, plan) else c.downloads.enqueueAll(chosen, plan)
+        }
+        actions.toast(if (batch.isEmpty()) "Download started" else "${chosen.size} downloads queued", "View") { actions.openDownloads() }
+        close()
+    }
+
+    val head = @Composable { modifier: Modifier, tall: Boolean ->
+        DownloadHead(if (batch.isEmpty()) found else found.copy(thumbnail = batch.first().thumbnail), if (batch.isEmpty()) null else "${picked.size} of ${batch.size} videos", if (otherSite) found.channelName.ifBlank { "Looking up this link\u2026" } else found.channelName, tall, modifier)
+    }
+    val options = @Composable {
+        if (batch.isNotEmpty()) VideoPicker(batch, picked, picking, { picking = !picking }) { picked = it }
+        Segments(audio) { audio = it }
+        // Both sides are measured and one is shown, so the sheet keeps its height when they change places.
+        Stacked(if (audio) 1 else 0,
+            {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Label("Quality")
+                    Tiles(choices.heights, 3) { h, m ->
+                        Tile(heightName(h), choices.size(videoFormat, h)?.let { fileSize(it) } ?: heightNote(h), h == quality, m) { quality = h }
+                    }
+                    Label("File")
+                    Tiles(listOf(DownloadFormat.Mp4, DownloadFormat.Best), 2) { f, m ->
+                        Tile(if (f == DownloadFormat.Mp4) "MP4" else "MKV", if (f == DownloadFormat.Mp4) "Plays everywhere" else "Best picture and sound", f == videoFormat, m) { videoFormat = f }
                     }
                 }
-            }
-            Spacer(Modifier.height(8.dp))
-            DownloadFormat.entries.forEach { f ->
-                Row(Modifier.fillMaxWidth().clickable { format = f }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(format == f, { format = f })
-                    Column {
-                        Text(f.label, style = MaterialTheme.typography.bodyLarge)
-                        Text(f.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            },
+            {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Label("Sound")
+                    listOf(DownloadFormat.M4a, DownloadFormat.Opus, DownloadFormat.Mp3).forEach { f ->
+                        Tile(f.label.removeSuffix(" audio"), listOfNotNull(f.detail, choices.size(f, 0)?.let { fileSize(it) }).joinToString(" \u2022 "), f == audioFormat, Modifier.fillMaxWidth(), wide = true) { audioFormat = f }
                     }
                 }
-            }
-            if (!format.audio) {
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HEIGHTS.forEach { h -> FilterChip(quality == h, { quality = h }, { Text(if (h == 4320) "8K" else if (h == 2160) "4K" else "${h}p") }) }
+            },
+        )
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))) {
+            // Stays in its place for sound too, only out of use, so nothing moves.
+            Option("Subtitles in the file", "English and the original language", subtitles && !audio, enabled = !audio) { subtitles = it }
+            if (!otherSite) Option("Cut out sponsors", "The parts SponsorBlock users marked", cut) { cut = it }
+        }
+        SaveTo()
+    }
+    val button = @Composable { close: () -> Unit ->
+        val size = choices.size(format, quality)
+        MainPill(
+            when { batch.isNotEmpty() -> "Download ${picked.size} videos"; size != null -> "Download \u2022 ${fileSize(size)}"; else -> "Download" },
+            if (audio) audioFormat.label.removeSuffix(" audio") else "${heightName(quality)} ${if (videoFormat == DownloadFormat.Mp4) "MP4" else "MKV"}",
+            enabled = batch.isEmpty() || picked.isNotEmpty(),
+        ) { start(close) }
+    }
+
+    val screen = LocalConfiguration.current
+    if (LocalTelevision.current || (screen.screenWidthDp > screen.screenHeightDp && screen.screenHeightDp < 560)) {
+        // Wide and low: the video stands beside the choices.
+        Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+            GlassCard(Modifier.padding(horizontal = 24.dp, vertical = 16.dp).widthIn(max = 820.dp).fillMaxWidth()) {
+                Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                    Column(Modifier.weight(0.40f)) {
+                        head(Modifier.weight(1f, fill = false), true)
+                        Box(Modifier.padding(top = 14.dp)) { button(onDismiss) }
+                    }
+                    Column(Modifier.weight(0.60f).verticalScroll(rememberScrollState()).remoteLands(), verticalArrangement = Arrangement.spacedBy(14.dp)) { options() }
                 }
-                Text("If a video doesn't have this quality, the closest lower one is used.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Option("Put subtitles in the file", "English and the original language, when there are any", subtitles) { subtitles = it }
             }
-            if (!otherSite) Option("Cut out sponsors", "Removes the parts SponsorBlock users marked", cut) { cut = it }
-            FolderRow()
-            Spacer(Modifier.height(12.dp))
-            Button(enabled = batch.isEmpty() || picked.isNotEmpty(), onClick = {
-                val plan = DownloadPlan(format, quality, subtitles && !format.audio, cut && !otherSite)
-                val item = found
-                val chosen = batch.filter { it.id in picked }
-                // The app scope: closing the sheet would cancel a scope of its own before the download is queued.
-                c.scope.launch {
-                    c.settings.set(K.dlFormat, format.key)
-                    c.settings.set(K.dlSubtitles, subtitles)
-                    c.settings.set(K.dlCutSponsors, cut)
-                    if (batch.isEmpty()) c.downloads.enqueue(item, plan) else c.downloads.enqueueAll(chosen, plan)
-                }
-                actions.toast(if (batch.isEmpty()) "Download started" else "${chosen.size} downloads queued", "View") { actions.openDownloads() }
-                onDismiss()
-            }, modifier = Modifier.fillMaxWidth()) { Text("Download") }
+        }
+    } else {
+        val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val close: () -> Unit = { scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() } }
+        GlassSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+            Column(Modifier.navigationBarsPadding().padding(horizontal = 18.dp)) {
+                head(Modifier.padding(bottom = 14.dp), false)
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) { options() }
+                // Outside the part that scrolls: always in view.
+                Box(Modifier.padding(top = 14.dp, bottom = 14.dp)) { button(close) }
+            }
         }
     }
 }
 
-private val HEIGHTS = listOf(4320, 2160, 1440, 1080, 720, 480, 360, 240, 144)
+private fun heightName(h: Int) = when (h) { 4320 -> "8K"; 2160 -> "4K"; else -> "${h}p" }
+private fun heightNote(h: Int) = when (h) { 4320 -> "4320p"; 2160 -> "2160p"; 1440 -> "Quad HD"; 1080 -> "Full HD"; 720 -> "HD"; 480 -> "Standard"; 360 -> "Small"; 240 -> "Smaller"; else -> "Smallest" }
 
 @Composable
-private fun Option(title: String, detail: String, on: Boolean, set: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { set(!on) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun fileSize(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
+
+/** A dialog's body, of glass when the glass theme is on. */
+@Composable
+internal fun GlassCard(modifier: Modifier, content: @Composable () -> Unit) {
+    val glass = LocalGlass.current
+    val shape = RoundedCornerShape(28.dp)
+    if (glass == null) Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)) { content() }
+    else OnGlass { Box(modifier.glass(glass, shape)) { content() } }
+}
+
+@Composable
+private fun DownloadHead(video: VideoItem, count: String?, from: String, tall: Boolean, modifier: Modifier) {
+    val picture = @Composable { m: Modifier ->
+        Box(m.aspectRatio(16f / 9f).clip(RoundedCornerShape(if (tall) 18.dp else 12.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))) {
+            if (video.thumbnail.isNotEmpty()) AsyncImage(video.thumbnail, null, Modifier.fillMaxWidth().aspectRatio(16f / 9f), contentScale = ContentScale.Crop)
+            else Icon(Icons.Rounded.Download, null, Modifier.align(Alignment.Center).size(26.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (video.durationSec > 0) Text(Format.duration(video.durationSec), Modifier.align(Alignment.BottomEnd).padding(5.dp).clip(RoundedCornerShape(6.dp)).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.78f)).padding(horizontal = 5.dp, vertical = 1.dp),
+                color = androidx.compose.ui.graphics.Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
-        Switch(on, set)
+    }
+    val words = @Composable {
+        Text("Download", Modifier.semantics { heading() }, color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(video.title, Modifier.padding(top = 2.dp), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 19.sp, maxLines = if (tall) 3 else 2, overflow = TextOverflow.Ellipsis)
+        val line = count ?: from
+        if (line.isNotBlank()) Text(line, Modifier.padding(top = 1.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    if (tall) Column(modifier) { picture(Modifier.weight(1f, fill = false)); Column(Modifier.padding(top = 12.dp)) { words() } }
+    else Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { picture(Modifier.width(128.dp)); Column(Modifier.padding(start = 14.dp).weight(1f)) { words() } }
+}
+
+@Composable
+private fun Label(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+
+/** False inside the side that is only measured: a remote must not find its buttons. */
+private val LocalInUse = compositionLocalOf { true }
+
+/** Measures every side and shows the [shown] one; the others can't be seen, pressed or read aloud. */
+@Composable
+private fun Stacked(shown: Int, vararg sides: @Composable () -> Unit) {
+    val all = sides.mapIndexed { i, side ->
+        @Composable {
+            CompositionLocalProvider(LocalInUse provides (i == shown)) { Box(if (i == shown) Modifier else Modifier.clearAndSetSemantics {}) { side() } }
+        }
+    }
+    Layout(contents = all, Modifier.fillMaxWidth()) { measured, limits ->
+        val placed = measured.map { side -> side.map { it.measure(limits) } }
+        val h = placed.maxOf { side -> side.maxOfOrNull { it.height } ?: 0 }
+        layout(limits.maxWidth, h) { placed[shown].forEach { it.placeRelative(0, 0) } }
+    }
+}
+
+@Composable
+private fun Segments(audio: Boolean, pick: (Boolean) -> Unit) {
+    val glow = StreamTubeTheme.extra.glow
+    val ink = MaterialTheme.colorScheme.onSurface
+    val at = animateFloatAsState(if (audio) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "segment")
+    Row(
+        Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(ink.copy(alpha = 0.08f)).drawBehind {
+            val m = 4.dp.toPx()
+            val w = size.width / 2
+            val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) w * (1f - at.value) else w * at.value
+            drawRoundRect(Brush.linearGradient(glow, Offset(left, 0f), Offset(left + w, size.height)), Offset(left + m, m), Size(w - 2 * m, size.height - 2 * m), CornerRadius(size.height / 2))
+        },
+    ) {
+        @Composable fun side(on: Boolean, icon: ImageVector, text: String, value: Boolean) {
+            val colour by animateColorAsState(if (on) MaterialTheme.colorScheme.onPrimary else ink, label = "segmentText")
+            Row(Modifier.weight(1f).height(48.dp).pressable(onClick = { pick(value) }, corner = 24.dp, highlight = false, role = Role.Tab).semantics { selected = on }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, Modifier.size(19.dp), tint = colour)
+                Text(text, Modifier.padding(start = 7.dp), color = colour, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        side(!audio, Icons.Rounded.Videocam, "Video", false)
+        side(audio, Icons.Rounded.MusicNote, "Sound only", true)
+    }
+}
+
+@Composable
+private fun <T> Tiles(all: List<T>, across: Int, tile: @Composable (T, Modifier) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        all.chunked(across).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { tile(it, Modifier.weight(1f)) }
+                repeat(across - row.size) { Box(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tile(name: String, note: String, on: Boolean, modifier: Modifier, wide: Boolean = false, onClick: () -> Unit) {
+    val glow = StreamTubeTheme.extra.glow
+    val ink = MaterialTheme.colorScheme.onSurface
+    val lit by animateFloatAsState(if (on) 1f else 0f, label = "tile")
+    val shape = RoundedCornerShape(16.dp)
+    val body = modifier.pressable(onClick = onClick, enabled = LocalInUse.current, corner = 16.dp, role = Role.RadioButton).semantics { selected = on }.clip(shape).background(ink.copy(alpha = 0.06f))
+        .drawBehind { drawRect(Brush.linearGradient(glow), alpha = 0.26f * lit) }
+        // The edge keeps its width, so choosing moves nothing.
+        .border(1.5.dp, if (on) Brush.linearGradient(glow) else Brush.linearGradient(listOf(ink.copy(alpha = 0.10f), ink.copy(alpha = 0.10f))), shape)
+    if (wide) Row(body.heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(name, color = ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+            Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, lineHeight = 16.sp)
+        }
+        Icon(if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, Modifier.padding(start = 10.dp).size(22.dp), tint = if (on) ink else ink.copy(alpha = 0.4f))
+    } else Column(body.heightIn(min = 56.dp).padding(horizontal = 6.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Text(name, color = ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.5.sp, maxLines = 1, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun Option(title: String, detail: String, on: Boolean, enabled: Boolean = true, set: (Boolean) -> Unit) {
+    val faint = if (enabled) 1f else 0.45f
+    Row(Modifier.fillMaxWidth().pressable(onClick = { set(!on) }, enabled = enabled, corner = 18.dp, role = Role.Switch).semantics { toggleableState = ToggleableState(on) }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = MaterialTheme.colorScheme.onSurface.copy(alpha = faint), fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+            Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = faint), fontSize = 12.5.sp, lineHeight = 16.sp)
+        }
+        Switch(on, null, Modifier.padding(start = 10.dp), enabled = enabled)
+    }
+}
+
+/** Where the file goes, in one line that opens the folder picker. */
+@Composable
+private fun SaveTo() {
+    val s = LocalSettings.current
+    val context = LocalContext.current
+    val pick = rememberFolderPicker()
+    val reachable = s.dlFolder.isEmpty() || Folders.usable(context, s.dlFolder)
+    val free by produceState<Long?>(null, s.dlFolder) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Folders.freeSpace(context, s.dlFolder) } }
+    val place = when {
+        !reachable || (s.dlFolder.isEmpty() && s.dlPublicFolder) -> "Download \u203A BBM-Tube"
+        s.dlFolder.isNotEmpty() -> Folders.name(context, s.dlFolder)
+        else -> "BBM-Tube's own folder"
+    }
+    Row(
+        Modifier.fillMaxWidth().pressable(onClick = pick, corner = 18.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)).padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Folder, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(place, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // One line from the start, so the free space moves nothing when it is known.
+            Text(if (!reachable) "The chosen folder can't be reached" else free?.takeIf { it > 0 }?.let { "${fileSize(it)} free" } ?: "Phone storage or SD card", color = if (reachable) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error, fontSize = 12.5.sp, maxLines = 1)
+        }
+        Text("Change", color = MaterialTheme.colorScheme.primary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun MainPill(label: String, chosen: String, enabled: Boolean, onClick: () -> Unit) {
+    val glow = StreamTubeTheme.extra.glow
+    val ink = MaterialTheme.colorScheme.onPrimary
+    Row(
+        Modifier.fillMaxWidth().height(54.dp).pressable(onClick = onClick, enabled = enabled, corner = 27.dp).clip(CircleShape)
+            .drawBehind { drawRect(Brush.linearGradient(glow), alpha = if (enabled) 1f else 0.35f) }.padding(start = 20.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Download, null, Modifier.size(22.dp), tint = ink)
+        Text(label, Modifier.weight(1f).padding(start = 10.dp), color = ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(chosen, Modifier.clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.30f)).padding(horizontal = 12.dp, vertical = 7.dp), color = androidx.compose.ui.graphics.Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** A playlist's videos, to leave some out. */
+@Composable
+private fun VideoPicker(batch: List<VideoItem>, picked: Set<String>, open: Boolean, toggle: () -> Unit, set: (Set<String>) -> Unit) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(ink.copy(alpha = 0.06f))) {
+        Row(Modifier.fillMaxWidth().height(46.dp).padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (open) "Hide the list" else "Choose videos", Modifier.weight(1f).pressable(onClick = toggle), color = ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+            if (open) Text(if (picked.isEmpty()) "Select all" else "Select none", Modifier.pressable(onClick = { set(if (picked.isEmpty()) batch.map { it.id }.toSet() else emptySet()) }).padding(8.dp), color = MaterialTheme.colorScheme.primary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+        }
+        // The list has a height of its own, so it can scroll inside the sheet.
+        if (open) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
+            items(batch) { v ->
+                val on = v.id in picked
+                Row(
+                    Modifier.fillMaxWidth().pressable(onClick = { set(if (on) picked - v.id else picked + v.id) }, role = Role.Checkbox).semantics { toggleableState = ToggleableState(on) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, Modifier.size(22.dp), tint = if (on) MaterialTheme.colorScheme.primary else ink.copy(alpha = 0.4f))
+                    Text(v.title, Modifier.padding(start = 12.dp), color = ink, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
     }
 }

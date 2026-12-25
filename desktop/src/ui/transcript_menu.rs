@@ -27,7 +27,6 @@ pub(super) fn open_picker(
 struct TrackMenu {
     video: VideoItem,
     format: &'static str,
-    anchor: Point<Pixels>,
     tracks: Load<Vec<Choice>>,
     search: Entity<InputState>,
     scroll: ScrollHandle,
@@ -91,7 +90,6 @@ impl TrackMenu {
         Self {
             video,
             format,
-            anchor,
             tracks: Load::Loading,
             search,
             scroll: ScrollHandle::new(),
@@ -127,12 +125,8 @@ impl Render for TrackMenu {
                 .child(icon("arrow-left").size_4().text_color(p.text))
                 .child(t("Back"))
                 .on_click(cx.listener(|this, _, window, cx| {
-                    open_menu(
-                        this.anchor,
-                        super::cards::download_menu_items(&this.video, this.anchor),
-                        window,
-                        cx,
-                    )
+                    cx.set_global(OpenMenu(None));
+                    crate::ui::app::open_download_dialog(this.video.clone(), window, cx);
                 })),
         );
         let tracks = match &self.tracks {

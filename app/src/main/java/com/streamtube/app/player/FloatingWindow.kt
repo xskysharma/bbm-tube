@@ -10,9 +10,11 @@ import android.graphics.Outline
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.provider.Settings
 import android.view.GestureDetector
+import android.view.KeyEvent
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.TextureView
@@ -29,6 +31,7 @@ import com.streamtube.app.AppContainer
 import com.streamtube.app.MainActivity
 import com.streamtube.app.R
 import com.streamtube.app.data.prefs.K
+import com.streamtube.app.ui.isTelevision
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,6 +67,9 @@ enum class WindowSize(val key: String, val label: String, val share: Float) {
  * The app's own small window over other apps. Android decides the size of its picture-in-picture
  * window by itself; this one comes in three sizes, moves anywhere and has every control on it.
  * It needs the "Display over other apps" permission; without it Android's window is used.
+ *
+ * On a TV it listens to the remote for a few seconds after it opens from the app, and again after the
+ * remote's Play/Pause key; then the keys go back to the app underneath.
  */
 class FloatingWindow(private val c: AppContainer) {
     private var window: Shown? = null
@@ -71,15 +77,20 @@ class FloatingWindow(private val c: AppContainer) {
     /** While true, the player in the app gives up the picture to the window. */
     val shown: StateFlow<Boolean> = _shown.asStateFlow()
 
+    private val television = c.context.isTelevision()
+    /** Whether Android has a picture-in-picture window of its own; many TVs with little memory have none. */
+    private val androidHasOne = c.context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
     /** The size chosen in Settings; null leaves the window to Android. */
-    val size: WindowSize? get() = WindowSize.of(c.settings.current.pipSize)
+    val size: WindowSize? get() = WindowSize.of(c.settings.current.pipSize) ?: WindowSize.Medium.takeIf { television && !androidHasOne }
     val allowed: Boolean get() = Settings.canDrawOverlays(c.context)
     val ready: Boolean get() = size != null && allowed
 
-    fun show(): Boolean {
+    /** [byRemote]: opened with a button in the app, so the remote starts on the window's buttons. */
+    fun show(byRemote: Boolean = false): Boolean {
         if (window != null) return true
         val chosen = size?.takeIf { allowed } ?: return false
-        val shown = runCatching { Shown(chosen).also { it.open() } }.getOrNull() ?: return false
+        val shown = runCatching { Shown(chosen).also { it.open(byRemote) } }.getOrNull() ?: return false
         window = shown
         c.player.inPictureInPicture = true
         _shown.value = true
@@ -95,7 +106,7 @@ class FloatingWindow(private val c: AppContainer) {
         _shown.value = false
     }
 
-    private fun stopAndHide() { c.player.player.pause(); hide() }
+    private fun stopAndHide() { if (television) c.player.stop() else c.player.player.pause(); hide() }
 
     private fun listenOnly() {
         c.player.keepInBackground = true
@@ -123,10 +134,20 @@ class FloatingWindow(private val c: AppContainer) {
         private val play = button(R.drawable.ic_widget_pause, "Pause", 48) { c.player.togglePlay() }
         private val back = button(R.drawable.ic_window_back, "Back 10 seconds", 40) { c.player.seekBy(-10_000) }
         private val forward = button(R.drawable.ic_window_forward, "Forward 10 seconds", 40) { c.player.seekBy(10_000) }
+        private var sizeButton: View? = null
         private val controls = FrameLayout(context)
-        private val root = FrameLayout(context)
+        private val root = object : FrameLayout(context) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (television && event.keyCode == KeyEvent.KEYCODE_BACK) {
+                    if (event.action == KeyEvent.ACTION_UP) { removeCallbacks(hideControls); hideControls.run() }
+                    return true
+                }
+                if (event.action == KeyEvent.ACTION_DOWN) wake()
+                return super.dispatchKeyEvent(event)
+            }
+        }
         private val line = View(context)
-        private val hideControls = Runnable { controls.animate().alpha(0f).setDuration(180).withEndAction { controls.visibility = View.GONE } }
+        private val hideControls = Runnable { listen(false); controls.animate().alpha(0f).setDuration(180).withEndAction { controls.visibility = View.GONE } }
         private val tick = object : Runnable {
             override fun run() { progress(); root.postDelayed(this, 1000) }
         }
@@ -150,7 +171,13 @@ class FloatingWindow(private val c: AppContainer) {
             scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
             val pad = dp(sizeDp) / 5
             setPadding(pad, pad, pad, pad)
-            background = RippleDrawable(android.content.res.ColorStateList.valueOf(0x55FFFFFF), GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x7A101114); setStroke(dp(1), 0x40FFFFFF) }, null)
+            fun disc(fill: Int, edge: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(fill); setStroke(dp(if (television) 2 else 1), edge) }
+            val rest = disc(0x7A101114, 0x40FFFFFF)
+            background = RippleDrawable(android.content.res.ColorStateList.valueOf(0x55FFFFFF), if (!television) rest else StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_focused), disc(c.settings.current.accent.toInt() or (0xFF shl 24), Color.WHITE))
+                addState(intArrayOf(), rest)
+            }, null)
+            if (television) { isFocusable = true; defaultFocusHighlightEnabled = false }
             setOnClickListener { onClick(); wake() }
         }
 
@@ -162,8 +189,8 @@ class FloatingWindow(private val c: AppContainer) {
             fun add(row: LinearLayout, v: View, s: Int, gap: Int) = row.addView(v, LinearLayout.LayoutParams(dp(s), dp(s)).apply { marginStart = dp(gap) })
             add(top, button(R.drawable.ic_window_close, "Stop and close", 32) { stopAndHide() }, 32, 0)
             top.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-            add(top, button(R.drawable.ic_pip_background, "Play in background", 32) { listenOnly() }, 32, 4)
-            add(top, button(R.drawable.ic_window_size, "Size: ${size.label}. Change", 32) { resize(size.next(), remember = true) }, 32, 4)
+            if (!television) add(top, button(R.drawable.ic_pip_background, "Play in background", 32) { listenOnly() }, 32, 4)
+            add(top, button(R.drawable.ic_window_size, "Size: ${size.label}. Change", 32) { resize(size.next(), remember = true) }.also { sizeButton = it }, 32, 4)
             add(top, button(R.drawable.ic_window_open, "Back to BBM-Tube", 32) { backToApp() }, 32, 4)
             controls.addView(top, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { setMargins(dp(6), dp(6), dp(6), 0) })
             val centre = LinearLayout(context).apply { gravity = Gravity.CENTER }
@@ -176,7 +203,7 @@ class FloatingWindow(private val c: AppContainer) {
         }
 
         @SuppressLint("ClickableViewAccessibility")
-        fun open() {
+        fun open(byRemote: Boolean) {
             root.setBackgroundColor(Color.BLACK)
             root.clipToOutline = true
             root.outlineProvider = object : ViewOutlineProvider() {
@@ -190,8 +217,8 @@ class FloatingWindow(private val c: AppContainer) {
             measure()
             val (sw, sh) = screen()
             // Bottom right, clear of the navigation bar, as Android's own window starts.
-            params.x = sw - params.width - dp(12)
-            params.y = sh - params.height - dp(96)
+            params.x = sw - params.width - dp(if (television) 40 else 12)
+            params.y = sh - params.height - dp(if (television) 32 else 96)
             layoutControls()
             root.setOnTouchListener(Drag())
             manager.addView(root, params)
@@ -201,6 +228,8 @@ class FloatingWindow(private val c: AppContainer) {
             playState()
             root.post(tick)
             wake()
+            // Only once it is on screen: Android ignores the change before that.
+            if (byRemote) root.post { listen(true) }
         }
 
         fun close() {
@@ -239,9 +268,11 @@ class FloatingWindow(private val c: AppContainer) {
             if (right) params.x += oldW - params.width
             if (low) params.y += oldH - params.height
             keepInside()
+            val onSize = sizeButton?.isFocused == true
             layoutControls()
             apply()
             root.invalidateOutline()
+            if (onSize) sizeButton?.requestFocus()
             if (remember) c.scope.launch { c.settings.set(K.pipSize, to.key) }
         }
 
@@ -250,7 +281,16 @@ class FloatingWindow(private val c: AppContainer) {
             controls.animate().cancel()
             controls.visibility = View.VISIBLE
             controls.alpha = 1f
-            root.postDelayed(hideControls, 3000)
+            root.postDelayed(hideControls, if (television) 8000 else 3000)
+        }
+
+        /** On a TV: takes the remote's keys, or gives them back to the app underneath. */
+        private fun listen(on: Boolean) {
+            if (!television) return
+            val none = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            params.flags = if (on) params.flags and none.inv() else params.flags or none
+            apply()
+            if (on) play.post { if (!root.hasFocus()) play.requestFocus() }
         }
 
         private fun playState() {
@@ -267,6 +307,9 @@ class FloatingWindow(private val c: AppContainer) {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) = playState()
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (television && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) { wake(); listen(true) }
+        }
         override fun onVideoSizeChanged(videoSize: VideoSize) { if (videoSize.width > 0) root.post { resize(size, remember = false) } }
 
         override fun onConfigurationChanged(newConfig: Configuration) { measure(); keepInside(); layoutControls(); apply() }

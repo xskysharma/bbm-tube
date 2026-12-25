@@ -117,7 +117,7 @@ fun glassRim(dark: Boolean, accent: Color): Brush = Brush.linearGradient(
 
 /** Text colours for things written on glass. */
 @Composable
-private fun OnGlass(content: @Composable () -> Unit) {
+internal fun OnGlass(content: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val look = LocalSettings.current.glassLook
     val dark = scheme.background.luminance() < 0.5f

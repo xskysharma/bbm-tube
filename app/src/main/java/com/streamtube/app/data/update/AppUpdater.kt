@@ -68,11 +68,26 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
 
     fun showDialog(on: Boolean) { _dialog.value = on }
 
-    /** The quiet check at start: at most once a day, and only when there is somewhere to look. */
-    suspend fun checkIfDue() {
+    /** Waiting for the user to let BBM-Tube install apps, on Android's own page. */
+    private var waiting: AppRelease? = null
+    private var lookedAt = 0L
+
+    /**
+     * The quiet check each time the app is opened, so a new version is offered straight away. Coming
+     * back within a quarter of an hour doesn't ask GitHub again, which answers 60 questions an hour.
+     */
+    suspend fun opened() {
+        waiting?.let { r ->
+            waiting = null
+            if (context.packageManager.canRequestPackageInstalls()) { install(r); return }
+        }
         if (!settings.current.checkUpdates || repo.isEmpty() || BuildConfig.DEBUG) return
-        if (System.currentTimeMillis() - settings.current.updateCheckedAt < 86_400_000L) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lookedAt != 0L && now - lookedAt < 15 * 60_000L) return
+        lookedAt = now
         check(manual = false)
+        // Without a connection, the next time the app is opened counts again.
+        if (_state.value is UpdateState.Idle) lookedAt = 0L
     }
 
     suspend fun check(manual: Boolean) {
@@ -94,7 +109,8 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     fun install(release: AppRelease) {
         if (busy) return
         if (!context.packageManager.canRequestPackageInstalls()) {
-            // Android asks once whether BBM-Tube may install apps; Update works when the user comes back.
+            // Android asks once whether BBM-Tube may install apps; the update goes on when the user comes back.
+            waiting = release
             context.startActivity(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
@@ -282,6 +298,14 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
                 line.replace(Regex("^#+ "), "").replace(Regex("^[-*] "), "• ").replace("**", "").replace("`", "")
                     .replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")
             }.replace(Regex("\n{2,}"), "\n").trim()
+
+        /** The changes alone: the points under "What's new", or every point, or the notes as they are. */
+        internal fun highlights(notes: String): List<String> {
+            val lines = notes.lines()
+            val from = lines.indexOfFirst { it.startsWith("What's new", true) }
+            val points = if (from >= 0) lines.drop(from + 1).takeWhile { it.startsWith("•") } else emptyList()
+            return points.ifEmpty { lines.filter { it.startsWith("•") } }.ifEmpty { lines.filter { it.isNotBlank() } }.map { it.removePrefix("•").trim() }
+        }
     }
 }
 

@@ -5,7 +5,6 @@
 
     <!-- Continue watching, in the row of that name on the TV's own home screen. -->
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove" />
     <uses-feature android:name="android.software.leanback" android:required="true" tools:replace="android:required" />
 
     <application android:banner="@drawable/tv_banner_art" tools:replace="android:banner">
