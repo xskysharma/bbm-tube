@@ -908,8 +908,8 @@ impl SettingsPage {
                 cx,
             ))
             .child(row(
-                "Picture-in-picture above other apps",
-                "",
+                "Use floating window for the I shortcut",
+                "The picture-in-picture button always opens above other apps.",
                 switch("pip-always-on-top", s.pip_always_on_top, |s, v| s.pip_always_on_top = v, cx),
                 cx,
             ))
