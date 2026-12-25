@@ -137,6 +137,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
     StreamTubeTheme(settings) {
         val context = LocalContext.current
         val nav = rememberNavController()
+        val television = LocalTelevision.current
         val screenWidth = LocalConfiguration.current.screenWidthDp
         val sheet = remember { PlayerSheetState(screenWidth) }
         LaunchedEffect(screenWidth) { sheet.fit(screenWidth) }
@@ -157,12 +158,12 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 override fun playVideo(video: VideoItem, queue: List<VideoItem>?, queueTitle: String?, startMs: Long?) {
                     manager.play(video, queue, queueTitle, startMs)
                     sheet.panel = null
-                    scope.launch { sheet.expand() }
+                    scope.launch { if (television) sheet.fullscreen = true; sheet.expand() }
                 }
                 override fun playOffline(video: VideoItem, uri: android.net.Uri) {
                     manager.playOffline(video, uri)
                     sheet.panel = null
-                    scope.launch { sheet.expand() }
+                    scope.launch { if (television) sheet.fullscreen = true; sheet.expand() }
                 }
                 override fun openShort(video: VideoItem, list: List<VideoItem>) {
                     val shorts = list.filter { it.isShort }.ifEmpty { listOf(video) }
@@ -354,6 +355,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     navController = nav,
                     startDestination = start,
                     modifier = Modifier.fillMaxSize().then(if (settings.glassBar) Modifier.hazeSource(haze) else Modifier).background(MaterialTheme.colorScheme.background)
+                        .then(if (television) Modifier.padding(horizontal = 30.dp, vertical = 16.dp) else Modifier)
                         .padding(bottom = (if (settings.glassBar) 0.dp else barHeight) + miniSpace),
                     enterTransition = { pushEnter() },
                     exitTransition = { pushExit() },
