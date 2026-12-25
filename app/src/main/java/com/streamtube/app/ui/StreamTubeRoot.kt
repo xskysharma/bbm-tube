@@ -107,6 +107,8 @@ import com.streamtube.app.ui.screens.library.LibraryScreen
 import com.streamtube.app.ui.screens.library.LocalPlaylistScreen
 import com.streamtube.app.ui.screens.playlist.PlaylistScreen
 import com.streamtube.app.ui.screens.search.SearchScreen
+import com.streamtube.app.ui.voice.VoiceAsk
+import com.streamtube.app.ui.voice.VoicePanel
 import com.streamtube.app.ui.screens.settings.SettingsScreen
 import com.streamtube.app.ui.screens.shorts.ShortsScreen
 import com.streamtube.app.ui.screens.subscriptions.SubscriptionsScreen
@@ -117,6 +119,7 @@ import com.streamtube.app.ui.theme.OverVideoTheme
 import com.streamtube.app.ui.theme.StatusBarOverVideo
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** What the activity does for the UI: fullscreen, picture-in-picture, the media session. */
@@ -152,6 +155,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         var menuFor by remember { mutableStateOf<MenuTarget?>(null) }
         var saveFor by remember { mutableStateOf<VideoItem?>(null) }
         var downloadFor by remember { mutableStateOf<VideoItem?>(null) }
+        var listening by remember { mutableStateOf(false) }
+        var searchBySpeech by remember { mutableStateOf<((String) -> Unit)?>(null) }
         var shortsSession by remember { mutableStateOf<ShortsSession?>(null) }
         val reselect = remember { kotlinx.coroutines.flow.MutableSharedFlow<Any>(extraBufferCapacity = 4) }
         var activeTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
@@ -181,6 +186,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 override fun openPlaylist(url: String) { collapsePlayer(); nav.navigate(PlaylistRoute(url)) }
                 override fun openLocalPlaylist(id: Long) { collapsePlayer(); nav.navigate(LocalPlaylistRoute(id)) }
                 override fun openSearch(query: String?) { collapsePlayer(); nav.navigate(SearchRoute(query)) }
+                override fun listen(search: ((String) -> Unit)?) { searchBySpeech = search; listening = true }
                 override fun openSettings(category: String?) { collapsePlayer(); nav.navigate(SettingsRoute(category)) }
                 override fun openHistory() { nav.navigate(HistoryRoute) }
                 override fun openAccount() { collapsePlayer(); nav.navigate(AccountRoute) { launchSingleTop = true } }
@@ -238,6 +244,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             links.collect {
                 when {
                     it == "streamtube://open/search" -> actions.openSearch()
+                    it == "streamtube://open/voice" -> actions.listen()
                     it == "streamtube://open/downloads" -> actions.openDownloads()
                     it == "streamtube://open/history" -> actions.openHistory()
                     it == "streamtube://open/incognito" -> {
@@ -378,9 +385,10 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             } else Modifier
             Box(Modifier.fillMaxSize().then(if (settings.glassTheme) Modifier.hazeSource(behindGlass) else Modifier).background(MaterialTheme.colorScheme.background).then(lit)) {
                 // With the glass bar each page ends at the screen's edge: lists leave room at their end
-                // (LocalBarInset), and pages that aren't lists stop above the bar.
-                @Composable fun Above(height: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) =
-                    Box(Modifier.fillMaxSize().padding(bottom = if (settings.glassBar) height else 0.dp)) { content() }
+                // (LocalBarInset), and pages that aren't lists stop above the bar. Shorts is black in either
+                // theme, so the strip around its bar is too.
+                @Composable fun Above(height: androidx.compose.ui.unit.Dp, behindBar: Color = Color.Unspecified, content: @Composable () -> Unit) =
+                    Box(Modifier.fillMaxSize().background(behindBar).padding(bottom = if (settings.glassBar) height else 0.dp)) { content() }
                 CompositionLocalProvider(LocalBarInset provides if (settings.glassBar && !television) 56.dp + 6.dp + navInset + miniRoom else miniRoom) {
                 NavHost(
                     navController = nav,
@@ -394,7 +402,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     popExitTransition = { popExit() },
                 ) {
                     composable<HomeRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { if (television) com.streamtube.app.ui.screens.tv.TvHomeScreen(active = !hasPlayer) else HomeScreen() }
-                    composable<ShortsRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { Above(if (settings.shortsFullscreen) navInset else 62.dp + navInset) { ShortsScreen(session = null) } }
+                    composable<ShortsRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { Above(if (settings.shortsFullscreen) navInset else 70.dp + navInset, Color.Black) { ShortsScreen(session = null) } }
                     composable<SubscriptionsRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { SubscriptionsScreen() }
                     composable<LibraryRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { LibraryScreen() }
                     composable<SearchRoute> { Above(navInset) { SearchScreen(it.toRoute<SearchRoute>().query) } }
@@ -405,7 +413,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     composable<DownloadsRoute> { DownloadsScreen() }
                     composable<ChannelsRoute> { ChannelsScreen() }
                     composable<SettingsRoute> { Above(navInset) { SettingsScreen(it.toRoute<SettingsRoute>().category) } }
-                    composable<ShortsViewerRoute> { Above(navInset) { ShortsScreen(session = shortsSession) } }
+                    composable<ShortsViewerRoute> { Above(navInset, Color.Black) { ShortsScreen(session = shortsSession) } }
                     composable<AccountRoute> { Above(navInset) { com.streamtube.app.ui.screens.account.AccountScreen(onWebSignIn = { nav.navigate(WebSignInRoute) }) } }
                     composable<WebSignInRoute>(enterTransition = { slideInVertically(tween(DURATION)) { it / 6 } + fadeIn(tween(DURATION)) }, popExitTransition = { slideOutVertically(tween(DURATION)) { it / 6 } + fadeOut(tween(DURATION / 2)) }) {
                         Above(navInset) {
@@ -541,6 +549,40 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             saveFor?.let { v -> SaveToPlaylistSheet(v) { saveFor = null } }
             com.streamtube.app.ui.components.UpdateDialog(container.updater, free = !overHalf && !inShorts)
             downloadFor?.let { v -> DownloadDialog(v) { downloadFor = null } }
+            if (listening) VoicePanel { said, resume ->
+                listening = false
+                val ask = said?.let { VoiceAsk.of(it, playing = manager.state.value.current != null) }
+                val search = searchBySpeech ?: { q: String -> actions.openSearch(q) }
+                // What was paused to listen goes on, unless the words were about it.
+                if (ask !is VoiceAsk.Pause && ask !is VoiceAsk.Stop && ask !is VoiceAsk.Play) resume()
+                fun open(route: Any) {
+                    scope.launch { if (sheet.progress.value > 0.5f && manager.state.value.current != null) sheet.collapse() }
+                    nav.navigate(route) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
+                }
+                when (ask) {
+                    null, VoiceAsk.Pause -> Unit
+                    VoiceAsk.Resume -> manager.player.play()
+                    VoiceAsk.Next -> manager.next()
+                    VoiceAsk.Previous -> manager.previous()
+                    VoiceAsk.Stop -> manager.stop()
+                    is VoiceAsk.Skip -> manager.seekBy(ask.seconds * 1000L)
+                    is VoiceAsk.Open -> when (ask.page) {
+                        VoiceAsk.Page.Home -> open(HomeRoute)
+                        VoiceAsk.Page.Shorts -> open(ShortsRoute)
+                        VoiceAsk.Page.Subscriptions -> open(SubscriptionsRoute)
+                        VoiceAsk.Page.Library -> open(LibraryRoute)
+                        VoiceAsk.Page.History -> actions.openHistory()
+                        VoiceAsk.Page.Downloads -> actions.openDownloads()
+                        VoiceAsk.Page.Settings -> actions.openSettings()
+                    }
+                    is VoiceAsk.Search -> search(ask.words)
+                    is VoiceAsk.Play -> scope.launch {
+                        val rules = com.streamtube.app.data.ContentFilter(container.settings.current, container.library.blocked.first().map { it.url }.toSet(), emptySet())
+                        val first = runCatching { container.youtube.search(ask.words, com.streamtube.app.data.SearchFilter.Videos) }.getOrNull()?.items?.firstOrNull { it is VideoItem && rules.allows(it) } as? VideoItem
+                        if (first == null) { resume(); search(ask.words) } else { container.library.addSearch(ask.words); actions.playVideo(first) }
+                    }
+                }
+            }
             }
         }
     }

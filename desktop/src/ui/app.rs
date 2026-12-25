@@ -571,6 +571,8 @@ pub enum Dialog {
     Update,
     /// what to save of a video: its quality, the kind of file or only the sound
     Download(VideoItem),
+    /// the voice button's window, see [`crate::voice`]
+    Voice,
 }
 
 /// State of the TV device-code sign-in shown in the sign-in dialog.
@@ -778,6 +780,71 @@ pub fn open_download_dialog(v: VideoItem, window: &mut Window, cx: &mut App) {
     let format = store::kv_get("download_choice").unwrap_or_else(|| "mp4".into());
     cx.set_global(DownloadChoice(DOWNLOAD_CHOICES.iter().map(|c| c.0).find(|f| *f == format).unwrap_or("mp4")));
     open_dialog(Dialog::Download(v), window, cx);
+}
+
+/// The voice button: listens once and does what was said. A video that is playing waits.
+pub fn open_voice(window: &mut Window, cx: &mut App) {
+    open_dialog(Dialog::Voice, window, cx);
+    listen(false, window, cx);
+}
+
+fn listen(fetch_first: bool, window: &mut Window, cx: &mut App) {
+    let Some(app) = cx.try_global::<AppHandle>().and_then(|h| h.0.upgrade()) else { return };
+    crate::voice::start(fetch_first);
+    app.update(cx, |_, cx| {
+        cx.spawn_in(window, async move |this, cx| {
+            // set once the microphone is about to open
+            let mut held = false;
+            loop {
+                cx.background_executor().timer(std::time::Duration::from_millis(45)).await;
+                let state = crate::voice::state();
+                let done = this.update_in(cx, |a, _, cx| {
+                    if !matches!(a.dialog, Some(Dialog::Voice)) {
+                        crate::voice::cancel();
+                        return Some(None);
+                    }
+                    cx.notify();
+                    match state {
+                        crate::voice::State::Listening if !held => {
+                            let p = player(cx);
+                            held = p.read(cx).video.is_some() && !p.read(cx).paused;
+                            if held {
+                                p.update(cx, |p, cx| p.set_paused(true, cx));
+                            }
+                            None
+                        }
+                        crate::voice::State::Heard(said) => {
+                            a.dialog = None;
+                            Some(Some(said))
+                        }
+                        crate::voice::State::Setup | crate::voice::State::Nothing | crate::voice::State::Failed(_) => Some(None),
+                        _ => None,
+                    }
+                });
+                let said = match done {
+                    Ok(None) => continue,
+                    Ok(Some(said)) => said,
+                    Err(_) => {
+                        crate::voice::cancel();
+                        return;
+                    }
+                };
+                let _ = this.update_in(cx, |a, window, cx| {
+                    let p = player(cx);
+                    let ask = said.and_then(|said| crate::voice::meant(&said, p.read(cx).video.is_some()));
+                    // what was paused to listen goes on, unless the words were about it
+                    if held && !matches!(ask, Some(crate::voice::Ask::Pause | crate::voice::Ask::Stop)) {
+                        p.update(cx, |p, cx| p.set_paused(false, cx));
+                    }
+                    if let Some(ask) = ask {
+                        a.do_asked(ask, window, cx);
+                    }
+                });
+                return;
+            }
+        })
+        .detach();
+    });
 }
 
 /// The format picked in the download dialog.
@@ -3027,6 +3094,143 @@ impl AppView {
         cx.notify();
     }
 
+    fn do_asked(&mut self, ask: crate::voice::Ask, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::voice::{Ask, Page};
+        let p = player(cx);
+        match ask {
+            Ask::Search(q) => self.submit_search(q, window, cx),
+            Ask::Play(q) => {
+                let filter = innertube::SearchFilter { kind: 1, ..Default::default() };
+                let words = q.clone();
+                cx.spawn_in(window, async move |this, cx| {
+                    let found = blocking(move || innertube::search(&words, &filter)).await;
+                    let _ = this.update_in(cx, |a, window, cx| {
+                        let settings = store::settings_snapshot();
+                        let blocked = &settings.blocked_channels;
+                        let first = found.ok().and_then(|page| page.items.iter().filter_map(|i| i.as_video()).find(|v| !blocked.iter().any(|(id, _)| Some(id) == v.channel_id.as_ref())).cloned());
+                        match first {
+                            Some(v) => {
+                                store::search_history_add(&q);
+                                a.go(Route::Watch { id: v.id, playlist: None, start: None }, window, cx);
+                            }
+                            None => a.submit_search(q, window, cx),
+                        }
+                    });
+                })
+                .detach();
+            }
+            Ask::Open(page) => self.go(
+                match page {
+                    Page::Home => Route::Home,
+                    Page::Shorts => Route::Shorts(None),
+                    Page::Subscriptions => Route::Subscriptions,
+                    Page::Library => Route::Library,
+                    Page::History => Route::History,
+                    Page::Downloads => Route::Downloads,
+                    Page::Settings => Route::Settings,
+                },
+                window,
+                cx,
+            ),
+            Ask::Skip(seconds) => p.update(cx, |p, _| p.seek_by(seconds as f64)),
+            Ask::Pause => p.update(cx, |p, cx| p.set_paused(true, cx)),
+            Ask::Resume => p.update(cx, |p, cx| p.set_paused(false, cx)),
+            // these may open another page, which this view does itself
+            Ask::Next => window.defer(cx, play_next),
+            Ask::Previous => window.defer(cx, play_previous),
+            Ask::Stop => p.update(cx, |p, cx| p.stop(cx)),
+        }
+        cx.notify();
+    }
+
+    fn render_voice(&self, cx: &mut Context<Self>) -> AnyElement {
+        use crate::voice::State;
+        let p = pal(cx);
+        let accent = crate::ui::app_icon::icon_accent(store::settings_snapshot().accent);
+        let [c0, _, c2] = crate::ui::app_icon::accent_stops(accent);
+        let fill = move || linear_gradient(135., linear_color_stop(rgb(c0), 0.), linear_color_stop(rgb(c2), 1.));
+        let state = crate::voice::state();
+        let (title, text): (&str, SharedString) = match &state {
+            State::Setup => (
+                "Voice search",
+                tf!("It works on this computer alone: nothing you say is sent anywhere. Press the button to fetch the recogniser once ({0} MB).", crate::voice::FETCH_MB).into(),
+            ),
+            State::Fetching(n) => ("Getting ready", if *n < 97 { tf!("Downloading… {0}%", n).into() } else { t("Unpacking…").into() }),
+            State::Listening => ("Listening", t("Say what you'd like to watch").into()),
+            State::Thinking | State::Heard(_) => ("Working it out…", "".into()),
+            State::Nothing => ("Didn't catch that", t("Press the button and try again").into()),
+            State::Failed(why) => ("Voice search", t(why).to_string().into()),
+        };
+        let live = matches!(state, State::Listening | State::Thinking);
+        let levels = crate::voice::levels();
+        let bars = |left: bool| {
+            let mut row = div().flex().flex_1().items_center().gap(px(5.)).h(px(76.));
+            row = if left { row.justify_end() } else { row };
+            // the newest loudness is beside the button and runs outwards
+            for i in 0..12 {
+                let i = if left { 11 - i } else { i };
+                let level = if live { levels[crate::voice::BARS - 1 - i] } else { 0. };
+                row = row.child(div().w(px(4.)).h(px(5. + 62. * level * (1. - i as f32 / 16.))).rounded_full().bg(rgb(if left { c0 } else { c2 })).opacity(1. - i as f32 / 14.));
+            }
+            row
+        };
+        let button = div()
+            .id("voice-button")
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(76.))
+            .rounded_full()
+            .cursor_pointer()
+            .bg(fill())
+            .shadow_lg()
+            .hover(|s| s.opacity(0.92))
+            .active(|s| s.opacity(0.8))
+            .child(icon(match state { State::Setup | State::Fetching(_) => "download", State::Listening => "mic", State::Thinking | State::Heard(_) => "ellipsis", _ => "mic" }).size(px(30.)).text_color(white()))
+            .on_click(cx.listener(|_, _, window, cx| match crate::voice::state() {
+                State::Listening => crate::voice::finish(),
+                State::Setup => window.defer(cx, |window, cx| listen(true, window, cx)),
+                State::Nothing | State::Failed(_) => window.defer(cx, |window, cx| listen(true, window, cx)),
+                _ => {}
+            }));
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_3()
+            .p_6()
+            .child(
+                div()
+                    .flex()
+                    .w_full()
+                    .items_center()
+                    .child(div().size_9())
+                    .child(div().flex_1().text_center().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text2).child(t(title)))
+                    .child(icon_button("voice-close", "x", cx).on_click(cx.listener(|this, _, _, cx| {
+                        this.dialog = None;
+                        cx.notify();
+                    }))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .h(px(64.))
+                    .w_full()
+                    .text_center()
+                    .text_color(p.text)
+                    .map(|d| if matches!(state, State::Setup | State::Failed(_)) { d.text_sm() } else { d.text_xl().font_weight(FontWeight::SEMIBOLD) })
+                    .child(div().w_full().child(text)),
+            )
+            .child(div().flex().w_full().items_center().gap_4().child(bars(true)).child(button).child(bars(false)))
+            .child(div().h(px(4.)).w_full().rounded_full().overflow_hidden().when_some(if let State::Fetching(n) = state { Some(n) } else { None }, |d, n| {
+                d.bg(p.hover).child(div().h_full().rounded_full().w(relative(n as f32 / 100.)).bg(fill()))
+            }))
+            .child(div().text_xs().text_center().text_color(p.text2).child(t("“Play lo-fi music”  •  “Pause”  •  “Open downloads”")))
+            .into_any_element()
+    }
+
     fn submit_search(&mut self, q: String, window: &mut Window, cx: &mut Context<Self>) {
         let q = q.trim().to_string();
         if q.is_empty() {
@@ -3830,6 +4034,15 @@ impl AppView {
                                 let q = this.search.read(cx).value().to_string();
                                 this.submit_search(q, window, cx);
                             })),
+                    )
+                    .child(
+                        icon_button("voice-btn", "mic", cx)
+                            .ml_2()
+                            .flex_none()
+                            .size_10()
+                            .bg(p.chip)
+                            .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Search by voice")).build(window, cx))
+                            .on_click(|_, window, cx| window.defer(cx, open_voice)),
                     )
                     .when(!suggestions.is_empty(), |d| {
                         d.child(
@@ -4791,7 +5004,7 @@ impl AppView {
         let p = pal(cx);
         let d = self.dialog.as_ref()?;
         let wide = matches!(d, Dialog::SignIn | Dialog::WebSignIn);
-        let hero = matches!(d, Dialog::Update | Dialog::Download(_));
+        let hero = matches!(d, Dialog::Update | Dialog::Download(_) | Dialog::Voice);
         let asks = matches!(d, Dialog::Download(_));
         let body: AnyElement = match d {
             Dialog::SignIn => self.render_sign_in(cx),
@@ -4986,6 +5199,7 @@ impl AppView {
                 .into_any_element(),
             Dialog::Update => self.render_update(cx),
             Dialog::Download(v) => self.render_download(v, cx),
+            Dialog::Voice => self.render_voice(cx),
             Dialog::Confirm { title, body, confirm, .. } => div()
                 .flex()
                 .flex_col()

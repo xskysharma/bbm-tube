@@ -1478,6 +1478,25 @@ impl SettingsPage {
                 },
                 cx,
             ))
+            .child(row(
+                "Voice search",
+                &if crate::voice::ready() {
+                    tf!("Installed ({0} MB). It works on this computer alone and runs only after you press the microphone", crate::voice::DISK_MB)
+                } else {
+                    "Press the microphone beside the search box to set it up".into()
+                },
+                if crate::voice::ready() {
+                    pill("voice-remove", Some("trash-2"), "Remove", cx)
+                        .on_click(cx.listener(|_, _, _, cx| {
+                            crate::voice::remove();
+                            cx.notify();
+                        }))
+                        .into_any_element()
+                } else {
+                    div().into_any_element()
+                },
+                cx,
+            ))
     }
 
     fn data(&self, cx: &mut Context<Self>) -> Div {

@@ -4,6 +4,9 @@
     <shortcut android:shortcutId="search" android:icon="@drawable/ic_shortcut_search" android:shortcutShortLabel="@string/shortcut_search">
         <intent android:action="android.intent.action.VIEW" android:targetPackage="app.bbmtube.player" android:targetClass="com.streamtube.app.MainActivity" android:data="streamtube://open/search" />
     </shortcut>
+    <shortcut android:shortcutId="voice" android:icon="@drawable/ic_shortcut_voice" android:shortcutShortLabel="@string/shortcut_voice">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.bbmtube.player" android:targetClass="com.streamtube.app.MainActivity" android:data="streamtube://open/voice" />
+    </shortcut>
     <shortcut android:shortcutId="downloads" android:icon="@drawable/ic_shortcut_downloads" android:shortcutShortLabel="@string/shortcut_downloads">
         <intent android:action="android.intent.action.VIEW" android:targetPackage="app.bbmtube.player" android:targetClass="com.streamtube.app.MainActivity" android:data="streamtube://open/downloads" />
     </shortcut>

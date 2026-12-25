@@ -23,6 +23,7 @@ BBM-Tube is an independent YouTube client without adverts, and you don't need a 
 - **Shorts, rewritten.** Each Short has its own player and keeps its own cover until its first frame is ready, so the previous one no longer flashes up.
 - **Picture-in-picture in three sizes** on Android, Windows and Linux: small, medium and large.
 - **Better downloads.** Pause and resume, search, filters, sorting, a live speed graph and a view of the space used. Saved videos play in the app without a connection.
+- **Voice button.** Say what to watch, or "pause", "skip 30 seconds" or "open downloads". It listens only after you press it.
 - **Windows.** One installer for Intel, AMD and Snapdragon PCs.
 - **An app of its own for Android TV**, with every page made for the remote, and Pause and Stop always in reach. It pauses when the TV goes off.
 - **Your size, your glass.** Choose the interface size and how much shows through the glass. Text stays readable whatever lies behind it.
@@ -50,6 +51,7 @@ BBM-Tube is an independent YouTube client without adverts, and you don't need a 
 | Replay a live moment | Drag the timeline back, then choose **Catch up** or **Go live**. The stream must offer a rewind window. |
 | Listen with the screen off | Choose **Headphones** on Android for background audio. |
 | Change the small window's size | Android: double-tap it, or use its size button. Windows and Linux: use its size button or press **S**. |
+| Search by voice | Press the microphone. Windows and Linux understand you on the computer itself, after one download of about 250 MB. Android uses the speech service of your device: from Android 13 the one that works on the device where there is one, otherwise the usual service, which may send the recording to its maker. |
 | Use the TV remote | **OK** pauses or resumes, **Left** and **Right** skip 10 seconds, **Down** opens the buttons and Up next. **Back** keeps the video playing at the foot of the page, with Pause, Full screen and Stop. |
 | Fit the app to a TV | **Settings → TV screen**: interface size, room at the edges, card size and side menu. |
 | Choose a colour | Open **Settings → General** and pick one of ten accents. |
@@ -60,6 +62,6 @@ Compare your file's SHA-256 hash with [the published checksums](https://github.c
 
 ## Credits
 
-BBM-Tube builds on [Stream Tube](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop) and uses NewPipe Extractor, Media3, yt-dlp, FFmpeg and other open-source projects. See **Settings → About**, the [licence](LICENSE) and the [original MIT notice](LICENSE-StreamTube-MIT.txt).
+BBM-Tube builds on [Stream Tube](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop) and uses NewPipe Extractor, Media3, yt-dlp, FFmpeg, sherpa-onnx, Whisper and other open-source projects. See **Settings → About**, the [licence](LICENSE) and the [original MIT notice](LICENSE-StreamTube-MIT.txt).
 
 [Report an issue](https://github.com/xskysharma/bbm-tube/issues) · [Build instructions](BUILD.md)

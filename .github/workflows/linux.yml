@@ -40,6 +40,10 @@ jobs:
           workspaces: desktop
       - run: cargo build --release --locked
       - run: cargo test --release --locked
+      - name: Voice search fetches its files and understands a recording
+        run: cargo test --release --locked the_recogniser_understands -- --ignored --nocapture
+        env:
+          BBMTUBE_DATA_DIR: ${{ runner.temp }}/voice-test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: program

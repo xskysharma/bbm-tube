@@ -89,7 +89,6 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
         text = q; typing = false; vm.submit(q)
     }
     fun type(t: String) { text = t; vm.input.value = t; typing = true }
-    val voice = com.streamtube.app.ui.screens.search.rememberVoiceSearch { go(it) }
     LaunchedEffect(Unit) { if (!initial.isNullOrBlank() && submitted == null) vm.submit(initial); delay(80); runCatching { keys.requestFocus() } }
 
     val state by vm.results.collectAsState()
@@ -137,10 +136,12 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
                     TvKey("Delete", Icons.AutoMirrored.Outlined.Backspace, Modifier.weight(1f)) { type(text.dropLast(1)) }
                     TvKey("Clear", Icons.Outlined.Close, Modifier.weight(1f)) { type("") }
                     TvKey("Full keyboard, for every language", Icons.Outlined.Keyboard, Modifier.weight(1f)) { system = true }
-                    if (voice != null) TvKey("Search by voice", Icons.Outlined.Mic, Modifier.weight(1f), onClick = voice)
                 }
             }
-            TvPill("Search", Modifier.fillMaxWidth(), icon = Icons.Outlined.Search) { go(text) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TvPill("Search", Modifier.weight(1f), icon = Icons.Outlined.Search) { go(text) }
+                TvPill("Speak", Modifier.weight(1f), icon = Icons.Outlined.Mic) { actions.listen { go(it) } }
+            }
         }
         Column(Modifier.weight(1f).fillMaxHeight().padding(start = 14.dp)) {
             if (typing || submitted == null) {

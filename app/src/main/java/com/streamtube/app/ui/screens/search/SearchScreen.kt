@@ -200,7 +200,6 @@ fun SearchScreen(initial: String?) {
         vm.submit(q)
     }
 
-    val speak = rememberVoiceSearch { go(it) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { actions.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
@@ -226,7 +225,7 @@ fun SearchScreen(initial: String?) {
                 )
                 if (field.text.isNotEmpty()) IconButton(onClick = { field = TextFieldValue(""); vm.input.value = ""; editing = true; focus.requestFocus() }) {
                     Icon(Icons.Filled.Close, "Clear", Modifier.size(20.dp))
-                } else if (speak != null) IconButton(onClick = speak) { Icon(Icons.Outlined.Mic, "Search by voice", Modifier.size(20.dp)) }
+                } else IconButton(onClick = { focusManager.clearFocus(); actions.listen { go(it) } }) { Icon(Icons.Outlined.Mic, "Search by voice", Modifier.size(20.dp)) }
             }
         }
         AnimatedContent(editing || submitted == null, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "search") { showSuggestions ->

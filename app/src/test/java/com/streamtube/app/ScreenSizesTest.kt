@@ -91,6 +91,22 @@ class ScreenSizesTest {
         }
     }
 
+    /** Shorts is black in either theme: nothing of the light page may show around its bar. */
+    private fun shortsBar(name: String, glass: Boolean) {
+        runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.theme, "light"); c.settings.set(com.streamtube.app.data.prefs.K.glassBar, glass) }
+        show(name, tap = "Shorts")
+        val image = android.graphics.BitmapFactory.decodeFile("screenshots/size_$name.png")
+        // Left and right edge, beside the bar; above that is the video's own picture.
+        val bar = (52 * compose.activity.resources.displayMetrics.density).toInt()
+        for (x in listOf(3, image.width - 4)) for (y in image.height - bar until image.height step 3) {
+            val p = image.getPixel(x, y)
+            org.junit.Assert.assertTrue("light at $x, $y: ${Integer.toHexString(p)}", android.graphics.Color.luminance(p) < 0.25f)
+        }
+    }
+    @Test @Config(qualifiers = PHONE) fun shortsLightGlass() = shortsBar("shorts_light_glass", glass = true)
+    @Test @Config(qualifiers = PHONE) fun shortsLightPlain() = shortsBar("shorts_light_plain", glass = false)
+    @Test @Config(qualifiers = "w1000dp-h720dp-land-hdpi") fun shortsLightTablet() = shortsBar("shorts_light_tablet", glass = true)
+
     private fun settings(name: String) {
         compose.mainClock.autoAdvance = false
         compose.setContent {

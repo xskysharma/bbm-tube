@@ -1,4 +1,4 @@
-use super::app::{MenuContent, OpenMenu, open_menu};
+use super::app::{MenuContent, OpenMenu};
 use super::widgets::Load;
 use super::*;
 use crate::api::types::{CaptionTrack, VideoItem};
@@ -18,7 +18,7 @@ pub(super) fn open_picker(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let picker = cx.new(|cx| TrackMenu::new(video.clone(), format, pos, window, cx));
+    let picker = cx.new(|cx| TrackMenu::new(video.clone(), format, window, cx));
     cx.set_global(crate::ui::app::MenuWindow(Some(window.window_handle())));
     cx.set_global(OpenMenu(Some((pos, MenuContent::View(picker.into())))));
     cx.refresh_windows();
@@ -37,7 +37,6 @@ impl TrackMenu {
     fn new(
         video: VideoItem,
         format: &'static str,
-        anchor: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {

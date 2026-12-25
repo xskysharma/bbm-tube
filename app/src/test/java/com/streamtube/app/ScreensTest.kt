@@ -1,5 +1,6 @@
 package com.streamtube.app
 
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import android.net.Uri
@@ -162,6 +163,7 @@ class ScreensTest {
         override fun openPlaylist(url: String) { opened += "playlist:$url" }
         override fun openLocalPlaylist(id: Long) { opened += "local:$id" }
         override fun openSearch(query: String?) { opened += "search:$query" }
+        override fun listen(search: ((String) -> Unit)?) { opened += "listen"; search?.invoke("spoken words") }
         override fun openSettings(category: String?) { opened += "settings:$category" }
         override fun openHistory() { opened += "history" }
         override fun openAccount() { opened += "account" }
@@ -739,6 +741,28 @@ class ScreensTest {
     @Test @Config(qualifiers = "w1000dp-h720dp-land-hdpi") fun downloadTablet() = downloading("tablet")
     @Test @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi") fun downloadOnTheTv() = downloading("tv", television = true)
     @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun downloadPlaylist() = downloading("list", batch = true)
+
+    private fun voice(name: String, television: Boolean = false) {
+        var h by androidx.compose.runtime.mutableStateOf(com.streamtube.app.ui.voice.Hearing.Listening)
+        var words by androidx.compose.runtime.mutableStateOf("")
+        var height = 0
+        compose.mainClock.autoAdvance = false
+        host { androidx.compose.runtime.CompositionLocalProvider(com.streamtube.app.ui.LocalTelevision provides television) {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                com.streamtube.app.ui.components.GlassCard(androidx.compose.ui.Modifier.width(400.dp).onSizeChanged { height = it.height }) { com.streamtube.app.ui.voice.Voice(h, words, "The microphone is in use or switched off", { 0.8f }) { opened += "press" } }
+            }
+        } }
+        compose.mainClock.advanceTimeBy(900); shot("voice_$name"); val first = height
+        words = "Relaxing piano music for a rainy evening"; compose.mainClock.advanceTimeBy(500); shot("voice_${name}_words")
+        assertEquals("the card keeps its height", first, height)
+        h = com.streamtube.app.ui.voice.Hearing.Failed; words = ""; compose.mainClock.advanceTimeBy(500); shot("voice_${name}_failed")
+        compose.onNode(androidx.compose.ui.test.hasContentDescription("Speak again")).performClick(); compose.mainClock.advanceTimeBy(300)
+        assertTrue("press" in opened)
+        compose.mainClock.autoAdvance = true
+    }
+    @Test @Config(qualifiers = "w411dp-h891dp-night-xhdpi") fun voicePanel() = voice("phone")
+    @Test @Config(qualifiers = "w820dp-h380dp-land-xhdpi") fun voiceSideways() = voice("sideways")
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi") fun voiceOnTheTv() = voice("tv", television = true)
 
     @Test fun downloadOffersWhatTheVideoHas() {
         val d = com.streamtube.app.data.model.VideoDetails("x", "t", "", false, "c", "", null, 0, false, 0, 0, null, null, 200, "", false, false, null, null,

@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">BBM-Tube</string>
     <string name="shortcut_search">Search</string>
+    <string name="shortcut_voice">Voice search</string>
     <string name="shortcut_downloads">Downloads</string>
     <string name="shortcut_history">History</string>
     <string name="shortcut_incognito">Incognito</string>

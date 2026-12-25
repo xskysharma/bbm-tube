@@ -83,6 +83,11 @@ jobs:
         run: python -c "import base64,os;print('PICTURE '+base64.b64encode(open(os.environ['RUNNER_TEMP']+'/shot.jpg','rb').read()).decode())" | fold -w 4000
       - run: cargo test --release --locked --target ${{ matrix.target }}
         working-directory: desktop
+      - name: Voice search fetches its files and understands a recording
+        run: cargo test --release --locked --target ${{ matrix.target }} the_recogniser_understands -- --ignored --nocapture
+        working-directory: desktop
+        env:
+          BBMTUBE_DATA_DIR: ${{ runner.temp }}/voice-test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: windows-${{ matrix.cpu }}

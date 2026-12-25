@@ -23,6 +23,8 @@ interface AppActions {
     fun openPlaylist(url: String)
     fun openLocalPlaylist(id: Long)
     fun openSearch(query: String? = null)
+    /** Opens the voice window; the words of a search go to [search], or to the search page. */
+    fun listen(search: ((String) -> Unit)? = null)
     fun openSettings(category: String? = null)
     fun openHistory()
     fun openAccount()
