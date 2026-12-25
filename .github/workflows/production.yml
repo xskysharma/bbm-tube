@@ -2,7 +2,7 @@ name: BBM-Tube release checks
 on:
   workflow_dispatch:
   push:
-    branches: [bbm-release-105]
+    branches: [bbm-release-105, bbm-launch-105]
 permissions:
   contents: read
 jobs:
@@ -29,9 +29,13 @@ jobs:
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/zipalign" -c -P 16 4 unsigned.apk
           "$tools/aapt" dump badging unsigned.apk > info.txt
-          grep -F "package: name='app.bbmtube.player' versionCode='105' versionName='1.0.5'" info.txt
+          grep -F "package: name='app.bbmtube.player' versionCode='106' versionName='1.0.5'" info.txt
           ! grep -q 'application-debuggable' info.txt || exit 1
           grep 'native-code:' info.txt
+          "$tools/aapt" dump xmltree unsigned.apk AndroidManifest.xml > manifest.txt
+          grep -F 'android.intent.category.LEANBACK_LAUNCHER' manifest.txt
+          grep -F 'android.software.leanback' manifest.txt
+          grep -F 'android.hardware.touchscreen' manifest.txt
           sha256sum unsigned.apk > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -41,33 +45,18 @@ jobs:
             unsigned.apk
             SHA256SUMS
             info.txt
+            manifest.txt
           if-no-files-found: error
       - name: Android regression tests
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest --tests '*Release105Test' --tests '*AdaptiveTest' --tests '*WidgetsTest' --tests '*LiveRewindTest' --tests '*AppUpdaterTest'
+          ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest --tests '*Release105Test' --tests '*AdaptiveTest' --tests '*WidgetsTest' --tests '*LiveRewindTest' --tests '*AppUpdaterTest' --tests '*TelevisionTest'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: release-test-reports
           path: app/build/reports/tests/
           if-no-files-found: ignore
-  signing-tool:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Collect stock Android SDK tool on an isolated runner
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
-          cp "$ANDROID_HOME/build-tools/36.0.0/lib/apksigner.jar" .
-          java -jar apksigner.jar version
-          sha256sum apksigner.jar
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: sdk-signer-36
-          path: apksigner.jar
-          retention-days: 1
-          if-no-files-found: error
   linux:
     runs-on: ubuntu-latest
     timeout-minutes: 15
