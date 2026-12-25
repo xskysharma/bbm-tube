@@ -139,6 +139,17 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** What the activity does for the UI: fullscreen, picture-in-picture, the media session. */
+internal val LocalMediaActionOpen = androidx.compose.runtime.compositionLocalOf { false }
+
+internal class MediaTapGate {
+    private var next = 0L
+    fun accept(now: Long): Boolean {
+        if (now < next) return false
+        next = now + 550L
+        return true
+    }
+}
+
 interface ActivityHooks {
     val isInPictureInPicture: Boolean
     fun setFullscreen(on: Boolean, portraitVideo: Boolean)
@@ -183,6 +194,10 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         val playerState by manager.state.collectAsState()
         val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+        val taps = remember { MediaTapGate() }
+        var sharing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { sharing = false }
+        fun blocked() = sharing || downloadFor != null || !taps.accept(android.os.SystemClock.elapsedRealtime())
         val actions = remember(nav) {
             object : AppActions {
                 private var opened: Any? = null
@@ -190,7 +205,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 /** Two quick taps on one thing open it once. */
                 private fun go(route: Any, options: androidx.navigation.NavOptionsBuilder.() -> Unit = {}) {
                     val now = android.os.SystemClock.uptimeMillis()
-                    if (route == opened && now - openedAt < 500) return
+                    if (route == opened && now - openedAt < 320) return
                     opened = route; openedAt = now
                     nav.navigate(route, options)
                 }
@@ -223,6 +238,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 override fun openSubscriptionsManager() { go(ChannelsRoute) }
                 override fun showVideoMenu(video: VideoItem, playlistId: Long?, fromHistory: Boolean) { menuFor = MenuTarget(video, playlistId, fromHistory) }
                 override fun download(video: VideoItem) {
+                    if (blocked()) return
                     val s = container.settings.current
                     if (!s.dlOneTap) { downloadFor = video; return }
                     // The app scope: the page may be gone before the row is written.
@@ -238,7 +254,14 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 }
                 override fun share(title: String, url: String) {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url).putExtra(Intent.EXTRA_SUBJECT, title)
-                    context.showChooser(Intent.createChooser(send, "Share"))
+                    if (blocked()) return
+                    sharing = true
+                    try {
+                        chooser.launch(Intent.createChooser(send, "Share").addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION))
+                    } catch (_: RuntimeException) {
+                        sharing = false
+                        toast("Could not open the share menu")
+                    }
                 }
                 override fun openUrl(url: String) {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -252,7 +275,10 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 }
                 override fun back() {
                     // Two quick taps on the arrow must not take the first page away as well.
-                    if (nav.previousBackStackEntry != null) nav.popBackStack()
+                    if (nav.previousBackStackEntry != null) {
+                        opened = null
+                        nav.popBackStack()
+                    }
                 }
                 override fun handleLink(url: String): Boolean {
                     if (!Regex("(youtube\\.com|youtu\\.be|youtube-nocookie\\.com)", RegexOption.IGNORE_CASE).containsMatchIn(url)) return false
@@ -331,7 +357,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             }
         }
 
-        CompositionLocalProvider(LocalContainer provides container, LocalSettings provides settings, LocalActions provides actions, LocalTabReselect provides reselect) {
+        CompositionLocalProvider(LocalContainer provides container, LocalSettings provides settings, LocalActions provides actions, LocalMediaActionOpen provides (sharing || downloadFor != null), LocalTabReselect provides reselect) {
             if (hooks.isInPictureInPicture && hasPlayer) {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
                     VideoSurface(manager.player, Modifier.fillMaxSize(), showCaptions = !translatingNow(container, playerState.current?.id), captionScale = settings.captionScale * 0.8f, captionBackground = settings.captionBackground)
@@ -424,16 +450,19 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             suspend fun intoPage(first: Long) {
                 kotlinx.coroutines.delay(first)
                 // A page that is still loading has nowhere to go yet.
-                repeat(40) {
-                    if (runCatching { pageFocus.requestFocus() }.getOrDefault(false)) return
-                    kotlinx.coroutines.delay(100)
+                repeat(24) {
+                    if (inDock || inPage) return
+                    runCatching { pageFocus.requestFocus() }
+                    androidx.compose.runtime.withFrameNanos { }
+                    if (inPage) return
+                    kotlinx.coroutines.delay(65)
                 }
             }
-            LaunchedEffect(enter) { if (enter > 0) intoPage(0) }
+            LaunchedEffect(enter, backStack?.id) { if (enter > 0 && television && inMenu && !covered && !inShorts) intoPage(0) }
             // A page chosen in the menu, or come back to, takes the remote. Search and Shorts place it themselves.
-            LaunchedEffect(backStack?.id) {
+            LaunchedEffect(backStack?.id, covered) {
                 if (!television || dest == null || dest.hasRoute<SearchRoute>() || inShorts) return@LaunchedEffect
-                kotlinx.coroutines.delay(DURATION + 120L)
+                kotlinx.coroutines.delay(DURATION + 16L)
                 if (!covered && !inDock && (inMenu || !inPage)) intoPage(0)
             }
 
@@ -458,7 +487,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 NavHost(
                     navController = nav,
                     startDestination = start,
-                    modifier = Modifier.fillMaxSize().then(edge).then(if (television) Modifier.onFocusChanged { inPage = it.hasFocus }.focusRequester(pageFocus).focusRestorer().focusGroup() else Modifier).then(if (settings.glassBar && !television) Modifier.hazeSource(haze) else Modifier).then(if (television) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
+                    modifier = Modifier.fillMaxSize().then(edge).then(if (television) Modifier.onFocusChanged { inPage = it.hasFocus }.focusRequester(pageFocus).focusGroup() else Modifier).then(if (settings.glassBar && !television) Modifier.hazeSource(haze) else Modifier).then(if (television) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
                         .then(if (television) Modifier.padding(start = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else rail + 8.dp, end = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else 30.dp, top = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else if (barOnTop && !inShorts) com.streamtube.app.ui.screens.tv.TvBarHeight else 12.dp) else Modifier)
                         .padding(bottom = (if (settings.glassBar) 0.dp else barHeight) + miniSpace),
                     enterTransition = { enter(television) },
@@ -735,9 +764,9 @@ private fun BottomItem(tab: Tab, selected: Boolean, showLabel: Boolean, modifier
 }
 
 // Material motion: fade through between tabs, shared X axis for pushed pages.
-private const val DURATION = 220
+private const val DURATION = 145
 /** How long a page takes to come in or leave. */
-private const val SLIDE = 260
+private const val SLIDE = 185
 /** Starts at once and settles softly, so an answer to a tap is seen in the first frame. */
 private val Settle = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.75f, 0.2f, 1f)
 
@@ -754,30 +783,30 @@ private fun Pages.betweenTabs() = initialState.isTab() && targetState.isTab()
  * shared light, so there the old one goes before the new one appears.
  */
 private fun Pages.enter(tv: Boolean): EnterTransition = when {
-    tv -> fadeIn(tween(150, delayMillis = 60))
+    tv -> fadeIn(tween(105, delayMillis = 35))
     targetState.isTab() -> tabIn()
-    targetState.isSignIn() -> slideInVertically(tween(SLIDE, easing = Settle)) { it }
+    targetState.isSignIn() -> EnterTransition.None
     else -> slideInHorizontally(tween(SLIDE, easing = Settle)) { it }
 }
 private fun Pages.exit(tv: Boolean): ExitTransition = when {
-    tv -> fadeOut(tween(60))
+    tv -> fadeOut(tween(35))
     targetState.isTab() -> ExitTransition.None
-    targetState.isSignIn() -> androidx.compose.animation.ExitTransition.KeepUntilTransitionsFinished
+    targetState.isSignIn() -> ExitTransition.None
     else -> slideOutHorizontally(tween(SLIDE, easing = Settle)) { -it / 4 }
 }
 private fun Pages.popEnter(tv: Boolean): EnterTransition = when {
-    tv -> fadeIn(tween(150, delayMillis = 60))
+    tv -> fadeIn(tween(105, delayMillis = 35))
     betweenTabs() -> tabIn()
     initialState.isSignIn() -> EnterTransition.None
     else -> slideInHorizontally(tween(SLIDE, easing = Settle)) { -it / 4 }
 }
 private fun Pages.popExit(tv: Boolean): ExitTransition = when {
-    tv -> fadeOut(tween(60))
+    tv -> fadeOut(tween(35))
     betweenTabs() -> ExitTransition.None
-    initialState.isSignIn() -> slideOutVertically(tween(SLIDE, easing = Settle)) { it }
+    initialState.isSignIn() -> ExitTransition.None
     else -> slideOutHorizontally(tween(SLIDE, easing = Settle)) { it }
 }
-private fun tabIn(): EnterTransition = fadeIn(tween(120), initialAlpha = 0.3f)
+private fun tabIn(): EnterTransition = fadeIn(tween(95), initialAlpha = 0.55f)
 
 /** The Back swipe: the page follows the finger, away from the edge it came from. */
 private fun swipeAway(edge: Int) = if (edge == androidx.navigationevent.NavigationEvent.EDGE_RIGHT) -1 else 1
