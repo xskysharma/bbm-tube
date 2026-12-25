@@ -48,13 +48,13 @@ import com.streamtube.app.util.Format
 fun tvDockPicture(s: AppSettings): Dp {
     val screen = androidx.compose.ui.platform.LocalConfiguration.current
     val bar = screen.screenWidthDp * (1f - s.tvEdge / 50f) - LocalTvRail.current.value - 34f
-    val chosen = when (s.tvMini) { "small" -> 78f; "large" -> 138f; else -> 104f }
-    return minOf(chosen, screen.screenHeightDp * 0.27f, (bar - 316f) * 9f / 16f).coerceAtLeast(70f).dp
+    val chosen = when (s.tvMini) { "small" -> 72f; "large" -> 118f; else -> 86f }
+    return minOf(chosen, screen.screenHeightDp * 0.21f, (bar - 316f) * 9f / 16f).coerceAtLeast(70f).dp
 }
 
 /** The room the dock takes from the bottom of a page. */
 @Composable
-fun tvDockHeight(s: AppSettings): Dp = tvDockPicture(s) + 30.dp
+fun tvDockHeight(s: AppSettings): Dp = tvDockPicture(s) + 26.dp
 
 /**
  * The playing video at the foot of the page. The page ends above it, so nothing is ever covered, and
@@ -80,7 +80,7 @@ fun TvDock(manager: PlayerManager, state: PlayerState, picture: Dp, focus: Focus
                 Format.meta(state.current?.channelName, if (live) "Live" else "${Format.position(p.positionMs)} / ${Format.position(p.durationMs)}"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.94f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(rim.copy(alpha = 0.16f))) {
+            Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.94f).height(2.dp).clip(RoundedCornerShape(2.dp)).background(rim.copy(alpha = 0.16f))) {
                 val done = if (live || p.durationMs <= 0) 1f else (p.positionMs.toFloat() / p.durationMs).coerceIn(0f, 1f)
                 Box(Modifier.fillMaxWidth(done).fillMaxHeight().background(Brush.horizontalGradient(glow)))
             }

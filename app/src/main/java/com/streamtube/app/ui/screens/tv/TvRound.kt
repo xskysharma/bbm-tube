@@ -42,7 +42,7 @@ val LocalOverVideo = staticCompositionLocalOf { false }
 @Composable
 fun TvRound(icon: ImageVector, label: String, modifier: Modifier = Modifier, named: Boolean = false, grows: Boolean = true, on: Boolean = false, onReach: ((String?) -> Unit)? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val grow by animateFloatAsState(if (focused) 1.06f else 1f, spring(dampingRatio = 0.6f, stiffness = 520f), label = "tvButton")
+    val grow by animateFloatAsState(if (focused) 1.045f else 1f, spring(dampingRatio = 0.88f, stiffness = 520f), label = "tvButton")
     val base = if (LocalOverVideo.current) Color.White else androidx.compose.material3.MaterialTheme.colorScheme.onSurface
     val glow = StreamTubeTheme.extra.glow
     val shape = RoundedCornerShape(23.dp)
@@ -52,7 +52,7 @@ fun TvRound(icon: ImageVector, label: String, modifier: Modifier = Modifier, nam
                 drawRect(base.copy(alpha = if (on) 0.30f else 0.13f))
                 if (focused) drawRect(Brush.linearGradient(glow))
             }
-            .border(1.dp, base.copy(alpha = if (focused) 0.7f else 0.18f), shape)
+            .border(if (focused) 2.dp else 1.dp, base.copy(alpha = if (focused) 0.94f else 0.24f), shape)
             .pressable(onClick = onClick, corner = 23.dp, highlight = false, ring = false).semantics { contentDescription = label }.padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {

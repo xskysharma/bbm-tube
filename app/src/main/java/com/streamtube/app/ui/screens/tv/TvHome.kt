@@ -164,8 +164,19 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
     val ready = shelves.firstOrNull()?.videos?.isNotEmpty() == true
     // Only while Home is in front: the open player keeps the remote to itself.
     // And only once: coming back from a video, the remote stays where it was.
-    var landed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(ready, active) { if (ready && active && !landed) { delay(60); landed = runCatching { first.requestFocus() }.isSuccess } }
+    var landed by remember { mutableStateOf(false) }
+    LaunchedEffect(ready, active) {
+        if (ready && active && !landed) {
+            repeat(5) {
+                androidx.compose.runtime.withFrameNanos { }
+                if (runCatching { first.requestFocus() }.getOrDefault(false)) {
+                    landed = true
+                    return@LaunchedEffect
+                }
+                delay(40)
+            }
+        }
+    }
 
     // Back first leads up to the menu, wherever in the rows the remote is; a second one leaves the app.
     val rows = androidx.compose.foundation.lazy.rememberLazyListState()
