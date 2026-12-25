@@ -253,6 +253,7 @@ pub struct Settings {
     pub search_history_enabled: bool,
     /// look for a new version on GitHub at startup
     pub check_updates: bool,
+    pub update_prompts: bool,
     // Subscriptions
     pub subscription_filter: SubscriptionFilter,
     pub subscription_order: SubscriptionOrder,
@@ -495,6 +496,7 @@ impl Default for Settings {
             history_enabled: true,
             search_history_enabled: true,
             check_updates: true,
+            update_prompts: true,
             feed_source: "full".into(),
             feed_include_shorts: false,
             feed_include_live: true,

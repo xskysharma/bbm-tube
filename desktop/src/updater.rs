@@ -260,7 +260,9 @@ fn look(manual: bool, dialog: bool, cx: &mut App) {
                 if goes_on {
                     download(cx);
                 }
-                if manual || (dialog && !skipped && !goes_on) {
+                let settings = store::settings_snapshot();
+                if manual || (dialog && !skipped && !goes_on && settings.update_prompts
+                    && !crate::notify::held_back(&settings, cx)) {
                     show_dialog(cx);
                 }
             }

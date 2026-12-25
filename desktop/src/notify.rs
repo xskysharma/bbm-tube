@@ -381,7 +381,7 @@ fn is_quiet(hour: u32, from: u32, to: u32) -> bool {
 }
 
 /// Whether pop-ups wait for now. The list behind the bell gets everything all the same.
-fn held_back(s: &Settings, cx: &App) -> bool {
+pub(crate) fn held_back(s: &Settings, cx: &App) -> bool {
     use chrono::Timelike;
     if s.notify_quiet && is_quiet(chrono::Local::now().hour(), s.notify_quiet_from, s.notify_quiet_to) {
         return true;
