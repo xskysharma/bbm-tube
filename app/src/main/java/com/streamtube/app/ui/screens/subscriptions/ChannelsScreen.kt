@@ -131,9 +131,11 @@ internal fun newestVideos(feed: List<VideoItem>): Map<String, VideoItem> {
 @Composable
 internal fun pictureOf(s: Subscription): String? {
     val c = LocalContainer.current
-    val found by androidx.compose.runtime.produceState(s.avatar ?: c.youtube.knownAvatar(s.channelUrl), s.channelUrl, s.avatar) {
-        if (s.avatar != null) { value = s.avatar; return@produceState }
-        value = c.youtube.channelAvatar(s.channelUrl)?.also { c.db.subscriptions().setAvatar(s.channelUrl, it) }
+    val saved = s.avatar?.takeIf { it.startsWith("https://") }
+    val cached = remember(s.channelUrl, saved) { saved ?: c.youtube.knownAvatar(s.channelUrl) }
+    val found by androidx.compose.runtime.produceState(cached, s.channelUrl, saved) {
+        if (!cached.isNullOrBlank()) { value = cached; return@produceState }
+        value = c.youtube.channelAvatar(s.channelUrl)?.takeIf { it.isNotBlank() }?.also { c.db.subscriptions().setAvatar(s.channelUrl, it) }
     }
     return found
 }
@@ -256,7 +258,7 @@ fun ChannelsScreen() {
                 if (fresh > 0 || onlyNew) item { Chip("New today  $fresh", onlyNew, Icons.Outlined.NewReleases) { onlyNew = !onlyNew; scope.launch { grid.scrollToItem(0) } } }
             }
         }
-        androidx.compose.runtime.LaunchedEffect(order) { if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0) }
+        androidx.compose.runtime.LaunchedEffect(order, query, onlyNew, tiles) { if (grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0) grid.scrollToItem(0) }
         if (subs != null && shown.isEmpty()) {
             if (onlyNew && query.isBlank()) { StateMessage(Icons.Outlined.Subscriptions, "Nothing new today", "Channels with a video from the last day show up here.", actionLabel = "Show all", onAction = { onlyNew = false }); return }
             StateMessage(Icons.Outlined.Search, "No channel by that name", "Check the spelling, or look for it on YouTube.", actionLabel = "Search YouTube", onAction = { actions.openSearch(query.trim()) })
@@ -267,7 +269,7 @@ fun ChannelsScreen() {
             LazyVerticalGrid(
                 if (television) GridCells.Adaptive(96.dp) else if (tiles) GridCells.Adaptive(104.dp) else GridCells.Adaptive(330.dp), Modifier.fillMaxSize(), state = grid,
                 horizontalArrangement = Arrangement.spacedBy(if (television) 0.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(if (television) 0.dp else 8.dp),
-                contentPadding = PaddingValues(start = room + if (television) 8.dp else 14.dp, end = room + if (television) 8.dp else if (lettered) 34.dp else 14.dp, top = if (television) 0.dp else 4.dp, bottom = 16.dp + LocalBarInset.current),
+                contentPadding = PaddingValues(start = room + if (television) 8.dp else 14.dp, end = room + if (television) 8.dp else if (lettered) 42.dp else 14.dp, top = if (television) 0.dp else 4.dp, bottom = 16.dp + LocalBarInset.current),
             ) {
                 items(
                     entries, key = { if (it is Entry.Channel) it.channel.channelUrl else "letter ${(it as Entry.Letter).letter}" },
@@ -283,7 +285,7 @@ fun ChannelsScreen() {
                                 actions.toast("Unsubscribed from ${e.channel.name}", "Undo") { c.scope.launch { c.db.subscriptions().upsert(e.channel) } }
                             }
                             val at = newest[e.channel.channelUrl]; val video = latest[e.channel.channelUrl]
-                            if (tiles) ChannelTile(e.channel, at, video, Modifier.animateItem(), leave) else ChannelRow(e.channel, at, video, Modifier.animateItem(), leave)
+                            if (tiles) ChannelTile(e.channel, at, video, Modifier.animateItem(), leave) else ChannelRow(e.channel, at, video, Modifier, leave)
                         }
                     }
                 }
@@ -350,7 +352,9 @@ private fun ChannelRow(s: Subscription, newest: Long?, video: VideoItem?, modifi
     val fresh = isFresh(newest)
     var menu by remember { mutableStateOf(false) }
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(cardColour(fresh))
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow).background(cardColour(fresh))
+            .border(1.dp, if (fresh) MaterialTheme.colorScheme.primary.copy(alpha = 0.30f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.44f), RoundedCornerShape(16.dp))
             .pressable(onClick = { actions.openChannel(s.channelUrl, s.name) }, sink = 0.98f, corner = 16.dp).padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -413,7 +417,7 @@ private fun LetterRail(letters: List<String>, here: String?, modifier: Modifier,
             }
         }
         Column(
-            Modifier.width(32.dp).heightIn(max = 21.dp * letters.size).semantics { contentDescription = "Letters" }.pointerInput(letters) {
+            Modifier.width(36.dp).heightIn(max = 23.dp * letters.size).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).semantics { contentDescription = "Letters" }.pointerInput(letters) {
                 awaitEachGesture {
                     fun at(y: Float) = letters[(y / size.height * letters.size).toInt().coerceIn(0, letters.lastIndex)]
                     fun go(letter: String) { if (letter != held) { held = letter; haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onLetter(letter) } }
