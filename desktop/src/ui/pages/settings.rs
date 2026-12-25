@@ -17,16 +17,30 @@ enum Section {
     Privacy,
     Network,
     Downloads,
+    Notifications,
     Data,
     About,
 }
 
-/// The next settings page starts at the network section.
-static AT_NETWORK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Where the next settings page starts.
+static START: parking_lot::Mutex<Option<Section>> = parking_lot::Mutex::new(None);
+
+fn open_at(section: Section, window: &mut Window, cx: &mut App) {
+    *START.lock() = Some(section);
+    crate::ui::app::navigate(crate::ui::app::Route::Settings, window, cx);
+}
 
 pub fn open_network(window: &mut Window, cx: &mut App) {
-    AT_NETWORK.store(true, std::sync::atomic::Ordering::Relaxed);
-    crate::ui::app::navigate(crate::ui::app::Route::Settings, window, cx);
+    open_at(Section::Network, window, cx);
+}
+
+pub fn open_notifications(window: &mut Window, cx: &mut App) {
+    open_at(Section::Notifications, window, cx);
+}
+
+/// Where yt-dlp and FFmpeg are looked after.
+pub fn open_tools(window: &mut Window, cx: &mut App) {
+    open_at(Section::Downloads, window, cx);
 }
 
 const SECTIONS: &[(Section, &str, &str)] = &[
@@ -40,6 +54,7 @@ const SECTIONS: &[(Section, &str, &str)] = &[
     (Section::Privacy, "Privacy", "privacy"),
     (Section::Network, "Backend & network", "network"),
     (Section::Downloads, "Downloads", "downloads"),
+    (Section::Notifications, "Notifications", "bells"),
     (Section::Data, "Import / export", "backup"),
     (Section::About, "About", "about"),
 ];
@@ -134,7 +149,7 @@ impl SettingsPage {
             }
         }));
         let mut page = Self {
-            section: if AT_NETWORK.swap(false, std::sync::atomic::Ordering::Relaxed) { Section::Network } else { Section::General },
+            section: START.lock().take().unwrap_or(Section::General),
             scroll: ScrollHandle::new(),
             inputs,
             keyword,
@@ -152,7 +167,6 @@ impl SettingsPage {
         };
         page.load_sb_stats(cx);
         page.check_tools(cx);
-        page.section = Section::General;
         page
     }
 
@@ -1572,6 +1586,52 @@ impl SettingsPage {
             )
     }
 
+    fn notifications(&self, cx: &mut Context<Self>) -> Div {
+        let s = store::settings_snapshot();
+        let on = s.notify;
+        let hours = |cur: u32| (0..24u32).map(|h| (format!("{h:02}:00"), String::new(), h == cur, h)).collect::<Vec<_>>();
+        let (from, to) = (s.notify_quiet_from, s.notify_quiet_to);
+        let master = card(cx)
+            .child(row("Allow notifications", "Behind the bell in the top bar, and from the system when the window is not in front", switch("nt-on", on, |s, v| s.notify = v, cx), cx))
+            .child(row("Send a test", "Shows a notification now", pill("nt-test", Some("bell-ring"), "Send", cx).on_click(|_, _, cx| crate::notify::test(cx)), cx))
+            .when(cfg!(windows), |d| {
+                d.child(row("Windows notification settings", "If nothing appears, allow BBM-Tube there and check Do not disturb", pill("nt-win", Some("external-link"), "Open", cx).on_click(|_, _, cx| {
+                    if open::that("ms-settings:notifications").is_err() {
+                        toast(cx, t("Windows settings could not be opened"));
+                    }
+                }), cx))
+            });
+        if !on {
+            return div().child(master);
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(master)
+            .child(
+                card(cx)
+                    .child(row("New videos", "From the channels you follow", switch("nt-videos", s.notify_videos, |s, v| s.notify_videos = v, cx), cx))
+                    .when(s.notify_videos, |d| {
+                        let every = self.choice("nt-every", &[(15u32, "Every 15 minutes"), (30, "Every 30 minutes"), (60, "Every hour"), (180, "Every 3 hours")], s.notify_every, |s, v| s.notify_every = v, cx);
+                        d.child(row("Look for new videos", "While BBM-Tube is running", every, cx))
+                    })
+                    .child(row("Downloads", "When one is finished or has failed", switch("nt-downloads", s.notify_downloads, |s, v| s.notify_downloads = v, cx), cx))
+                    .child(row("Updates", "When a new version is there or ready to install", switch("nt-updates", s.notify_updates, |s, v| s.notify_updates = v, cx), cx)),
+            )
+            .child(
+                card(cx)
+                    .child(row("Sound", "", switch("nt-sound", s.notify_sound, |s, v| s.notify_sound = v, cx), cx))
+                    .child(row("Quiet while a video plays full screen", "It still appears behind the bell", switch("nt-full", s.notify_fullscreen_hold, |s, v| s.notify_fullscreen_hold = v, cx), cx))
+                    .child(row("Quiet hours", "No pop-ups or sounds in these hours", switch("nt-quiet", s.notify_quiet, |s, v| s.notify_quiet = v, cx), cx))
+                    .when(s.notify_quiet, |d| {
+                        let from = self.select("nt-from", format!("{from:02}:00"), 110., hours(from), |s, v| s.notify_quiet_from = v, cx);
+                        let to = self.select("nt-to", format!("{to:02}:00"), 110., hours(to), |s, v| s.notify_quiet_to = v, cx);
+                        d.child(row("From", "", from, cx)).child(row("Until", "", to, cx))
+                    }),
+            )
+    }
+
     fn about(&self, cx: &mut Context<Self>) -> Div {
         let s = store::settings_snapshot();
         let mpv = crate::player::mpv::available();
@@ -1591,10 +1651,12 @@ impl SettingsPage {
                     Status::UpToDate => t("You have the latest version").to_string(),
                     Status::Available(r) => tf!("{0} is available", r.name),
                     Status::Downloading(_, f) => tf!("Downloading… {0}%", format_args!("{:.0}", f * 100.0)),
+                    Status::Ready(_) => t("Downloaded and checked. Restart when it suits you.").to_string(),
+                    Status::Installing(_) => t("Installing…").to_string(),
                     Status::Error(e) => tf!("Could not check: {0}", e),
                 };
                 let btn = match &status {
-                    Status::Available(_) => pill("upd-show", Some("download"), "Update", cx).on_click(|_, window, cx| crate::ui::app::open_dialog(crate::ui::app::Dialog::Update, window, cx)),
+                    Status::Available(_) | Status::Downloading(..) | Status::Ready(_) | Status::Installing(_) => pill("upd-show", Some("download"), "Update", cx).on_click(|_, window, cx| crate::ui::app::open_dialog(crate::ui::app::Dialog::Update, window, cx)),
                     _ => pill("upd-check", Some("refresh-cw"), "Check for updates", cx).on_click(|_, _, cx| crate::updater::check_now(true, cx)),
                 };
                 row("Updates", &text, btn, cx)
@@ -1706,6 +1768,7 @@ impl Render for SettingsPage {
             Section::Privacy => this.privacy(cx),
             Section::Network => this.network(cx),
             Section::Downloads => this.downloads(cx),
+            Section::Notifications => this.notifications(cx),
             Section::Data => this.data(cx),
             Section::About => this.about(cx),
         };
@@ -1743,6 +1806,7 @@ impl Render for SettingsPage {
             Section::Privacy => self.privacy(cx),
             Section::Network => self.network(cx),
             Section::Downloads => self.downloads(cx),
+            Section::Notifications => self.notifications(cx),
             Section::Data => self.data(cx),
             Section::About => self.about(cx),
         };

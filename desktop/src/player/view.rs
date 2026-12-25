@@ -790,8 +790,8 @@ impl Render for PlayerView {
                                     .gap_2()
                                     .px_2()
                                     .py_1()
-                                    .rounded_md()
-                                    .bg(hsla(0., 0., 0., 0.6))
+                                    .rounded_full()
+                                    .map(glass)
                                     .text_xs()
                                     .text_color(white())
                                     .child(icon("headphones").size_4().text_color(white()))
@@ -1059,9 +1059,9 @@ impl Render for PlayerView {
                     .when(mini, |d| d.rounded_t(radius))
                     .bg(hsla(0., 0., 0., 0.85))
                     .child(icon("circle-alert").size_10().text_color(white()))
-                    .when(regional && !mini, |d| d.child(div().text_color(white()).text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).child("Unavailable in your region")))
+                    .when(regional && !mini, |d| d.child(div().text_color(white()).text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).child(translate("Unavailable in your region"))))
                     .child(div().text_color(hsla(0., 0., 1., 0.88)).text_center().max_w(px(520.)).text_sm()
-                        .child(if helper { String::from("Playback helper unavailable. Check yt-dlp in Settings, then retry this video.") } else { playback_error_message(&e) }))
+                        .child(if helper { translate("Playback helper unavailable. Check yt-dlp in Settings, then retry this video.").to_string() } else { playback_error_message(&e) }))
                     .when(!mini, |d| {
                         d.child(
                             div().flex().flex_wrap().justify_center().gap_2().child(
@@ -1079,7 +1079,7 @@ impl Render for PlayerView {
                                         cx.stop_propagation();
                                         if helper {
                                             crate::ui::app::exit_fullscreen(window, cx);
-                                            navigate(Route::Settings, window, cx);
+                                            crate::ui::pages::settings::open_tools(window, cx);
                                             return;
                                         }
                                         if find {
@@ -1208,10 +1208,9 @@ impl Render for PlayerView {
                     .gap_2()
                     .px_4()
                     .py_2()
-                    .rounded_md()
-                    .bg(hsla(0., 0., 0., 0.75))
-                    .border_1()
-                    .border_color(hsla(0., 0., 1., 0.3))
+                    .rounded_full()
+                    .map(glass)
+                    .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
                     .text_color(white())
                     .text_sm()
                     .cursor_pointer()
@@ -1237,12 +1236,13 @@ impl Render for PlayerView {
                     .gap_2()
                     .px_4()
                     .py_2()
-                    .rounded_md()
-                    .bg(hsla(0., 0., 0., 0.75))
+                    .rounded_full()
+                    .map(glass)
+                    .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
                     .text_color(white())
                     .text_sm()
                     .cursor_pointer()
-                    .child(icon("sparkles").size_4().text_color(rgb(0xff1684)))
+                    .child(icon("sparkles").size_4().text_color(white()))
                     .child(translate("Jump to highlight"))
                     .on_click(move |_, _, cx| {
                         cx.stop_propagation();
@@ -1780,8 +1780,9 @@ pub(crate) fn expand_button(player: Entity<Player>) -> impl IntoElement {
         .tooltip(|window, cx| component::tooltip::Tooltip::new(translate("Return to player")).build(window, cx))
         .p_1()
         .rounded_full()
+        .map(glass)
         .cursor_pointer()
-        .hover(|s| s.bg(hsla(0., 0., 1., 0.2)))
+        .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
         // turned a quarter: the arrows point top left and bottom right
         .child(icon("maximize-2").size_5().text_color(white()).with_transformation(Transformation::rotate(percentage(0.25))))
         .on_click(move |_, window, cx| {
@@ -1789,6 +1790,17 @@ pub(crate) fn expand_button(player: Entity<Player>) -> impl IntoElement {
             return_to_player(&player, window, cx);
         })
 }
+
+/// Clear dark glass over the picture: neutral, a little lighter at the top, with a fine
+/// white rim. Dark enough that white stays readable over a white picture.
+pub(crate) fn glass<E: Styled>(pane: E) -> E {
+    pane.border_1().border_color(hsla(0., 0., 1., 0.2)).bg(linear_gradient(
+        180.,
+        linear_color_stop(hsla(0., 0., 0.2, GLASS), 0.),
+        linear_color_stop(hsla(0., 0., 0.05, GLASS), 1.),
+    ))
+}
+const GLASS: f32 = 0.62;
 
 /// youtube.com's tooltip on a player button: what it does and its key.
 fn control_tip(label: &'static str, key: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
@@ -1834,7 +1846,7 @@ pub(crate) fn feedback_layers(feedback: Option<KeyboardFeedback>, serial: u64, b
                         .justify_center()
                         .size(px(circle * grow))
                         .rounded_full()
-                        .bg(hsla(0., 0., 0., 0.5))
+                        .map(glass)
                         .opacity(1.0 - t)
                         .child(icon(name).size(px(glyph * grow)).text_color(white()))
                 }))
@@ -1860,8 +1872,8 @@ pub(crate) fn feedback_layers(feedback: Option<KeyboardFeedback>, serial: u64, b
                     div()
                         .px(px(20. * k))
                         .py(px(10. * k))
-                        .rounded(px(4.))
-                        .bg(hsla(0., 0., 0., 0.5))
+                        .rounded_full()
+                        .map(glass)
                         .text_color(white())
                         .text_size(px(22. * k))
                         .font_weight(FontWeight::MEDIUM)
@@ -1936,7 +1948,7 @@ pub(crate) fn feedback_layers(feedback: Option<KeyboardFeedback>, serial: u64, b
                         .px(px(16. * k))
                         .py(px(7. * k))
                         .rounded_full()
-                        .bg(hsla(0., 0., 0., 0.6))
+                        .map(glass)
                         .text_color(white())
                         .text_size(px(16. * k))
                         .font_weight(FontWeight::SEMIBOLD)
@@ -1979,8 +1991,9 @@ impl PlayerView {
                                 .px_1()
                                 .py(px(2.))
                                 .rounded_full()
+                                .map(glass)
                                 .cursor_pointer()
-                                .hover(|s| s.bg(hsla(0., 0., 1., 0.2)))
+                                .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
                                 .child(icon(vol_icon).size_5().text_color(white()))
                                 .child(div().text_xs().text_color(white()).child(vol_label))
                                 .on_click(move |_, _, cx| {
@@ -1999,12 +2012,16 @@ impl PlayerView {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .gap_6()
+                            .gap_3()
                             .child(
                                 div()
                                     .id("mini-prev")
+                                    .p_2()
+                                    .rounded_full()
+                                    .map(glass)
                                     .cursor_pointer()
-                                    .child(icon("skip-back").size_6().text_color(white()))
+                                    .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
+                                    .child(icon("skip-back").size_5().text_color(white()))
                                     .on_click(move |_, _, cx| {
                                         cx.stop_propagation();
                                         pp3.update(cx, |p, cx| {
@@ -2019,8 +2036,12 @@ impl PlayerView {
                             .child(
                                 div()
                                     .id("mini-play")
+                                    .p_3()
+                                    .rounded_full()
+                                    .map(glass)
                                     .cursor_pointer()
-                                    .child(icon(if paused { "play" } else { "pause" }).size_10().text_color(white()))
+                                    .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
+                                    .child(icon(if paused { "play-fill" } else { "pause-fill" }).size_7().text_color(white()))
                                     .on_click(move |_, _, cx| {
                                         cx.stop_propagation();
                                         pp.update(cx, |p, cx| {
@@ -2032,8 +2053,12 @@ impl PlayerView {
                             .child(
                                 div()
                                     .id("mini-next")
+                                    .p_2()
+                                    .rounded_full()
+                                    .map(glass)
                                     .cursor_pointer()
-                                    .child(icon("skip-forward").size_6().text_color(white()))
+                                    .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
+                                    .child(icon("skip-forward").size_5().text_color(white()))
                                     .on_click(move |_, _, cx| {
                                         cx.stop_propagation();
                                         pp2.update(cx, |p, cx| {
@@ -2058,8 +2083,9 @@ impl PlayerView {
                                     .id("mini-float")
                                     .p_1()
                                     .rounded_full()
+                                    .map(glass)
                                     .cursor_pointer()
-                                    .hover(|s| s.bg(hsla(0., 0., 1., 0.2)))
+                                    .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
                                     .tooltip(|window, cx| component::tooltip::Tooltip::new(translate("Float above other apps")).build(window, cx))
                                     .child(icon("picture-in-picture-2").size_5().text_color(white()))
                                     .on_click(|_, _, cx| {
@@ -2075,8 +2101,9 @@ impl PlayerView {
                                 .id("mini-close")
                                 .p_1()
                                 .rounded_full()
+                                .map(glass)
                                 .cursor_pointer()
-                                .hover(|s| s.bg(hsla(0., 0., 1., 0.2)))
+                                .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
                                 .child(icon("x").size_5().text_color(white()))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     cx.stop_propagation();
@@ -2146,6 +2173,7 @@ impl PlayerView {
         let hide_time = narrow && vol_open && bar_w < 400.0;
         let compact = bar_w > 0.0 && bar_w < 760.0;
         let label_jump = bar_w >= 900.0;
+        let ctl_h = if compact { px(32.) } else { px(40.) };
 
         // seek bar: one segment per chapter (2px gaps), hovered chapter grows
         let active = hover.is_some() || self.drag_seek.is_some();
@@ -2239,7 +2267,8 @@ impl PlayerView {
                 .ml(px(-6.5))
                 .size(px(13.))
                 .rounded_full()
-                .bg(accent)
+                .bg(white())
+                .shadow_md()
                 .when(!active, |d| d.invisible()),
         );
 
@@ -2278,10 +2307,9 @@ impl PlayerView {
             let b = self.seek_bounds.get();
             let half = box_w / 2.;
             let x = (b.size.width * (t / duration.max(0.001)) as f32).max(half).min((b.size.width - half).max(half));
-            let pill_bg = hsla(0., 0., 0., 0.78);
             div()
                 .absolute()
-                .bottom(px(if show_heatmap { 102. } else { 70. }))
+                .bottom(px(if show_heatmap { 108. } else { 76. }))
                 .left(x + px(12.) - half)
                 .flex()
                 .flex_col()
@@ -2291,11 +2319,10 @@ impl PlayerView {
                 .children(sb_el)
                 .when_some(chap, |d, c| {
                     d.child(
-                        div()
+                        glass(div())
                             .px_2()
                             .py_0p5()
-                            .rounded_md()
-                            .bg(pill_bg)
+                            .rounded_full()
                             .shadow_md()
                             .text_xs()
                             .text_color(white())
@@ -2314,14 +2341,13 @@ impl PlayerView {
                             .gap_1()
                             .max_w_full()
                             .children(sb_labels.into_iter().map(|(color, name)| {
-                                div()
+                                glass(div())
                                     .flex()
                                     .items_center()
                                     .gap_1p5()
                                     .px_2()
                                     .py_0p5()
                                     .rounded_full()
-                                    .bg(pill_bg)
                                     .shadow_md()
                                     .max_w_full()
                                     .child(div().flex_none().size_2().rounded_full().bg(rgb(color)))
@@ -2330,11 +2356,10 @@ impl PlayerView {
                     )
                 })
                 .child(
-                    div()
+                    glass(div())
                         .px_2()
                         .py_0p5()
-                        .rounded_md()
-                        .bg(pill_bg)
+                        .rounded_full()
                         .shadow_md()
                         .text_xs()
                         .text_color(white())
@@ -2346,21 +2371,17 @@ impl PlayerView {
 
         let pp = self.player.clone();
         let ctl_btn = |id: &'static str, name: &str| {
-            div()
+            glass(div())
                 .id(id)
                 .flex()
                 .flex_none()
                 .items_center()
                 .justify_center()
-                .size(if compact { px(32.) } else { px(40.) })
+                .size(ctl_h)
                 .rounded_full()
-                .border_1().border_color(hsla(0., 0., 1., 0.16))
-                .bg(linear_gradient(180.,
-                    linear_color_stop(hsla(0.63, 0.25, 0.19, 0.70), 0.),
-                    linear_color_stop(hsla(0.63, 0.25, 0.04, 0.74), 1.)))
                 .cursor_pointer()
-                .hover(|s| s.bg(hsla(0., 0., 1., 0.15)))
-                .child(icon(name).size(if compact { px(20.) } else { px(24.) }).text_color(white()))
+                .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
+                .child(icon(name).size(if compact { px(18.) } else { px(21.) }).text_color(white()))
         };
         let vol_icon = if muted || volume <= 0.0 { "volume-x" } else if volume < 50.0 { "volume-1" } else { "volume-2" };
         let vol_frac = if muted { 0.0 } else { (volume / 100.0).min(1.0) as f32 };
@@ -2373,10 +2394,9 @@ impl PlayerView {
                 .flex()
                 .items_center()
                 .gap_2()
-                .px_2()
-                .py_1()
-                .rounded_md()
-                .text_size(px(15.))
+                .px_1()
+                .rounded_full()
+                .text_size(px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
                 .hover(|s| s.bg(hsla(0., 0., 1., 0.18)))
@@ -2515,7 +2535,9 @@ impl PlayerView {
                     div()
                         .ml_1()
                         .when(narrow, |d| d.min_w_0().truncate())
-                        .when(!narrow, |d| d.flex_none().whitespace_nowrap())
+                        .when(!narrow, |d| {
+                            glass(d).flex().flex_none().items_center().gap_1().whitespace_nowrap().h(ctl_h).px_3().rounded_full()
+                        })
                         .text_sm()
                         .text_color(white())
                         .child(time_text)
@@ -2524,21 +2546,20 @@ impl PlayerView {
             })
             .when_some(chapter_title.filter(|_| !narrow && !store::settings_snapshot().hide_chapters), |d, c| {
                 d.child(
-                    div()
+                    glass(div())
                         .id("c-chapter")
                         .flex()
                         .min_w_0()
                         .items_center()
                         .gap_1()
-                        .ml_3()
-                        .px_2()
-                        .py_1()
-                        .rounded_md()
+                        .h(ctl_h)
+                        .pl_3()
+                        .pr_2()
+                        .rounded_full()
                         .cursor_pointer()
-                        .hover(|s| s.bg(hsla(0., 0., 1., 0.15)))
+                        .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
                         .text_sm()
                         .text_color(white())
-                        .child(div().flex_none().child("•"))
                         .child(div().min_w_0().max_w(px(260.)).truncate().child(c))
                         .child(icon("chevron-right").size_4().text_color(white()))
                         // opens the chapter list beside the player
@@ -2556,18 +2577,17 @@ impl PlayerView {
             .gap_1()
             .when_some(jump_to.filter(|_| bar_w >= 380.0), |d, t| {
                 d.child(
-                    div()
+                    glass(div())
                         .id("c-jump")
                         .flex()
                         .flex_none()
                         .items_center()
                         .justify_center()
                         .gap_1()
-                        .h_8()
+                        .h(ctl_h)
                         .px_2()
                         .when(label_jump, |button| button.px_3())
                         .rounded_full()
-                        .bg(hsla(0., 0., 1., 0.14))
                         .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
                         .cursor_pointer()
                         .text_sm()
@@ -2586,15 +2606,17 @@ impl PlayerView {
             .when(!self.pip && !narrow && !ui.shorts, |d| {
                 let on = store::settings_snapshot().autoplay_next;
                 d.child(
-                    div()
+                    glass(div())
                         .id("c-autoplay")
                         .flex()
                         .flex_none()
                         .items_center()
                         .justify_center()
-                        .h(if compact { px(32.) } else { px(40.) })
-                        .px_2()
+                        .h(ctl_h)
+                        .px(if compact { px(8.) } else { px(11.) })
+                        .rounded_full()
                         .cursor_pointer()
+                        .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
                         .tooltip(move |window, cx| component::tooltip::Tooltip::new(translate(if on { "Autoplay is on" } else { "Autoplay is off" })).build(window, cx))
                         .child(
                             div()
@@ -2627,9 +2649,9 @@ impl PlayerView {
             .when(!has_captions, |d| {
                 // like youtube.com, the button stays, dimmed, when a video has no captions
                 d.child(
-                    div().id("c-cc-none").flex().flex_none().items_center().justify_center().size(if compact { px(32.) } else { px(40.) })
+                    glass(div()).id("c-cc-none").flex().flex_none().items_center().justify_center().size(ctl_h).rounded_full()
                         .tooltip(|window, cx| component::tooltip::Tooltip::new(translate("Subtitles/closed captions unavailable")).build(window, cx))
-                        .child(icon("cc-outline").size(if compact { px(20.) } else { px(24.) }).text_color(hsla(0., 0., 1., 0.4))),
+                        .child(icon("cc-outline").size(if compact { px(18.) } else { px(21.) }).text_color(hsla(0., 0., 1., 0.4))),
                 )
             })
             .when(has_captions, |d| {
@@ -2645,18 +2667,18 @@ impl PlayerView {
                 // like TubeHaus: the speed as a button; the wheel changes it by 0.1x, a click resets it
                 let speed = pl_speed;
                 d.child(
-                    div()
+                    glass(div())
                         .id("c-speed")
                         .flex()
                         .flex_none()
                         .items_center()
                         .justify_center()
-                        .h(if compact { px(32.) } else { px(40.) })
+                        .h(ctl_h)
                         .min_w(if compact { px(40.) } else { px(48.) })
                         .px_2()
                         .rounded_full()
                         .cursor_pointer()
-                        .hover(|s| s.bg(hsla(0., 0., 1., 0.15)))
+                        .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
                         .text_color(white())
                         .text_size(if compact { px(13.) } else { px(14.) })
                         .font_weight(FontWeight::SEMIBOLD)
@@ -2737,6 +2759,8 @@ impl PlayerView {
             .flex_col()
             .px_3()
             .pt(px(36.))
+            // room under the round controls
+            .pb(px(6.))
             // only where the video itself has rounded corners (#377)
             .when(!self.pip && !ui.fullscreen && !ui.windowed && !st.theater_mode, |d| d.rounded_b_xl())
             .bg(linear_gradient(
@@ -2852,7 +2876,9 @@ impl PlayerView {
             .max_w(px(470.))
             .p_3()
             .pr_8()
-            .rounded_lg()
+            .rounded_xl()
+            .border_1()
+            .border_color(hsla(0., 0., 1., 0.16))
             .bg(hsla(0., 0., 0., 0.72))
             .text_xs()
             .text_color(white())
@@ -2934,13 +2960,15 @@ impl PlayerView {
             .id("player-menu")
             .absolute()
             .right_3()
-            .bottom(px(64.))
+            .bottom(px(70.))
             .w(px(300.))
             .max_h(px(380.))
             .overflow_y_scroll()
             .py_2()
-            .rounded_xl()
-            .bg(hsla(0., 0., 0.11, 0.92))
+            .rounded_2xl()
+            .border_1()
+            .border_color(hsla(0., 0., 1., 0.16))
+            .bg(hsla(0., 0., 0.09, 0.88))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(|_, _, cx| cx.stop_propagation())
             // any press outside the menu closes it, anywhere in the window

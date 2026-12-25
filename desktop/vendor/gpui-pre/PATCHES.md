@@ -35,3 +35,6 @@ position put the end of the text on the first line. When such a line is wider th
 wrap width, `layout_wrapped_line` now wraps it in logical order (UAX #14 break
 opportunities, honouring `max_lines`), shapes every line on its own and joins them with
 wrap boundaries. Test: `right_to_left_lines_wrap_in_logical_order`.
+
+`App::show_system_notification_with` hands `SystemNotificationExtras` (a sound, and a link to
+open on a click) to the notification backends of the Windows and Linux crates here.

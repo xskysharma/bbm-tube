@@ -54,6 +54,8 @@ Root: HKA; Subkey: "Software\Classes\bbm-tube"; ValueType: string; ValueData: "U
 Root: HKA; Subkey: "Software\Classes\bbm-tube"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Check: not IsPortableUpdate
 Root: HKA; Subkey: "Software\Classes\bbm-tube\DefaultIcon"; ValueType: string; ValueData: "{app}\bbm-tube.exe,0"; Check: not IsPortableUpdate
 Root: HKA; Subkey: "Software\Classes\bbm-tube\shell\open\command"; ValueType: string; ValueData: """{app}\bbm-tube.exe"" ""%1"""; Check: not IsPortableUpdate
+; the app writes this one itself, for its notifications
+Root: HKA; Subkey: "Software\Classes\AppUserModelId\BBMTube.Desktop"; ValueType: none; Flags: dontcreatekey uninsdeletekey; Check: not IsPortableUpdate
 
 [Run]
 Filename: "{app}\bbm-tube.exe"; Description: "Open BBM-Tube"; Flags: nowait postinstall skipifsilent

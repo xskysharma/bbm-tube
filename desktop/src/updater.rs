@@ -1,12 +1,14 @@
 //! In-app updates from the project's GitHub releases. A release also carries the
 //! phone app; only a file for the way this copy was installed counts here.
-use crate::api::http;
-use crate::i18n::tf;
+use crate::api::http::{self, Stopped};
+use crate::i18n::{t, tf};
 use crate::store;
 use crate::ui::{blocking, toast};
 use gpui_kit::*;
-use anyhow::{Context as _, Result, anyhow};
+use anyhow::{Result, anyhow};
 use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 const REPO: &str = "xskysharma/bbm-tube";
@@ -39,13 +41,19 @@ pub enum Status {
     Checking,
     UpToDate,
     Available(Release),
+    /// comes in the background; nothing else waits for it
     Downloading(Release, f32),
+    /// downloaded and checked: installed when the user says so
+    Ready(Release),
+    Installing(Release),
     Error(String),
 }
 
 #[derive(Default)]
 pub struct Updates {
     pub status: Status,
+    /// stops the download that is running
+    cancel: Arc<AtomicBool>,
 }
 impl Global for Updates {}
 
@@ -202,37 +210,69 @@ fn newest_release(list: &[Value], current: &str, kind: Install) -> Option<Releas
 }
 
 fn set_status(st: Status, cx: &mut App) {
+    // observed by the top bar; a page only draws anew when it shows this
     cx.default_global::<Updates>().status = st;
-    cx.refresh_windows();
+    crate::ui::app::notify_page(&crate::ui::app::Route::Settings, cx);
+}
+
+pub fn status(cx: &App) -> Status {
+    cx.try_global::<Updates>().map(|u| u.status.clone()).unwrap_or_default()
 }
 
 /// Checks GitHub. `manual` reports "up to date" and errors; the startup check stays
 /// quiet unless there is something new (and not skipped).
 pub fn check_now(manual: bool, cx: &mut App) {
-    if matches!(cx.default_global::<Updates>().status, Status::Downloading(_, _)) || BUSY.swap(true, Ordering::SeqCst) {
+    look(manual, true, cx);
+}
+
+/// The check while the app stays open for days: what is new goes behind the bell,
+/// and no window opens in the middle of something.
+pub fn check_quietly(cx: &mut App) {
+    look(false, false, cx);
+}
+
+fn look(manual: bool, dialog: bool, cx: &mut App) {
+    if matches!(status(cx), Status::Downloading(..) | Status::Ready(_) | Status::Installing(_)) || BUSY.swap(true, Ordering::SeqCst) {
         return;
     }
-    set_status(Status::Checking, cx);
+    if manual {
+        set_status(Status::Checking, cx);
+    }
     cx.spawn(async move |cx| {
-        let res = blocking(check).await;
+        let res = blocking(|| {
+            let found = check()?;
+            // what an earlier run downloaded is used, not downloaded again
+            let have = found.as_ref().and_then(|r| r.asset.as_ref()).map(|a| Have::of(&update_dir(), a)).unwrap_or(Have::Nothing);
+            anyhow::Ok((found, have))
+        })
+        .await;
         BUSY.store(false, Ordering::SeqCst);
-        let _ = cx.update(|cx| match res {
-            Ok(Some(rel)) => {
+        cx.update(|cx| match res {
+            Ok((Some(rel), have)) => {
+                let tag = rel.tag.clone();
                 let skipped = store::kv_get("update_skip").as_deref() == Some(rel.tag.as_str());
-                set_status(Status::Available(rel.clone()), cx);
-                if manual || !skipped {
+                if !skipped {
+                    crate::notify::update(&rel.tag, have == Have::All, cx);
+                }
+                set_status(if have == Have::All { Status::Ready(rel) } else { Status::Available(rel) }, cx);
+                // asked for before, and cut short by closing the app
+                let goes_on = have == Have::Part && store::kv_get("update_file").as_deref() == Some(tag.as_str());
+                if goes_on {
+                    download(cx);
+                }
+                if manual || (dialog && !skipped && !goes_on) {
                     show_dialog(cx);
                 }
             }
-            Ok(None) => {
+            Ok((None, _)) => {
                 set_status(Status::UpToDate, cx);
                 if manual {
                     toast(cx, tf!("BBM-Tube {0} is the latest version", current_version()));
                 }
             }
             Err(e) => {
-                set_status(if manual { Status::Error(e.to_string()) } else { Status::Idle }, cx);
                 if manual {
+                    set_status(Status::Error(e.to_string()), cx);
                     toast(cx, tf!("Could not check for updates: {0}", e));
                 }
             }
@@ -241,23 +281,25 @@ pub fn check_now(manual: bool, cx: &mut App) {
     .detach();
 }
 
-/// Startup check, as soon as the first page is up. Also cleans up any previously
-/// downloaded installer if `delete_installer_after_update` is enabled.
+/// Startup check, as soon as the first page is up. Also cleans up the installer of the
+/// version that runs now, if `delete_installer_after_update` is on.
 pub fn check_on_startup(cx: &mut App) {
     if store::settings_snapshot().delete_installer_after_update {
-        let dir = store::data_dir().join("update");
-        if dir.exists() {
-            std::thread::spawn(move || {
+        std::thread::spawn(|| {
+            // one that still has to be installed is kept
+            let newer = store::kv_get("update_file").is_some_and(|tag| is_newer(&tag, current_version()));
+            let dir = update_dir();
+            if !newer && dir.exists() {
                 let _ = std::fs::remove_dir_all(&dir);
-            });
-        }
+            }
+        });
     }
     if !store::settings_snapshot().check_updates {
         return;
     }
     cx.spawn(async move |cx| {
         cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
-        let _ = cx.update(|cx| check_now(false, cx));
+        cx.update(|cx| check_now(false, cx));
     })
     .detach();
 }
@@ -269,69 +311,184 @@ fn show_dialog(cx: &mut App) {
 }
 
 pub fn skip(cx: &mut App) {
-    if let Status::Available(r) = &cx.default_global::<Updates>().status {
+    if let Status::Available(r) | Status::Ready(r) = status(cx) {
         store::kv_set("update_skip", &r.tag);
+        // the top bar no longer asks for it either
+        set_status(Status::Idle, cx);
     }
 }
 
-/// Downloads the new version, checks it and installs it. The app then opens again.
-pub fn install(cx: &mut App) {
-    let rel = match &cx.default_global::<Updates>().status {
-        Status::Available(r) => r.clone(),
-        _ => return,
-    };
-    let Some(Asset { name, url, size, sha256 }) = rel.asset.clone().filter(|_| Install::current().updates_itself()) else {
+/// The app's own folder, not a predictable path in a shared temp folder.
+fn update_dir() -> PathBuf {
+    store::data_dir().join("update")
+}
+
+fn part_path(dir: &Path, asset: &Asset) -> PathBuf {
+    // named after its content, so that it is never continued with another file
+    dir.join(format!("{}.part", asset.sha256.as_deref().and_then(|h| h.get(..16)).unwrap_or("update")))
+}
+
+#[derive(Debug, PartialEq)]
+enum Have {
+    Nothing,
+    Part,
+    All,
+}
+
+impl Have {
+    fn of(dir: &Path, asset: &Asset) -> Have {
+        if verified(&dir.join(&asset.name), asset).is_ok() {
+            Have::All
+        } else if asset.sha256.is_some() && part_path(dir, asset).is_file() {
+            Have::Part
+        } else {
+            Have::Nothing
+        }
+    }
+}
+
+/// Whether the file is exactly the one GitHub has on the release.
+fn verified(path: &Path, asset: &Asset) -> Result<()> {
+    let Some(want) = &asset.sha256 else { anyhow::bail!("GitHub gave no checksum for the file. Download it from the releases page") };
+    if asset.size > 0 && std::fs::metadata(path)?.len() != asset.size {
+        anyhow::bail!("the download is incomplete");
+    }
+    if file_sha256(path)? != *want {
+        anyhow::bail!("the download doesn't match the release's checksum");
+    }
+    Ok(())
+}
+
+/// Downloads the file in the background, going on after an interruption, and checks it.
+/// `pauses` are the seconds before each new try. None when it was cancelled.
+fn fetch(dir: &Path, asset: &Asset, pauses: &[u64], cancel: &AtomicBool, progress: impl Fn(u64)) -> Result<Option<PathBuf>> {
+    if asset.sha256.is_none() {
+        anyhow::bail!("GitHub gave no checksum for the file. Download it from the releases page");
+    }
+    std::fs::create_dir_all(dir)?;
+    let (path, part) = (dir.join(&asset.name), part_path(dir, asset));
+    // files of other versions
+    for e in std::fs::read_dir(dir)?.flatten().filter(|e| e.path() != path && e.path() != part) {
+        let _ = std::fs::remove_file(e.path());
+    }
+    if verified(&path, asset).is_ok() {
+        return Ok(Some(path));
+    }
+    let length = || std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+    let (mut tries, mut damaged) = (0, false);
+    loop {
+        let before = length();
+        let ended = http::download_resumed(&asset.url, &part, asset.size, |have| {
+            progress(have);
+            !cancel.load(Ordering::SeqCst)
+        });
+        match ended {
+            Ok(()) => match verified(&part, asset) {
+                Ok(()) => {
+                    let _ = std::fs::remove_file(&path);
+                    std::fs::rename(&part, &path)?;
+                    return Ok(Some(path));
+                }
+                Err(e) => {
+                    let _ = std::fs::remove_file(&part);
+                    // once more from the start: a part can be damaged by a crash
+                    if damaged {
+                        return Err(e);
+                    }
+                    damaged = true;
+                }
+            },
+            Err(Stopped::Cancelled) => return Ok(None),
+            Err(Stopped::Broken(e)) => {
+                // a slow line that keeps giving something isn't a reason to stop
+                if length() > before {
+                    tries = 0;
+                }
+                let Some(pause) = pauses.get(tries) else { return Err(e.context("download failed")) };
+                tries += 1;
+                for _ in 0..pause * 10 {
+                    if cancel.load(Ordering::SeqCst) {
+                        return Ok(None);
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+            }
+        }
+    }
+}
+
+/// Downloads the new version in the background and checks it. Nothing is installed yet.
+pub fn download(cx: &mut App) {
+    let Status::Available(rel) = status(cx) else { return };
+    let Some(asset) = rel.asset.clone().filter(|_| Install::current().updates_itself()) else {
         // no installer for this platform: the release page has the downloads
         let _ = open::that(&rel.page);
         return;
     };
+    let cancel = Arc::new(AtomicBool::new(false));
+    cx.default_global::<Updates>().cancel = cancel.clone();
+    store::kv_set("update_file", &rel.tag);
     set_status(Status::Downloading(rel.clone(), 0.0), cx);
-    let progress = std::sync::Arc::new(parking_lot::Mutex::new(0.0f32));
-    let p2 = progress.clone();
-    let result: std::sync::Arc<parking_lot::Mutex<Option<Result<std::path::PathBuf>>>> = Default::default();
-    let r2 = result.clone();
-    std::thread::spawn(move || {
-        let res = (|| -> Result<std::path::PathBuf> {
-            // the app's own folder, not a predictable path in a shared temp folder
-            let dir = crate::store::data_dir().join("update");
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir)?;
-            let path = dir.join(&name);
-            let mut f = std::fs::File::create(&path)?;
-            http::download_to(&url, &mut f, |done, total| {
-                let total = total.unwrap_or(size).max(1);
-                *p2.lock() = (done as f32 / total as f32).min(1.0);
-                true
-            })
-            .context("download failed")?;
-            drop(f);
-            if size > 0 && std::fs::metadata(&path)?.len() != size {
-                anyhow::bail!("the download is incomplete");
-            }
-            // the installer runs only if it is exactly the file GitHub has on the release
-            let Some(want) = sha256 else {
-                let _ = std::fs::remove_file(&path);
-                anyhow::bail!("GitHub gave no checksum for the file. Download it from the releases page");
-            };
-            if file_sha256(&path)? != want {
-                let _ = std::fs::remove_file(&path);
-                anyhow::bail!("the download doesn't match the release's checksum");
-            }
-            Ok(path)
-        })();
-        *r2.lock() = Some(res);
-    });
+    let have = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let (h2, size) = (have.clone(), asset.size.max(1));
+    let mut result = Box::pin(blocking(move || fetch(&update_dir(), &asset, &[2, 5, 10, 20, 40, 60], &cancel, |n| h2.store(n, Ordering::Relaxed))));
     cx.spawn(async move |cx| {
+        let mut shown = 0;
         let res = loop {
-            cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
-            if let Some(r) = result.lock().take() {
-                break r;
+            let tick = cx.background_executor().timer(std::time::Duration::from_millis(400));
+            match futures::future::select(result, Box::pin(tick)).await {
+                futures::future::Either::Left((r, _)) => break r,
+                futures::future::Either::Right((_, still)) => result = still,
             }
-            let p = *progress.lock();
-            let rel2 = rel.clone();
-            cx.update(|cx| set_status(Status::Downloading(rel2, p), cx));
+            // drawn once for each whole per cent
+            let percent = (have.load(Ordering::Relaxed).min(size) * 100 / size) as u32;
+            if percent != shown {
+                shown = percent;
+                let rel = rel.clone();
+                cx.update(|cx| set_status(Status::Downloading(rel, percent as f32 / 100.0), cx));
+            }
         };
         cx.update(|cx| match res {
+            Ok(Some(_)) => {
+                let tag = rel.tag.clone();
+                set_status(Status::Ready(rel), cx);
+                crate::notify::update(&tag, true, cx);
+            }
+            Ok(None) => set_status(Status::Available(rel), cx),
+            Err(e) => {
+                set_status(Status::Available(rel), cx);
+                let again: Arc<dyn Fn(&mut Window, &mut App)> = Arc::new(|_, cx| download(cx));
+                crate::ui::toast_with_action(cx, tf!("Update failed: {0}", format_args!("{e:#}")), Some((t("Try again").into(), again)));
+            }
+        });
+    })
+    .detach();
+}
+
+/// Stops the download. What is there is kept until the app closes, for when it is asked for again.
+pub fn cancel(cx: &mut App) {
+    // not taken up again by the next start
+    store::kv_set("update_file", "");
+    if let Some(u) = cx.try_global::<Updates>() {
+        u.cancel.store(true, Ordering::SeqCst);
+    }
+}
+
+/// Installs the version that was downloaded. The app then opens again.
+pub fn install(cx: &mut App) {
+    let Status::Ready(rel) = status(cx) else { return };
+    let Some(asset) = rel.asset.clone() else { return };
+    set_status(Status::Installing(rel.clone()), cx);
+    cx.spawn(async move |cx| {
+        // checked again: it may have been lying there for days
+        let checked = blocking(move || {
+            let path = update_dir().join(&asset.name);
+            verified(&path, &asset).map(|_| path.clone()).inspect_err(|_| {
+                let _ = std::fs::remove_file(&path);
+            })
+        })
+        .await;
+        cx.update(|cx| match checked {
             Ok(path) => run_installer(&path, rel, cx),
             Err(e) => {
                 set_status(Status::Available(rel), cx);
@@ -364,7 +521,6 @@ fn run_installer(path: &std::path::Path, rel: Release, cx: &mut App) {
     #[cfg(target_os = "linux")]
     {
         let path = path.to_path_buf();
-        set_status(Status::Downloading(rel.clone(), 1.0), cx);
         cx.spawn(async move |cx| {
             let res = blocking(move || linux::install(&path)).await;
             cx.update(|cx| match res {
@@ -375,7 +531,7 @@ fn run_installer(path: &std::path::Path, rel: Release, cx: &mut App) {
                     cx.quit();
                 }
                 Err(e) => {
-                    set_status(Status::Available(rel), cx);
+                    set_status(Status::Ready(rel), cx);
                     toast(cx, tf!("Update failed: {0}", format_args!("{e:#}")));
                 }
             });
@@ -460,7 +616,7 @@ fn run_setup(path: &std::path::Path, rel: Release, cx: &mut App) {
             cx.quit();
         }
         Err(e) => {
-            set_status(Status::Available(rel), cx);
+            set_status(Status::Ready(rel), cx);
             toast(cx, tf!("Could not start the installer: {0}", e));
         }
     }
@@ -514,7 +670,113 @@ pub fn changes(markdown: &str) -> Vec<(String, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Install, changes, installer_command, is_newer, newest_release, pick_asset};
+    use super::*;
+    // not the one of the interface library
+    use core::prelude::v1::test;
+    use std::io::{BufRead, BufReader, Write};
+
+    /// A server for one file: answers each request with the next of `answers`, given the range asked for.
+    fn serve(answers: Vec<fn(&[u8], usize) -> (String, Vec<u8>)>, body: Vec<u8>) -> (String, std::thread::JoinHandle<Vec<usize>>) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/f", l.local_addr().unwrap());
+        let h = std::thread::spawn(move || {
+            answers
+                .into_iter()
+                .map(|answer| {
+                    let (mut c, _) = l.accept().unwrap();
+                    let mut from = 0;
+                    for line in BufReader::new(c.try_clone().unwrap()).lines().map(Result::unwrap).take_while(|l| !l.is_empty()) {
+                        if let Some(r) = line.to_lowercase().strip_prefix("range: bytes=") {
+                            from = r.trim_end_matches('-').parse().unwrap();
+                        }
+                    }
+                    let (head, data) = answer(&body, from);
+                    let _ = c.write_all(head.as_bytes());
+                    let _ = c.write_all(&data);
+                    from
+                })
+                .collect()
+        });
+        (url, h)
+    }
+
+    fn whole(b: &[u8], _: usize) -> (String, Vec<u8>) {
+        (format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", b.len()), b.to_vec())
+    }
+    fn cut(b: &[u8], _: usize) -> (String, Vec<u8>) {
+        (whole(b, 0).0, b[..b.len() / 3].to_vec())
+    }
+    fn rest(b: &[u8], from: usize) -> (String, Vec<u8>) {
+        let head = format!("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {from}-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", b.len() - 1, b.len(), b.len() - from);
+        (head, b[from..].to_vec())
+    }
+    fn none(_: &[u8], _: usize) -> (String, Vec<u8>) {
+        ("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(), vec![])
+    }
+
+    fn file(name: &str) -> (PathBuf, Vec<u8>, Asset) {
+        use sha2::{Digest, Sha256};
+        let body: Vec<u8> = (0..600_000u32).map(|i| (i * 7 % 251) as u8).collect();
+        let dir = crate::store::data_dir().join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        let sha = Sha256::digest(&body).iter().map(|b| format!("{b:02x}")).collect();
+        let a = Asset { name: "bbm-tube-setup.exe".into(), url: String::new(), size: body.len() as u64, sha256: Some(sha) };
+        (dir, body, a)
+    }
+
+    #[test]
+    fn a_broken_download_goes_on_where_it_stopped() {
+        let (dir, body, mut a) = file("resume test");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("older-setup.exe"), "old").unwrap();
+        let (url, server) = serve(vec![cut, rest], body.clone());
+        a.url = url;
+        let path = fetch(&dir, &a, &[0, 0], &AtomicBool::new(false), |_| {}).unwrap().unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), body);
+        let asked = server.join().unwrap();
+        assert_eq!(asked, [0, 200_000]);
+        // the older version's file and the part are gone, and the file is found again
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        assert_eq!(Have::of(&dir, &a), Have::All);
+        // no server any more: nothing is downloaded a second time
+        assert!(fetch(&dir, &a, &[], &AtomicBool::new(false), |_| {}).unwrap().is_some());
+        // changed on the disk: not installed
+        std::fs::write(&path, vec![0; body.len()]).unwrap();
+        assert!(verified(&path, &a).is_err());
+        assert_eq!(Have::of(&dir, &a), Have::Nothing);
+    }
+
+    #[test]
+    fn a_server_that_cant_resume_starts_over() {
+        for second in [whole, none] {
+            let (dir, body, mut a) = file("restart test");
+            let (url, server) = serve(vec![cut, second, whole], body.clone());
+            a.url = url;
+            let path = fetch(&dir, &a, &[0, 0], &AtomicBool::new(false), |_| {}).unwrap().unwrap();
+            assert_eq!(std::fs::read(path).unwrap(), body);
+            let _ = std::net::TcpStream::connect(a.url[7..].trim_end_matches("/f")).map(|mut c| c.write_all(b"GET /f HTTP/1.1\r\n\r\n"));
+            server.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_wrong_file_is_refused_and_a_cancelled_one_kept() {
+        let (dir, body, mut a) = file("wrong test");
+        let (url, server) = serve(vec![whole, whole], body.iter().map(|b| b ^ 1).collect());
+        a.url = url;
+        assert!(fetch(&dir, &a, &[0], &AtomicBool::new(false), |_| {}).unwrap_err().to_string().contains("checksum"));
+        server.join().unwrap();
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+
+        let (url, server) = serve(vec![whole], body);
+        a.url = url;
+        let stop = AtomicBool::new(false);
+        assert!(fetch(&dir, &a, &[0], &stop, |n| if n > 0 { stop.store(true, Ordering::SeqCst) }).unwrap().is_none());
+        drop(server);
+        assert_eq!(Have::of(&dir, &a), Have::Part);
+        a.sha256 = None;
+        assert!(fetch(&dir, &a, &[], &stop, |_| {}).is_err());
+    }
 
     #[test]
     fn only_the_changes_are_listed() {

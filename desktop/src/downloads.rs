@@ -344,24 +344,47 @@ pub(crate) fn start_with_track(video: VideoItem, format: Option<String>, track: 
     ensure_ticking(cx);
 }
 
+/// Whether a download is through, and if so whether it worked.
+fn ended_well(status: &JobStatus) -> Option<bool> {
+    match status {
+        JobStatus::Done(_) => Some(true),
+        JobStatus::Failed(_) => Some(false),
+        _ => None,
+    }
+}
+
 fn ensure_ticking(cx: &mut App) {
     if cx.default_global::<Downloads>().ticking {
         return;
     }
-    cx.default_global::<Downloads>().ticking = true;
+    let d = cx.default_global::<Downloads>();
+    d.ticking = true;
+    // what ended before. The newest one has only just been started, and can have failed already
+    let newest = d.next;
+    let mut told: std::collections::HashSet<u64> = d.jobs.lock().iter().filter(|j| j.id != newest && ended_well(&j.status).is_some()).map(|j| j.id).collect();
     cx.spawn(async move |cx| {
         let mut ended = None;
+        let mut states = Vec::new();
         loop {
             cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
             let active = cx
                 .update(|cx| {
-                    cx.refresh_windows();
                     let d = cx.default_global::<Downloads>();
-                    let (total, active) = {
+                    let (total, active, speed, now, over) = {
                         let jobs = d.jobs.lock();
-                        (jobs.len(), jobs.iter().filter(|j| matches!(j.status, JobStatus::Queued | JobStatus::Running)).count())
+                        let over: Vec<_> = jobs
+                            .iter()
+                            .filter_map(|j| Some((j, ended_well(&j.status)?)))
+                            .filter(|(j, _)| told.insert(j.id))
+                            // a transcript says so itself
+                            .filter(|(j, _)| !TRANSCRIPTS.iter().any(|(f, _)| *f == j.format))
+                            .map(|(j, well)| (j.video.clone(), j.format.clone(), well))
+                            .collect();
+                        let active = jobs.iter().filter(|j| matches!(j.status, JobStatus::Queued | JobStatus::Running)).count();
+                        let speed = jobs.iter().filter(|j| j.status == JobStatus::Running).map(|j| j.speed).sum();
+                        let now: Vec<_> = jobs.iter().map(|j| (j.id, std::mem::discriminant(&j.status))).collect();
+                        (jobs.len(), active, speed, now, over)
                     };
-                    let speed = d.jobs.lock().iter().filter(|j| j.status == JobStatus::Running).map(|j| j.speed).sum();
                     d.graph.push_back(speed);
                     while d.graph.len() > GRAPH_POINTS {
                         d.graph.pop_front();
@@ -370,11 +393,21 @@ fn ensure_ticking(cx: &mut App) {
                         d.ticking = false;
                         d.graph.clear();
                     }
+                    // The top bar follows the global. Redrawing every view twice a second for the
+                    // whole download made scrolling stutter: only the Downloads page shows how far
+                    // each one is, and the others only whether it is there.
+                    if now != states {
+                        states = now;
+                        cx.refresh_windows();
+                    } else {
+                        crate::ui::app::notify_page(&crate::ui::app::Route::Downloads, cx);
+                    }
                     // saved as each one ends, so quitting with others running loses nothing
                     if active == 0 || ended.is_some_and(|n| n != total - active) {
                         save_history(cx);
                     }
                     ended = Some(total - active);
+                    crate::notify::downloads_ended(over, cx);
                     active > 0
                 });
             if !active {

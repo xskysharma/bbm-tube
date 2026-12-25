@@ -188,6 +188,7 @@ pub struct HomePage {
     row_size: (Pixels, Pixels),
     serial: u64,
     feed_hidden: bool,
+    more_failures: u8,
     /// redraws the music mode button when the mode changes elsewhere
     _music: Subscription,
 }
@@ -287,6 +288,7 @@ impl HomePage {
             row_size: (px(0.), px(0.)),
             serial: 0,
             feed_hidden: false,
+            more_failures: 0,
             _music: cx.observe_global::<crate::ui::music::MusicMode>(|this, cx| {
                 if this.chip == MUSIC_CHIP {
                     cx.notify();
@@ -301,6 +303,7 @@ impl HomePage {
         self.items = Load::Loading;
         self.continuation = None;
         self.loading_more = false;
+        self.more_failures = 0;
         self.scroll.reset(0);
         self.rows = Arc::default();
         self.serial += 1;
@@ -499,6 +502,21 @@ impl HomePage {
                 if this.serial != serial {
                     return;
                 }
+                if res.is_err() && this.more_failures < MORE_TRIES {
+                    // a short gap in the connection doesn't end the feed
+                    this.more_failures += 1;
+                    cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(MORE_PAUSE).await;
+                        let _ = this.update(cx, |this, cx| {
+                            if this.serial == serial {
+                                this.load_more(cx);
+                            }
+                        });
+                    })
+                    .detach();
+                    return;
+                }
+                this.more_failures = 0;
                 this.loading_more = false;
                 if let Ok(p) = res {
                     if let Some(items) = this.items.ready_mut() {
@@ -564,7 +582,7 @@ impl Render for HomePage {
                 .into_any_element(),
             chip(
                 "chip-all",
-                if !crate::incognito::active() && (crate::api::auth::signed_in() || crate::api::web::connected() || !store::subscriptions().is_empty()) {
+                if !crate::incognito::active() && (crate::api::auth::signed_in() || crate::api::web::connected() || store::follows_any()) {
                     t("All")
                 } else if crate::recommend::available() {
                     t("For you")

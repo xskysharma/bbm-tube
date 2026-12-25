@@ -27,5 +27,10 @@ top bar can be dragged from its buttons and search field. It posts
 `SC_MOVE | HTCAPTION` and, when that move loop ends, reports the left-button
 release the loop consumed as a GPUI mouse up.
 
+Toasts (`src/system_notifications.rs`) can play Windows' sound and open a link in the app's
+own URL scheme when clicked, which also works after the app was closed.
+`set_app_identity` no longer gives the identity to the whole process: it is only registered
+for toasts, so taskbar buttons that were pinned earlier keep matching the app.
+
 Every change is marked with "Stream Tube patch". Drop this folder and the
 `[patch.crates-io]` entry in `Cargo.toml` once upstream handles bidi text and touchscreen scrolling.

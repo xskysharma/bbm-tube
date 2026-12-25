@@ -15,11 +15,15 @@ pub fn is_fresh(newest: Option<i64>) -> bool {
 /// Each channel's newest video. What is still to come doesn't count.
 pub fn newest_videos(videos: &[crate::api::types::VideoItem]) -> HashMap<String, i64> {
     let now = crate::api::json::now();
-    let mut newest = HashMap::new();
+    let mut newest: HashMap<String, i64> = HashMap::new();
     for v in videos {
         if let (Some(id), Some(at)) = (&v.channel_id, v.published_ts.filter(|at| *at <= now)) {
-            let e = newest.entry(id.clone()).or_insert(at);
-            *e = at.max(*e);
+            match newest.get_mut(id) {
+                Some(e) => *e = at.max(*e),
+                None => {
+                    newest.insert(id.clone(), at);
+                }
+            }
         }
     }
     newest
@@ -85,7 +89,7 @@ impl ChannelsPage {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let filter = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search your channels")));
         cx.observe(&filter, |_, _, cx| cx.notify()).detach();
-        let newest = if crate::incognito::active() { HashMap::new() } else { newest_videos(&crate::feed::cached_feed(None).0) };
+        let newest = if crate::incognito::active() { HashMap::new() } else { crate::feed::newest() };
         Self { filter, scroll: ListState::new(0, ListAlignment::Top, px(400.)), profile: None, newest, shape: (0, 0, px(0.)) }
     }
 

@@ -37,6 +37,8 @@ pub struct FeedPage {
     row_width: Pixels,
     loading_older: bool,
     strip: ScrollHandle,
+    /// each channel's newest video in the feed it was read from; not worked out anew on every frame
+    newest: std::cell::RefCell<(Arc<[VideoItem]>, Arc<std::collections::HashMap<String, i64>>)>,
 }
 
 impl FeedPage {
@@ -52,6 +54,7 @@ impl FeedPage {
             row_width: px(0.),
             loading_older: false,
             strip: ScrollHandle::new(),
+            newest: Default::default(),
         };
         s.load_cached();
         let stale = s.feed.updated_at.map(|t| crate::api::json::now() - t > 30 * 60).unwrap_or(true);
@@ -239,7 +242,13 @@ impl FeedPage {
         if subs.is_empty() {
             return None;
         }
-        let newest = channels::newest_videos(&self.feed.videos);
+        let newest = {
+            let mut known = self.newest.borrow_mut();
+            if !Arc::ptr_eq(&known.0, &self.feed.videos) {
+                *known = (self.feed.videos.clone(), Arc::new(channels::newest_videos(&self.feed.videos)));
+            }
+            known.1.clone()
+        };
         store::settings_snapshot().subscription_order.sort(&mut subs, |id| newest.get(id).copied().unwrap_or(0));
         let fresh = subs.iter().filter(|s| channels::is_fresh(newest.get(&s.channel_id).copied())).count();
         let total = subs.len();
@@ -322,7 +331,7 @@ impl Render for FeedPage {
         let kind = if s.hide_shorts && s.subscription_filter == Kind::Shorts { Kind::All } else { s.subscription_filter };
         let min_width = if kind == Kind::Shorts { 200.0 } else { 300.0 };
         let (columns, card_w) = grid_columns(width, min_width, window.rem_size());
-        if store::subscriptions().is_empty() && !crate::api::auth::signed_in() {
+        if !store::follows_any() && !crate::api::auth::signed_in() {
             return div().size_full().p_6().child(
                     div()
                         .flex()
@@ -508,6 +517,7 @@ mod feed_selection_tests {
             row_width: px(0.),
             loading_older: false,
             strip: ScrollHandle::new(),
+            newest: Default::default(),
         };
 
         page.receive_feed(None, feed("account"), Some(Arc::new(())), Some("cursor".into()));

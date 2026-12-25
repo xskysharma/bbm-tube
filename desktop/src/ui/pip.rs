@@ -675,9 +675,12 @@ fn strip_button(id: &'static str, glyph: &str, tip: &'static str) -> Stateful<Di
         .flex()
         .items_center()
         .justify_center()
-        .size(px(32.))
+        .size(px(28.))
+        .mx(px(2.))
+        .rounded_full()
+        .map(crate::player::view::glass)
         .cursor_pointer()
-        .hover(|s| s.bg(hsla(0., 0., 1., 0.15)))
+        .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
         .tooltip(move |window, cx| component::tooltip::Tooltip::new(crate::i18n::t(tip)).build(window, cx))
         .child(icon(glyph).size_4().text_color(white()))
 }
@@ -758,17 +761,17 @@ impl Render for PipView {
                     .top_0()
                     .left_0()
                     .right_0()
-                    .h(px(32.))
+                    .h(px(34.))
                     .flex()
                     .items_center()
                     .justify_end()
                     // Make return and resize discoverable without a mouse.
                     .bg(linear_gradient(
                         180.,
-                        linear_color_stop(hsla(0.64, 0.3, 0.06, 0.82), 0.),
+                        linear_color_stop(hsla(0., 0., 0., 0.6), 0.),
                         linear_color_stop(hsla(0., 0., 0., 0.), 1.),
                     ))
-                    .child(div().pl_1().rounded_full().bg(hsla(0., 0., 0., 0.42)).child(crate::player::view::expand_button(self.player.clone())))
+                    .child(div().ml_1().child(crate::player::view::expand_button(self.player.clone())))
                     .child(strip_button("pip-stop", "stop-fill", "Stop and close").on_click(cx.listener(|this, _, window, cx| {
                         cx.stop_propagation();
                         this.player.update(cx, |p, cx| p.stop(cx));
@@ -780,7 +783,7 @@ impl Render for PipView {
                             .flex_1()
                             // below the edge that resizes
                             .mt(px(6.))
-                            .h(px(26.))
+                            .h(px(28.))
                             .window_control_area(WindowControlArea::Drag),
                     )
                     .child(
@@ -789,9 +792,12 @@ impl Render for PipView {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .size(px(32.))
+                            .size(px(28.))
+                            .mx(px(2.))
+                            .rounded_full()
+                            .map(crate::player::view::glass)
                             .cursor_pointer()
-                            .hover(|s| s.bg(hsla(0., 0., 1., 0.15)))
+                            .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
                             .tooltip(|window, cx| component::tooltip::Tooltip::new(crate::i18n::t("Next size")).build(window, cx))
                             .child(icon("scaling").size_4().text_color(white()))
                             .on_click(|_, window, cx| {
@@ -805,9 +811,12 @@ impl Render for PipView {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .size(px(32.))
+                            .size(px(28.))
+                            .mx(px(2.))
+                            .rounded_full()
+                            .map(crate::player::view::glass)
                             .cursor_pointer()
-                            .hover(|s| s.bg(hsla(0., 0., 1., 0.15)))
+                            .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
                             .child(icon("x").size_4().text_color(white()))
                             .on_click(|_, window, cx| {
                                 cx.stop_propagation();
