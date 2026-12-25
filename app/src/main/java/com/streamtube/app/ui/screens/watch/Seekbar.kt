@@ -159,8 +159,6 @@ fun Seekbar(
         val round = CornerRadius(h / 2 * (1f - rest))
         shapePath.reset()
         shapePath.addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, y, w, y + h, round))
-        // The bar is a tube: a dark stroke around it, and light along its upper side.
-        if (!resting) { val o = 1.2.dp.toPx(); drawRoundRect(Color.Black.copy(alpha = 0.38f), Offset(-o, y - o), Size(w + o * 2, h + o * 2), CornerRadius(h / 2 + o)) }
         clipPath(shapePath) {
         bar(0f, 1f, SolidColor(Color.White.copy(alpha = 0.26f)))
         bar(0f, (bufferedMs.toFloat() / dur).coerceIn(0f, 1f), SolidColor(Color.White.copy(alpha = 0.36f)))
@@ -177,21 +175,14 @@ fun Seekbar(
                 drawRect(c.copy(alpha = 0.9f), Offset(x0, y), Size((x1 - x0).coerceAtLeast(2f), h))
             }
         }
-        if (!resting) {
-            drawRect(Color.White.copy(alpha = 0.34f), Offset(0f, y), Size(done * w, h * 0.36f))
-            drawRect(Color.Black.copy(alpha = 0.16f), Offset(0f, y + h * 0.7f), Size(w, h * 0.3f))
-        }
         }
         if (!resting && w > 0f) {
             val point = Offset(shown.coerceIn(0f, 1f) * w, size.height / 2)
-            // The knob has the double stroke of the other controls: dark, white, dark, and a bead lit from above.
+            // A clean white knob with a soft shadow, as on a glass slider.
             val radius = if (scrubMs == null) 6.5.dp.toPx() else 9.dp.toPx()
-            drawCircle(accent.copy(alpha = 0.26f), radius * 1.55f, point)
-            drawCircle(Color.Black.copy(alpha = 0.5f), radius + 1.dp.toPx(), point)
+            drawCircle(Color.Black.copy(alpha = 0.16f), radius + 2.dp.toPx(), point)
+            drawCircle(Color.Black.copy(alpha = 0.22f), radius + 0.8.dp.toPx(), point)
             drawCircle(Color.White, radius, point)
-            drawCircle(Color(0xFF14161C), radius * 0.74f, point)
-            drawCircle(accent, radius * 0.54f, point)
-            drawCircle(Color.White.copy(alpha = 0.55f), radius * 0.16f, point + Offset(-radius * 0.17f, -radius * 0.2f))
         }
     }
 }

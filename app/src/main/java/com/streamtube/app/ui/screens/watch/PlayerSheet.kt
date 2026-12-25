@@ -1,9 +1,12 @@
 package com.streamtube.app.ui.screens.watch
 
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import com.streamtube.app.data.innertube.EndScreenElement
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.togetherWith
 import kotlinx.coroutines.flow.first
@@ -203,6 +206,8 @@ fun PlayerSheet(
     onPip: (() -> Unit)? = null,
     /** Android TV: where the remote lands in the dock at the foot of the page. */
     dockFocus: androidx.compose.ui.focus.FocusRequester = remember { androidx.compose.ui.focus.FocusRequester() },
+    /** Android TV: told when the remote reaches or leaves the dock, and asked to take it into the page. */
+    onDock: (Boolean) -> Unit = {}, leaveDock: () -> Unit = {},
 ) {
     val television = com.streamtube.app.ui.LocalTelevision.current
     val c = LocalContainer.current
@@ -418,6 +423,7 @@ fun PlayerSheet(
         val settleNow by rememberUpdatedState({ settleFloat() })
         val dismissNow by rememberUpdatedState({ v: Float -> dismissFloat(v) })
         val floatGestures = Modifier
+            .semantics { onClick("Open the player") { scope.launch { sheet.expand() }; true } }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { if (floatControls) { floatControls = false; scope.launch { sheet.expand() } } else floatControls = true },
@@ -524,9 +530,16 @@ fun PlayerSheet(
                 }
             }
 
-            if (television && !fs && p < 0.6f) com.streamtube.app.ui.screens.tv.TvDock(
+            var docked by remember { mutableStateOf(false) }
+            val shown = television && !fs && p < 0.6f
+            if (television) {
+                androidx.compose.runtime.DisposableEffect(shown) { onDispose { docked = false; onDock(false) } }
+                // Back on the video's buttons leads into the page. It never leaves the app from here.
+                BackHandler(shown && docked && sheet.progress.targetValue < 0.5f) { leaveDock() }
+            }
+            if (shown) com.streamtube.app.ui.screens.tv.TvDock(
                 manager, state, dockPicture, dockFocus, open = { scope.launch { sheet.expand() } }, window = onPip.takeIf { !state.audioOnly }, stop = { manager.stop(); onClosed() },
-                Modifier.offset(x = dockX, y = dockY).width(fullW - edgeX - dockX - 28.dp).height(dockPicture + 14.dp).graphicsLayer { alpha = (1f - p * 2.5f).coerceIn(0f, 1f) },
+                Modifier.onFocusChanged { docked = it.hasFocus; onDock(it.hasFocus) }.offset(x = dockX, y = dockY).width(fullW - edgeX - dockX - 28.dp).height(dockPicture + 14.dp).graphicsLayer { alpha = (1f - p * 2.5f).coerceIn(0f, 1f) },
             )
 
             // Video.

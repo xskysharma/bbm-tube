@@ -75,13 +75,13 @@ val TvRailPinned = 196.dp
 
 /** The side menu: stitched icons, which open out with their names as the remote reaches them. */
 @Composable
-fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifier, pinned: Boolean = false, edgeX: androidx.compose.ui.unit.Dp = 0.dp, edgeY: androidx.compose.ui.unit.Dp = 0.dp, onLeave: () -> Unit = {}) {
+fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifier, pinned: Boolean = false, edgeX: androidx.compose.ui.unit.Dp = 0.dp, edgeY: androidx.compose.ui.unit.Dp = 0.dp, here: FocusRequester = remember { FocusRequester() }, onLeave: () -> Unit = {}) {
     var reached by remember { mutableStateOf(false) }
     val open = reached || pinned
     val width by animateDpAsState(if (reached) 236.dp else if (pinned) TvRailPinned else TvRailWidth, spring(dampingRatio = 0.85f, stiffness = 420f), label = "rail")
     val page = MaterialTheme.colorScheme.background
+    val lit = MaterialTheme.colorScheme.onSurface
     val glow = StreamTubeTheme.extra.glow
-    val here = remember { FocusRequester() }
     // Every place fits on the screen, whatever the interface size.
     val row = ((androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - edgeY * 2 - 28.dp) / entries.size - 5.dp).coerceIn(28.dp, 46.dp)
     Column(
@@ -107,7 +107,7 @@ fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifi
                     .onFocusChanged { focused = it.isFocused }
                     .clip(RoundedCornerShape(16.dp))
                     .drawBehind {
-                        if (focused) drawRect(Brush.horizontalGradient(glow))
+                        if (focused) drawRect(lit)
                         else if (chosen) drawRect(Brush.horizontalGradient(glow.map { it.copy(alpha = 0.26f) }))
                     }
                     .pressable(onClick = e.open, corner = 16.dp, highlight = false, ring = false)
@@ -117,7 +117,7 @@ fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifi
             ) {
                 WovenIcon(e.woven, minOf(34.dp, row - 6.dp), Modifier.graphicsLayer { scaleX = lift; scaleY = lift })
                 AnimatedVisibility(open, enter = fadeIn(tween(160, delayMillis = 60)) + expandHorizontally(), exit = fadeOut(tween(60)) + shrinkHorizontally(tween(60))) {
-                    Text(e.label, color = if (focused) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, fontWeight = if (focused || chosen) FontWeight.Bold else FontWeight.Medium,
+                    Text(e.label, color = if (focused) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurface, fontWeight = if (focused || chosen) FontWeight.Bold else FontWeight.Medium,
                         fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 13.dp))
                 }
             }
@@ -178,10 +178,10 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
         }
     }
 
-    // Back first leads up to the menu, wherever in the rows the remote is; a second one leaves the app.
+    // Back first leads up to the menu, wherever in the rows the remote is.
     val rows = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = rememberCoroutineScope()
-    androidx.activity.compose.BackHandler(active && inPage) { scope.launch { rows.scrollToItem(0) }; toMenu() }
+    androidx.activity.compose.BackHandler(inPage) { scope.launch { rows.scrollToItem(0) }; toMenu() }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val bar = if (barOnTop) TvBarHeight else 0.dp
@@ -196,7 +196,7 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
             }
         }
         CompositionLocalProvider(LocalBringIntoViewSpec provides byRow) { LazyColumn(
-            Modifier.fillMaxSize().padding(top = top).focusGroup(),
+            Modifier.fillMaxSize().padding(top = top).focusRestorer().focusGroup(),
             state = rows,
             contentPadding = PaddingValues(bottom = 60.dp),
         ) {
@@ -227,6 +227,8 @@ private fun TvHero(video: VideoItem?, modifier: Modifier, textHeight: androidx.c
         val shades = remember(page, glow) {
             listOf(
                 Brush.horizontalGradient(0f to page, 0.28f to page, 0.62f to page.copy(alpha = 0.35f), 1f to page.copy(alpha = 0.05f)),
+                // The menu stays readable over a bright picture.
+                Brush.verticalGradient(0f to page.copy(alpha = 0.86f), 0.2f to page.copy(alpha = 0.5f), 0.36f to Color.Transparent),
                 Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 0.9f to page),
                 Brush.radialGradient(listOf(glow.first().copy(alpha = 0.16f), Color.Transparent), center = androidx.compose.ui.geometry.Offset.Zero, radius = 900f),
             )
@@ -272,6 +274,8 @@ private fun TvShelf(shelf: Shelf, progress: Map<String, Float>, first: FocusRequ
     }
 }
 
+private const val HALO = 9
+
 /** A video on the TV: it grows and lights up while the remote is on it. */
 @Composable
 fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, width: androidx.compose.ui.unit.Dp? = 200.dp, fromHistory: Boolean = false, playlistId: Long? = null, menu: Boolean = true, onReach: () -> Unit = {}, onClick: () -> Unit) {
@@ -287,8 +291,11 @@ fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, wid
             .drawBehind {
                 if (!focused) return@drawBehind
                 val h = size.width * 9f / 16f
-                val halo = Brush.radialGradient(0.35f to glow.first().copy(alpha = 0.55f), 1f to Color.Transparent, center = androidx.compose.ui.geometry.Offset(size.width / 2, h * 0.6f), radius = size.width * 0.72f)
-                drawRect(halo, androidx.compose.ui.geometry.Offset(-size.width * 0.22f, -h * 0.5f), androidx.compose.ui.geometry.Size(size.width * 1.44f, h * 2.2f))
+                // It ends within the row's own room, so no edge of the list ever cuts it off.
+                for (i in HALO downTo 1) {
+                    val r = 4.dp.toPx() + 18.dp.toPx() * i / HALO
+                    drawRoundRect(glow.first().copy(alpha = 0.055f), androidx.compose.ui.geometry.Offset(-r, -r), androidx.compose.ui.geometry.Size(size.width + 2 * r, h + 2 * r), androidx.compose.ui.geometry.CornerRadius(16.dp.toPx() + r))
+                }
                 val out = 4.dp.toPx()
                 drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(-out, -out), androidx.compose.ui.geometry.Size(size.width + 2 * out, h + 2 * out),
                     androidx.compose.ui.geometry.CornerRadius(20.dp.toPx()))

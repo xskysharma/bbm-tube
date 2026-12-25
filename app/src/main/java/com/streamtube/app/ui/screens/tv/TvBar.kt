@@ -2,7 +2,6 @@ package com.streamtube.app.ui.screens.tv
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
@@ -29,7 +28,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -37,7 +35,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.streamtube.app.R
 import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import kotlinx.coroutines.delay
@@ -65,42 +62,44 @@ fun TvBar(
     val onEnd = (before + after).any { it.key == current }
     BoxWithConstraints(
         modifier.fillMaxWidth().height(edgeY + TvBarHeight + 14.dp)
-            .background(Brush.verticalGradient(0f to page.copy(alpha = 0.94f), 0.62f to page.copy(alpha = 0.72f), 1f to page.copy(alpha = 0f)))
+            .background(Brush.verticalGradient(0f to page.copy(alpha = 0.96f), 0.62f to page.copy(alpha = 0.8f), 1f to page.copy(alpha = 0f)))
             .onPreviewKeyEvent { if (it.key != Key.DirectionDown) false else { if (it.type == KeyEventType.KeyDown) onLeave(); true } }
             // The remote always lands on the place it is in, not on the button it used last.
             .focusProperties { onEnter = { runCatching { here.requestFocus() } } }.focusGroup(),
     ) {
-        val roomy = maxWidth - edgeX * 2 >= 900.dp
-        // A large interface leaves less room: the badge and the clock go before a place does.
-        val text = if (maxWidth - edgeX * 2 >= 860.dp) 14.sp else 13.sp
-        val side = if (text == 14.sp) 13.dp else 9.dp
+        // The app's name always shows. A large interface leaves less room: the clock goes first, then
+        // the two places which the Library leads to as well.
+        val room = maxWidth - edgeX * 2
+        val text = if (room >= 1000.dp) 14.sp else 13.sp
+        val side = if (room >= 1000.dp) 13.dp else 9.dp
+        val kept = places.filterNot { (it.key == "downloads" && room < 872.dp) || (it.key == "history" && room < 790.dp) }
         Row(Modifier.padding(start = edgeX + TvBarGutter, end = edgeX + 24.dp, top = edgeY + 14.dp).fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (roomy) Image(painterResource(R.drawable.ic_logo_badge), null, Modifier.padding(end = 10.dp).size(38.dp))
+            com.streamtube.app.ui.components.AppLogo(Modifier.padding(end = 9.dp).semantics(mergeDescendants = true) { contentDescription = "BBM-Tube" })
             before.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) }
             Spacer(Modifier.weight(1f))
             Row(
                 Modifier.clip(RoundedCornerShape(22.dp)).background(rim.copy(alpha = 0.08f)).border(1.dp, rim.copy(alpha = 0.10f), RoundedCornerShape(22.dp)).padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                places.forEachIndexed { i, p ->
+                kept.forEachIndexed { i, p ->
                     val chosen = p.key == current
                     var focused by remember { mutableStateOf(false) }
-                    val glow = StreamTubeTheme.extra.glow
+                    val lit = MaterialTheme.colorScheme.onSurface
                     Box(
-                        (if (chosen || (i == 0 && !onEnd && places.none { it.key == current })) Modifier.focusRequester(here) else Modifier)
+                        (if (chosen || (i == 0 && !onEnd && kept.none { it.key == current })) Modifier.focusRequester(here) else Modifier)
                             .onFocusChanged { focused = it.isFocused }.height(36.dp).clip(RoundedCornerShape(18.dp))
-                            .drawBehind { if (focused) drawRect(Brush.linearGradient(glow)) else if (chosen) drawRect(rim.copy(alpha = 0.16f)) }
+                            .drawBehind { if (focused) drawRect(lit) else if (chosen) drawRect(rim.copy(alpha = 0.16f)) }
                             .pressable(onClick = p.open, corner = 18.dp, highlight = false, ring = false)
                             .semantics { contentDescription = p.label; selected = chosen }.padding(horizontal = side),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(p.label, color = if (focused) MaterialTheme.colorScheme.onPrimary else rim.copy(alpha = if (chosen) 1f else 0.78f), fontSize = text, fontWeight = if (focused || chosen) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                        Text(p.label, color = if (focused) MaterialTheme.colorScheme.background else rim.copy(alpha = if (chosen) 1f else 0.78f), fontSize = text, fontWeight = if (focused || chosen) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
                     }
                 }
             }
             Spacer(Modifier.weight(1f))
             after.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) }
-            if (roomy) TvClock(Modifier.padding(start = 12.dp))
+            if (room >= 1000.dp) TvClock(Modifier.padding(start = 12.dp))
         }
     }
 }
@@ -109,14 +108,14 @@ fun TvBar(
 private fun TvBarIcon(place: TvPlace, chosen: Boolean, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val grow by animateFloatAsState(if (focused) 1.1f else 1f, spring(dampingRatio = 0.6f, stiffness = 520f), label = "barIcon")
-    val glow = StreamTubeTheme.extra.glow
+    val lit = MaterialTheme.colorScheme.onSurface
     val rim = MaterialTheme.colorScheme.onSurface
     Box(
-        modifier.padding(horizontal = 3.dp).graphicsLayer { scaleX = grow; scaleY = grow }.onFocusChanged { focused = it.isFocused }.size(42.dp).clip(RoundedCornerShape(21.dp))
-            .drawBehind { if (focused) drawRect(Brush.linearGradient(glow)) else drawRect(rim.copy(alpha = if (chosen) 0.2f else 0.07f)) }
+        modifier.padding(horizontal = 2.dp).graphicsLayer { scaleX = grow; scaleY = grow }.onFocusChanged { focused = it.isFocused }.size(42.dp).clip(RoundedCornerShape(21.dp))
+            .drawBehind { if (focused) drawRect(lit) else drawRect(rim.copy(alpha = if (chosen) 0.2f else 0.07f)) }
             .pressable(onClick = place.open, corner = 21.dp, highlight = false, ring = false).semantics { contentDescription = place.label; selected = chosen },
         contentAlignment = Alignment.Center,
-    ) { Icon(place.icon, null, Modifier.size(22.dp), tint = if (focused) MaterialTheme.colorScheme.onPrimary else rim) }
+    ) { Icon(place.icon, null, Modifier.size(22.dp), tint = if (focused) MaterialTheme.colorScheme.background else rim) }
 }
 
 @Composable

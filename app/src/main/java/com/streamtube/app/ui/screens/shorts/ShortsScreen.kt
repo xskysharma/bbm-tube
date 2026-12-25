@@ -9,6 +9,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -387,7 +389,10 @@ private fun ShortPage(video: VideoItem, active: Boolean, deck: ShortsDeck, onCom
     LaunchedEffect(tapIcon) { if (tapIcon != null) { delay(600); tapIcon = null } }
 
     Box(
-        Modifier.fillMaxSize().pointerInput(active, settings.holdForSpeed, settings.holdSpeed) {
+        Modifier.fillMaxSize()
+            // For a screen reader, which taps for you.
+            .semantics { if (active) onClick("Play or pause") { if (shorts.player.isPlaying) shorts.player.pause() else shorts.player.play(); true } }
+            .pointerInput(active, settings.holdForSpeed, settings.holdSpeed) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = true)
                 if (!active) return@awaitEachGesture

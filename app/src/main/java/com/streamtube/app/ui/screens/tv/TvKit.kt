@@ -85,13 +85,14 @@ fun TvHeader(title: String, subtitle: String? = null, actions: @Composable RowSc
 fun TvPill(label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, chosen: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val grow by animateFloatAsState(if (focused) 1.05f else 1f, spring(dampingRatio = 0.6f, stiffness = 520f), label = "tvPill")
+    val lit = MaterialTheme.colorScheme.onSurface
     val glow = StreamTubeTheme.extra.glow
     val ink = MaterialTheme.colorScheme.onSurface
     val shape = RoundedCornerShape(21.dp)
     Row(
         modifier.graphicsLayer { scaleX = grow; scaleY = grow }.onFocusChanged { focused = it.isFocused }.height(42.dp).defaultMinSize(minWidth = 42.dp).clip(shape)
             .drawBehind {
-                if (focused) drawRect(Brush.linearGradient(glow))
+                if (focused) drawRect(lit)
                 else if (chosen) drawRect(Brush.linearGradient(glow.map { it.copy(alpha = 0.34f) }))
                 else drawRect(ink.copy(alpha = 0.09f))
             }
@@ -99,7 +100,7 @@ fun TvPill(label: String, modifier: Modifier = Modifier, icon: ImageVector? = nu
             .pressable(onClick = onClick, corner = 21.dp, highlight = false, ring = false).semantics { contentDescription = label; selected = chosen }.padding(horizontal = 15.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        val c = if (focused) MaterialTheme.colorScheme.onPrimary else ink
+        val c = if (focused) MaterialTheme.colorScheme.background else ink
         if (icon != null) { Icon(icon, null, Modifier.size(20.dp), tint = c); Spacer(Modifier.width(8.dp)) }
         Text(label, color = c, fontSize = 14.sp, fontWeight = if (focused || chosen) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
     }
@@ -118,19 +119,19 @@ fun TvPills(labels: List<String>, chosen: Int, modifier: Modifier = Modifier, on
 fun TvTile(woven: Int, label: String, detail: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val grow by animateFloatAsState(if (focused) 1.06f else 1f, spring(dampingRatio = 0.65f, stiffness = 480f), label = "tvTile")
-    val glow = StreamTubeTheme.extra.glow
+    val lit = MaterialTheme.colorScheme.onSurface
     val base = MaterialTheme.colorScheme.surfaceContainer
     val rim = MaterialTheme.colorScheme.onSurface
     Row(
         modifier.graphicsLayer { scaleX = grow; scaleY = grow }.onFocusChanged { focused = it.isFocused }.width(196.dp).height(74.dp).clip(RoundedCornerShape(20.dp))
-            .drawBehind { drawRect(base); if (focused) drawRect(Brush.linearGradient(glow)) }
+            .drawBehind { drawRect(base); if (focused) drawRect(lit) }
             .border(1.dp, rim.copy(alpha = if (focused) 0.55f else 0.1f), RoundedCornerShape(20.dp))
             .pressable(onClick = onClick, corner = 20.dp, highlight = false, ring = false).padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         com.streamtube.app.ui.components.WovenIcon(woven, 44.dp)
         Spacer(Modifier.width(12.dp))
-        val ink = if (focused) MaterialTheme.colorScheme.onPrimary else rim
+        val ink = if (focused) MaterialTheme.colorScheme.background else rim
         Column(Modifier.weight(1f)) {
             Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (detail != null) Text(detail, color = ink.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -141,6 +142,7 @@ fun TvTile(woven: Int, label: String, detail: String?, modifier: Modifier = Modi
 /** A list of places down the side of a page; resting on one shows it. */
 @Composable
 fun TvMenu(entries: List<Triple<String, String, Int>>, open: String, onOpen: (String) -> Unit) {
+    val lit = MaterialTheme.colorScheme.onSurface
     val glow = StreamTubeTheme.extra.glow
     val here = remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(80); runCatching { here.requestFocus() } }
@@ -157,14 +159,14 @@ fun TvMenu(entries: List<Triple<String, String, Int>>, open: String, onOpen: (St
             Row(
                 Modifier.then(if (key == open) Modifier.focusRequester(here) else Modifier).fillMaxWidth().onFocusChanged { focused = it.isFocused }.height(48.dp).clip(RoundedCornerShape(16.dp))
                     .drawBehind {
-                        if (focused) drawRect(Brush.horizontalGradient(glow))
+                        if (focused) drawRect(lit)
                         else if (key == open) drawRect(Brush.horizontalGradient(glow.map { it.copy(alpha = 0.28f) }))
                     }
                     .pressable(onClick = { onOpen(key) }, corner = 16.dp, highlight = false, ring = false).semantics { selected = key == open }.padding(horizontal = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 com.streamtube.app.ui.components.WovenIcon(icon, 34.dp)
-                Text(label, color = if (focused) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = if (focused || key == open) FontWeight.Bold else FontWeight.Medium,
+                Text(label, color = if (focused) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = if (focused || key == open) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
             }
         }

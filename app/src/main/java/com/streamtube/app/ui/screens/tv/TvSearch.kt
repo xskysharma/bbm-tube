@@ -187,15 +187,15 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
 @Composable
 private fun TvKey(label: String, icon: ImageVector?, modifier: Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val glow = StreamTubeTheme.extra.glow
+    val lit = MaterialTheme.colorScheme.onSurface
     val ink = MaterialTheme.colorScheme.onSurface
     Box(
         modifier.onFocusChanged { focused = it.isFocused }.height(((androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * (1f - LocalSettings.current.tvEdge / 50f) - 172f) / 7f - 5f).coerceIn(24f, 36f).dp).clip(RoundedCornerShape(11.dp))
-            .drawBehind { if (focused) drawRect(Brush.linearGradient(glow)) else drawRect(ink.copy(alpha = 0.08f)) }
+            .drawBehind { if (focused) drawRect(lit) else drawRect(ink.copy(alpha = 0.08f)) }
             .pressable(onClick = onClick, corner = 11.dp, highlight = false, ring = false).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        val c = if (focused) MaterialTheme.colorScheme.onPrimary else ink
+        val c = if (focused) MaterialTheme.colorScheme.background else ink
         if (icon != null) Icon(icon, null, Modifier.size(19.dp), tint = c) else Text(label, color = c, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -203,13 +203,13 @@ private fun TvKey(label: String, icon: ImageVector?, modifier: Modifier, onClick
 @Composable
 private fun TvLine(icon: ImageVector, text: String, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val glow = StreamTubeTheme.extra.glow
+    val lit = MaterialTheme.colorScheme.onSurface
     Row(
         Modifier.padding(horizontal = 12.dp, vertical = 2.dp).fillMaxWidth().onFocusChanged { focused = it.isFocused }.height(44.dp).clip(RoundedCornerShape(15.dp))
-            .drawBehind { if (focused) drawRect(Brush.horizontalGradient(glow)) }.pressable(onClick = onClick, corner = 15.dp, highlight = false, ring = false).padding(horizontal = 14.dp),
+            .drawBehind { if (focused) drawRect(lit) }.pressable(onClick = onClick, corner = 15.dp, highlight = false, ring = false).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val c = if (focused) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+        val c = if (focused) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurface
         Icon(icon, null, Modifier.size(20.dp), tint = c.copy(alpha = 0.8f))
         Text(text, color = c, fontSize = 15.5.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp))
     }

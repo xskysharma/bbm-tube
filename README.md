@@ -21,6 +21,8 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 
 - **A notification centre.** Press the bell at the top for new videos, finished downloads and app updates in one list. Filter it, mark it as read, or swipe a notification away and undo that. Android TV, Windows and Linux have it too.
 - **Notifications the way you want them.** **Settings → Notifications** has a switch for each kind, quiet hours, pictures, and how often to look for new videos. On Android a notification lets you save, download or mute without opening the app.
+- **Android TV answers every time.** After a video you can move from its buttons into the page, up to the menu and back down. Back goes one step at a time and asks before it closes the app. The BBM-Tube name is on the home screen, and the menu is easier to read over bright pictures.
+- **A glass player.** Clear, neutral glass buttons and plain white icons, with your accent colour only on the progress line.
 - **Updates in the background.** Keep scrolling or watching while a new version downloads. On Android it goes on after you leave the app, and picks up where it stopped if the connection drops. The file is checked before it is offered to install.
 - **Your place is kept.** Search results stay when you come back from a channel, and lists on Android no longer jump to the top.
 - **Fixes in the player.** The picture returns after background listening, a paused video stays paused after a connection error, and a video no longer starts behind Shorts or after you leave the app.

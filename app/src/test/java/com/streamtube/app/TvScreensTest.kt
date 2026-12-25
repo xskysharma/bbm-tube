@@ -164,6 +164,9 @@ class TvScreensTest {
             assertTrue("the remote lands on Home in the side menu", focused("Home"))
             press(KeyEvent.KEYCODE_DPAD_UP)
             assertTrue("the voice button is next to Home", focused("Voice"))
+            press(KeyEvent.KEYCODE_DPAD_RIGHT); settle(800)
+            assertFalse("right leads into the page: ${remoteOn()}", focused("Voice") || focused("Home"))
+            back(300); assertTrue("Back leads to the side menu: ${remoteOn()}", focused("Home")); assertFalse(compose.activity.isFinishing)
         } finally { runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.tvMenu, "top") } }
     }
 
@@ -268,6 +271,61 @@ class TvScreensTest {
         assertEquals("Stop ends the video", null, flow<PlayerState>("_state").value.current)
         assertTrue(compose.onAllNodes(hasContentDescription("Full screen")).fetchSemanticsNodes().isEmpty())
         shot("dock_gone")
+    }
+
+    private fun back(wait: Long = 1_200) { compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; settle(wait) }
+    private fun onTheDock() = focused("Play") || focused("Pause") || focused("Full screen") || focused("Stop")
+
+    /** From a video back to Home, with the video in the dock: every key answers, and Back never drops out of the app at once. */
+    @Test fun homeAnswersWithAVideoInTheDock() {
+        runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
+        show(); settle(1_500)
+        playing(); settle(800)
+        compose.runOnUiThread { }
+        back(); if (!onTheDock()) back()
+        assertTrue("the remote is on the dock: ${remoteOn()}", onTheDock())
+        shot("dock_home")
+        press(KeyEvent.KEYCODE_DPAD_UP); settle(600)
+        assertFalse("up leaves the dock: ${remoteOn()}", onTheDock() || remoteOn().isEmpty())
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertHomeAnswers("above the dock")
+        repeat(6) { if (!focused("Home")) press(KeyEvent.KEYCODE_DPAD_UP) }
+        assertTrue("up leads to the menu: ${remoteOn()}", focused("Home"))
+        press(KeyEvent.KEYCODE_DPAD_DOWN); settle(800)
+        assertFalse("down leaves the menu: ${remoteOn()}", focused("Home") || onTheDock() || remoteOn().isEmpty())
+        // Another page and back, the video still in the dock.
+        open("Subscriptions"); open("Home")
+        assertHomeAnswers("after Subscriptions, above the dock")
+    }
+
+    @Test fun backLeadsOutStepByStep() {
+        runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
+        show(); settle(1_500)
+        playing(); settle(800)
+        back(); if (!onTheDock()) back()
+        assertTrue(onTheDock())
+        back(); assertFalse("Back on the dock closed the app", compose.activity.isFinishing); assertFalse("still on the dock", onTheDock())
+        back(); assertFalse("Back on a video closed the app", compose.activity.isFinishing); assertTrue("then the menu: ${remoteOn()}", focused("Home"))
+        back(300); assertFalse("Back on the menu closed the app without asking", compose.activity.isFinishing)
+        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("Press Back again", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        settle(2_000); back(200); assertFalse("a press much later asks anew", compose.activity.isFinishing)
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        assertTrue("the second one leaves", compose.activity.isFinishing)
+    }
+
+    /** The app's name is on Home, whatever the size of the screen. */
+    @Test fun nameOnHome() {
+        try {
+            for ((edge, size) in listOf(0 to 100, 3 to 100, 5 to 110)) {
+                runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.tvEdge, edge); c.settings.set(com.streamtube.app.data.prefs.K.uiScale, size) }
+                if (edge == 0) show() else settle(1_500)
+                shot("name_$edge")
+                val n = compose.onNode(hasContentDescription("BBM-Tube")).fetchSemanticsNode().boundsInRoot
+                assertTrue("the name is cut: $n", n.width > 60f && n.left >= 0f)
+                val settings = compose.onNode(hasContentDescription("Settings")).fetchSemanticsNode().boundsInRoot
+                assertTrue("Settings is squeezed: $settings", settings.width > 30f)
+            }
+        } finally { runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.tvEdge, 0); c.settings.set(com.streamtube.app.data.prefs.K.uiScale, 100) } }
     }
 
     @Test fun largerWithRoomAtTheEdges() {

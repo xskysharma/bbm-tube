@@ -38,25 +38,24 @@ import com.streamtube.app.ui.theme.StreamTubeTheme
 /** True where buttons lie on the picture, which is dark at its edges in either theme. */
 val LocalOverVideo = staticCompositionLocalOf { false }
 
-/** A round glass button; the remote fills it with the accent colours and shows its name. */
+/** A round glass button; the remote fills it with white light and shows its name. */
 @Composable
 fun TvRound(icon: ImageVector, label: String, modifier: Modifier = Modifier, named: Boolean = false, grows: Boolean = true, on: Boolean = false, onReach: ((String?) -> Unit)? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val grow by animateFloatAsState(if (focused) 1.045f else 1f, spring(dampingRatio = 0.88f, stiffness = 520f), label = "tvButton")
     val base = if (LocalOverVideo.current) Color.White else androidx.compose.material3.MaterialTheme.colorScheme.onSurface
-    val glow = StreamTubeTheme.extra.glow
     val shape = RoundedCornerShape(23.dp)
     Row(
         modifier.graphicsLayer { scaleX = grow; scaleY = grow }.onFocusChanged { if (it.isFocused != focused) onReach?.invoke(label.takeIf { _ -> it.isFocused }); focused = it.isFocused }.height(46.dp).defaultMinSize(minWidth = 46.dp).clip(shape)
             .drawBehind {
                 drawRect(base.copy(alpha = if (on) 0.30f else 0.13f))
-                if (focused) drawRect(Brush.linearGradient(glow))
+                if (focused) drawRect(base.copy(alpha = 0.95f))
             }
             .border(if (focused) 2.dp else 1.dp, base.copy(alpha = if (focused) 0.94f else 0.24f), shape)
             .pressable(onClick = onClick, corner = 23.dp, highlight = false, ring = false).semantics { contentDescription = label }.padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
-        val ink = if (focused) androidx.compose.material3.MaterialTheme.colorScheme.onPrimary else base
+        val ink = if (focused) (if (LocalOverVideo.current) Color(0xFF0B0D12) else androidx.compose.material3.MaterialTheme.colorScheme.background) else base
         Icon(icon, null, Modifier.size(24.dp), tint = ink)
         if (named || (focused && grows)) Text(label, color = ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 7.dp, end = 4.dp))
     }

@@ -46,8 +46,7 @@ import dev.chrisbanes.haze.hazeEffect
 /** The running video, for controls that blur it; null where there is no blur (before Android 12, or glass turned off). */
 val LocalVideoGlass = compositionLocalOf<HazeState?> { null }
 
-private val Rim = Brush.linearGradient(0f to Color(0xB3FFFFFF), 0.35f to Color(0x1FFFFFFF), 0.7f to Color(0x17FFFFFF), 1f to Color(0x66FFFFFF))
-private val ControlDepth = Brush.verticalGradient(listOf(Color(0x76232A39), Color(0x98090C14)))
+private val Rim = Brush.linearGradient(0f to Color(0x80FFFFFF), 0.35f to Color(0x26FFFFFF), 0.7f to Color(0x1AFFFFFF), 1f to Color(0x4DFFFFFF))
 private val Sheen = Brush.verticalGradient(0f to Color(0x24FFFFFF), 0.5f to Color(0x0AFFFFFF), 1f to Color.Transparent)
 
 /** Clear dark glass over the video. The tint alone keeps white icons readable over a white picture. */
@@ -55,33 +54,30 @@ private val Sheen = Brush.verticalGradient(0f to Color(0x24FFFFFF), 0.5f to Colo
 internal fun Modifier.videoGlass(shape: Shape): Modifier {
     val state = LocalVideoGlass.current
     // The look changes how much of the picture shows; white stays readable on the clearest over a white one.
-    val own = when (com.streamtube.app.ui.LocalSettings.current.glassLook) { "clear" -> 0x80; "solid" -> 0xB8; else -> 0x99 }
-    val filled = if (state == null) clip(shape).background(Color(0xBD121317)) else clip(shape).background(Color.Black.copy(alpha = 0.3f)).hazeEffect(state) {
+    val own = when (com.streamtube.app.ui.LocalSettings.current.glassLook) { "clear" -> 0x4D; "solid" -> 0xB8; else -> 0x66 }
+    val filled = if (state == null) clip(shape).background(Color(0x8C14161B)) else clip(shape).background(Color.Black.copy(alpha = 0.3f)).hazeEffect(state) {
         blurRadius = 22.dp
         noiseFactor = 0f
         // A third of the size is plenty for a blur, and keeps the video smooth.
         inputScale = HazeInputScale.Fixed(0.33f)
         backgroundColor = Color.Black
         tints = listOf(HazeTint(Color(0x0C, 0x0D, 0x10, own)))
-        fallbackTint = HazeTint(Color(0xBD121317))
+        fallbackTint = HazeTint(Color(0x8C14161B))
     }
     return filled.background(Sheen).border(0.8.dp, Rim, shape)
 }
 
-/** A round control. Without [glass] only the icon shows, for the lesser ones. */
+/** A round control of clear glass. Without [glass] only the icon shows, for those that share one pane. */
 @Composable
 internal fun GlassButton(icon: ImageVector, desc: String, size: Dp, enabled: Boolean = true, glass: Boolean = true, tint: Color = Color.White, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Box(
-        Modifier.size(size).pressScale(source, 0.94f).then(if (glass) Modifier.videoGlass(CircleShape) else Modifier.clip(CircleShape)
-            .background(ControlDepth)
-            .border(0.75.dp, Rim, CircleShape))
+        Modifier.size(size).pressScale(source, 0.94f).then(if (glass) Modifier.videoGlass(CircleShape) else Modifier.clip(CircleShape))
             .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(color = Color.White), enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         val strength = if (enabled) tint.alpha else 0.35f
-        if (glass) Icon(icon, desc, tint = tint.copy(alpha = strength), modifier = Modifier.size(size * 0.56f))
-        else com.streamtube.app.ui.components.LitIcon(icon, desc, size * 0.57f, alpha = strength)
+        Icon(icon, desc, tint = tint.copy(alpha = strength), modifier = Modifier.size(size * 0.56f))
     }
 }
 

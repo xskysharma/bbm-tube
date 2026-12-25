@@ -468,23 +468,47 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             var spare by remember { mutableStateOf(0) }
             val menuFocus = remember { androidx.compose.ui.focus.FocusRequester() }
             val covered = hasPlayer && !minimized
-            suspend fun intoPage(first: Long) {
-                kotlinx.coroutines.delay(first)
+            var wasCovered by remember { mutableStateOf(covered) }
+            // Whether the remote is on the buttons of the video at the foot of the page, and whether it is anywhere at all.
+            var onDock by remember { mutableStateOf(false) }
+            var held by remember { mutableStateOf(false) }
+            suspend fun intoPage() {
                 // A page that is still loading has nowhere to go yet.
                 repeat(24) {
-                    if (inDock || inPage) return
+                    if (inPage) return
                     runCatching { pageFocus.requestFocus() }
                     androidx.compose.runtime.withFrameNanos { }
                     if (inPage) return
                     kotlinx.coroutines.delay(65)
                 }
             }
-            LaunchedEffect(enter, backStack?.id) { if (enter > 0 && television && inMenu && !covered && !inShorts) intoPage(0) }
+            LaunchedEffect(enter, backStack?.id) { if (enter > 0 && television && (inMenu || onDock) && !covered && !inShorts) intoPage() }
             // A page chosen in the menu, or come back to, takes the remote. Search and Shorts place it themselves.
             LaunchedEffect(backStack?.id, covered) {
                 if (!television || dest == null || dest.hasRoute<SearchRoute>() || inShorts) return@LaunchedEffect
+                val fromVideo = wasCovered
+                wasCovered = covered
                 kotlinx.coroutines.delay(DURATION + 16L)
-                if (!covered && !inDock && (inMenu || !inPage)) intoPage(0)
+                // Straight from the full screen the remote goes to the dock, not into the page above it.
+                if (!covered && !(inDock && (fromVideo || onDock)) && (inMenu || !inPage)) intoPage()
+            }
+            // Whatever a page or the player does, the remote is never left without a place for longer than a moment.
+            val focus = androidx.compose.ui.platform.LocalFocusManager.current
+            val webPage = dest?.hasRoute<WebSignInRoute>() == true
+            if (television && !webPage) LaunchedEffect(held) {
+                while (!held) {
+                    kotlinx.coroutines.delay(450)
+                    if (held) break
+                    val order = if (covered) emptyList() else if (inDock) listOf(dockFocus, pageFocus, menuFocus) else listOf(pageFocus, menuFocus)
+                    for (o in order) { if (runCatching { o.requestFocus() }.getOrDefault(false) || held) break }
+                    if (!held) runCatching { focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Enter) }
+                }
+            }
+            // The last step of Back on a TV: up to the menu, then a question, and only then out of the app.
+            var leaving by remember { mutableStateOf(false) }
+            LaunchedEffect(leaving) { if (leaving) { kotlinx.coroutines.delay(2_600); leaving = false } }
+            androidx.activity.compose.BackHandler(television && !leaving) {
+                if (inMenu || !runCatching { menuFocus.requestFocus() }.getOrDefault(false)) { leaving = true; actions.toast("Press Back again to close BBM-Tube") }
             }
 
             val behindGlass = dev.chrisbanes.haze.rememberHazeState()
@@ -498,7 +522,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 drawRect(androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.last().copy(alpha = 0.15f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width, size.height), size.width * 0.5f))
             } else Modifier
             // Nothing on a TV is blurred: recording the whole page for it is more than a small box can do each frame.
-            Box(Modifier.fillMaxSize().then(if (settings.glassTheme && !television && panels.intValue > 0) Modifier.hazeSource(behindGlass) else Modifier).background(MaterialTheme.colorScheme.background).then(lit)) {
+            Box(Modifier.fillMaxSize().then(if (television) Modifier.onFocusChanged { held = it.hasFocus } else Modifier).then(if (settings.glassTheme && !television && panels.intValue > 0) Modifier.hazeSource(behindGlass) else Modifier).background(MaterialTheme.colorScheme.background).then(lit)) {
                 // With the glass bar each page ends at the screen's edge: lists leave room at their end
                 // (LocalBarInset), and pages that aren't lists stop above the bar. Shorts is black in either
                 // theme, so the strip around its bar is too.
@@ -518,7 +542,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     predictivePopEnterTransition = { edge -> if (television) popEnter(true) else swipeEnter(edge) },
                     predictivePopExitTransition = { edge -> if (television) popExit(true) else swipeExit(edge) },
                 ) {
-                    page<HomeRoute> { if (television) com.streamtube.app.ui.screens.tv.TvHomeScreen(active = !hasPlayer, barOnTop = barOnTop, spare = spare, inPage = inPage && !inMenu, toMenu = { runCatching { menuFocus.requestFocus() } }) else HomeScreen() }
+                    page<HomeRoute> { if (television) com.streamtube.app.ui.screens.tv.TvHomeScreen(active = !hasPlayer, barOnTop = barOnTop, spare = spare, inPage = inPage && !inMenu && !covered, toMenu = { runCatching { menuFocus.requestFocus() }; Unit }) else HomeScreen() }
                     page<ShortsRoute> { Above(if (settings.shortsFullscreen) 0.dp else 70.dp + navInset, Color.Black) { ShortsScreen(session = null) } }
                     page<SubscriptionsRoute> { SubscriptionsScreen() }
                     page<LibraryRoute> { LibraryScreen() }
@@ -611,7 +635,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                             dest.hasRoute<LibraryRoute>() -> "library"
                             else -> null
                         },
-                        Modifier.align(Alignment.CenterStart).onFocusChanged { inMenu = it.hasFocus }, pinned = namesShown, onLeave = { enter++ },
+                        Modifier.align(Alignment.CenterStart).onFocusChanged { inMenu = it.hasFocus }, pinned = namesShown, here = menuFocus, onLeave = { enter++ },
                         edgeX = (config.screenWidthDp * settings.tvEdge / 100f).dp, edgeY = (config.screenHeightDp * settings.tvEdge / 100f).dp,
                     )
                 }
@@ -693,7 +717,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         onSave = { playerState.current?.let { saveFor = it } },
                         onClosed = { hooks.setPipSourceRect(null) },
                         onPipRectChanged = { rect -> hooks.setPipSourceRect(rect) },
-                        onPip = hooks.enterPip, dockFocus = dockFocus,
+                        onPip = hooks.enterPip, dockFocus = dockFocus, onDock = { onDock = it }, leaveDock = { enter++ },
                     )
                 }
 
