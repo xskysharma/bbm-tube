@@ -318,6 +318,7 @@ impl HomePage {
         let mut from_cache = false;
         if chip == 0 && !crate::incognito::active() && !STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
             if let Some(items) = cached_home() {
+                crate::ui::app::set_first_card(first_video(&items), cx);
                 self.items = Load::Ready(Arc::new(unique(items, &[])));
                 from_cache = true;
             }
@@ -455,6 +456,9 @@ impl HomePage {
                         let scrolled = this.scroll.scroll_px_offset_for_scrollbar().y < px(-40.);
                         let settled = shown_at.elapsed() > std::time::Duration::from_secs(8);
                         if !(from_cache && (scrolled || settled)) {
+                            if chip == 0 {
+                                crate::ui::app::set_first_card(first_video(&items), cx);
+                            }
                             this.items = Load::Ready(Arc::new(items));
                             this.continuation = cont;
                         }
@@ -577,7 +581,7 @@ impl Render for HomePage {
         let width = content_width(cx);
         let (columns, card_width) = grid_columns(width, 340.0, rem);
         let mut chips: Vec<AnyElement> = vec![
-            pill("chip-spare", Some("timer"), "Time to spare", cx).px_3().h(rems(2.125)).rounded(px(11.)).bg(p.wash(0.30))
+            pill("chip-spare", Some("timer"), "Time to spare", cx).h(rems(2.25)).bg(p.wash(0.30))
                 .on_click(|_, window, cx| crate::ui::app::open_spare(window, cx))
                 .into_any_element(),
             chip(
@@ -666,8 +670,12 @@ impl Render for HomePage {
             .flex()
             .flex_col()
             .child(chip_row("home-chips", &self.chip_scroll, chips, cx.entity_id(), cx).py_3().bg(p.pane))
-            .child(scroll_viewport("home-scroll", &self.scroll, body, window, cx))
+            .child(liquid::arrive(div().flex_1().min_h_0().w_full().child(scroll_viewport("home-scroll", &self.scroll, body, window, cx)), "home-feed", 1))
     }
+}
+
+fn first_video(items: &[Item]) -> Option<String> {
+    items.iter().find_map(|i| if let Item::Video(v) = i { Some(v.id.clone()) } else { None })
 }
 
 #[cfg(test)]

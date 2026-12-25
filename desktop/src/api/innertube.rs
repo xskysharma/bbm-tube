@@ -864,10 +864,11 @@ pub fn parse_youtube_url(input: &str) -> Option<ResolvedUrl> {
             return Some(ResolvedUrl::Video(id));
         }
     }
-    for marker in ["/shorts/", "/live/", "/embed/"] {
+    for marker in ["/shorts/", "/live/", "/embed/", "/v/"] {
         if let Some(rest) = s.split(marker).nth(1) {
             let id: String = rest.chars().take(11).collect();
-            if is_video_id(&id) {
+            // "/embed/videoseries?list=" is a playlist
+            if is_video_id(&id) && id != "videoseries" {
                 return Some(ResolvedUrl::Video(id));
             }
         }

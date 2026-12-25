@@ -237,7 +237,16 @@ fn after_change(id: &str, window: &mut Window, cx: &mut App) {
 
 fn card(cx: &App) -> Div {
     let p = pal(cx);
-    div().flex().flex_col().rounded_2xl().bg(p.surface).px_5().py_2().when(p.glow != p.bg, |d| d.border_1().border_color(p.rim()))
+    div()
+        .flex()
+        .flex_col()
+        .rounded(px(liquid::CARD_RADIUS))
+        .overflow_hidden()
+        .bg(p.surface)
+        .px(rems(1.375))
+        .border_1()
+        .border_color(p.rim())
+        .shadow(vec![p.lit()])
 }
 
 thread_local! {
@@ -330,7 +339,10 @@ fn row_text(title: &str, desc: &str, control: impl IntoElement, cx: &App) -> Div
         .gap_x_6()
         .gap_y_2()
         .min_w_0()
-        .py_3()
+        .min_h(rems(4.))
+        .py(rems(0.875))
+        // the last line of a card falls on its rim
+        .mb(px(-1.))
         .border_b_1()
         .border_color(p.border)
         .child(
@@ -342,8 +354,8 @@ fn row_text(title: &str, desc: &str, control: impl IntoElement, cx: &App) -> Div
                 // but never narrower than this
                 .min_w(px(240.))
                 .gap_0p5()
-                .child(div().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.text).child(title.to_string()))
-                .when(!desc.is_empty(), |d| d.child(div().text_xs().text_color(p.text2).child(desc.to_string()))),
+                .child(div().text_size(rems(0.9375)).font_weight(FontWeight::MEDIUM).text_color(p.text).child(title.to_string()))
+                .when(!desc.is_empty(), |d| d.child(div().text_size(rems(0.8125)).text_color(p.text2).child(desc.to_string()))),
         )
         .child(div().flex_none().child(control))
 }
@@ -360,8 +372,9 @@ fn stacked_row(title: &str, desc: &str, control: impl IntoElement, cx: &App) -> 
     div()
         .flex()
         .flex_col()
-        .gap_2()
-        .py_3()
+        .gap_3()
+        .py(rems(0.875))
+        .mb(px(-1.))
         .border_b_1()
         .border_color(p.border)
         .child(
@@ -369,34 +382,23 @@ fn stacked_row(title: &str, desc: &str, control: impl IntoElement, cx: &App) -> 
                 .flex()
                 .flex_col()
                 .gap_0p5()
-                .child(div().text_sm().font_weight(FontWeight::MEDIUM).text_color(p.text).child(title.to_string()))
-                .when(!desc.is_empty(), |d| d.child(div().text_xs().text_color(p.text2).child(desc.to_string()))),
+                .child(div().text_size(rems(0.9375)).font_weight(FontWeight::MEDIUM).text_color(p.text).child(title.to_string()))
+                .when(!desc.is_empty(), |d| d.child(div().text_size(rems(0.8125)).text_color(p.text2).child(desc.to_string()))),
         )
         .child(div().w_full().min_w_0().child(control))
 }
 
 fn switch(id: &'static str, on: bool, set: fn(&mut Settings, bool), cx: &App) -> impl IntoElement {
-    let p = pal(cx);
-    div()
-        .id(id)
-        .flex_none()
-        .relative()
-        .w(rems(2.5))
-        .h(rems(1.375))
-        .rounded_full()
-        .cursor_pointer()
-        .map(|d| if on { d.bg(p.sheen()) } else { d.bg(p.hover) })
-        .child(div().absolute().top(rems(0.1875)).left(if on { rems(1.3125) } else { rems(0.1875) }).size(rems(1.)).rounded_full().bg(if on { p.on_accent } else { white() }))
-        .on_click(move |_, window, cx| {
-            store::update_settings(|s| set(s, !on));
-            after_change(id, window, cx);
-        })
+    liquid::knob(on, 1., cx).id(id).cursor_pointer().on_click(move |_, window, cx| {
+        store::update_settings(|s| set(s, !on));
+        after_change(id, window, cx);
+    })
 }
 
 /// Inline segmented control, for settings with a few (3 or fewer) options.
 fn segmented<T: PartialEq + Clone + 'static>(id: &'static str, options: &[(T, &str)], cur: T, set: fn(&mut Settings, T), cx: &App) -> Div {
     let p = pal(cx);
-    let mut d = div().flex().flex_none().p(px(3.)).gap(px(2.)).rounded_full().bg(p.chip);
+    let mut d = div().flex().flex_none().p(px(3.)).gap(px(2.)).rounded_full().bg(p.chip).shadow(vec![p.lit()]);
     for (i, (v, label)) in options.iter().enumerate() {
         let v2 = v.clone();
         let active = *v == cur;
@@ -404,13 +406,13 @@ fn segmented<T: PartialEq + Clone + 'static>(id: &'static str, options: &[(T, &s
             div()
                 .id(SharedString::from(format!("{id}-{i}")))
                 .px_3()
-                .h(px(28.))
+                .h(rems(2.))
                 .flex()
                 .items_center()
                 .rounded_full()
                 .cursor_pointer()
                 .text_sm()
-                .when(active, |d| d.bg(p.sheen()).text_color(p.on_accent).font_weight(FontWeight::MEDIUM))
+                .when(active, |d| p.lens(d).text_color(p.text).font_weight(FontWeight::BOLD))
                 .when(!active, |d| d.text_color(p.text).hover(move |s| s.bg(p.hover)))
                 .child(t(label).to_string())
                 .on_click(move |_, window, cx| {
@@ -437,7 +439,7 @@ fn accent_swatches(cur: u32, cx: &App) -> Div {
                 .border_2()
                 .border_color(if active { p.text } else { hsla(0., 0., 0., 0.) })
                 .cursor_pointer()
-                .child(div().size_full().rounded_full().bg(rgb(c)).flex().items_center().justify_center().when(active, |d| d.child(icon("check").size_3().text_color(white()))))
+                .child(div().size_full().rounded_full().bg(rgb(c)).flex().items_center().justify_center().when(active, |d| d.child(icon("check").size_3p5().text_color(if liquid::contrast(white(), rgb(c).into()) >= 3.1 { white() } else { black() }))))
                 .on_click(move |_, window, cx| {
                     store::update_settings(|s| s.accent = c);
                     after_change("accent", window, cx);
@@ -450,7 +452,7 @@ fn accent_swatches(cur: u32, cx: &App) -> Div {
 
 fn text_field(st: &Entity<InputState>, w: f32, cx: &App) -> impl IntoElement {
     let p = pal(cx);
-    div().w(px(w)).px_4().py_1().rounded_full().border_1().border_color(p.border).bg(p.bg).child(Input::new(st).appearance(false))
+    div().w(px(w)).px_4().py_1().rounded_full().border_1().border_color(p.rim()).bg(p.well()).child(Input::new(st).appearance(false))
 }
 
 impl SettingsPage {
@@ -592,9 +594,8 @@ impl SettingsPage {
                 .overflow_y_scroll()
                 .p_1p5()
                 .gap_1()
-                .rounded(px(18.))
+                .rounded(px(liquid::CARD_RADIUS))
                 .map(|d| p.panel(d))
-                .shadow_2xl()
                 .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                     this.open_dd = None;
                     this.dd_closed_at = std::time::Instant::now();
@@ -609,14 +610,14 @@ impl SettingsPage {
                         .gap_3()
                         .px_3()
                         .py_2()
-                        .rounded(px(12.))
+                        .rounded(px(liquid::LENS_RADIUS))
                         .cursor_pointer()
                         .text_sm()
                         .text_color(p.text)
-                        .when(active, |d| d.bg(p.wash(0.42)).font_weight(FontWeight::SEMIBOLD))
+                        .when(active, |d| p.lens(d).font_weight(FontWeight::BOLD))
                         .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
                         .child(div().flex_1().child(name))
-                        .when(active, |d| d.child(div().size_5().flex_none().flex().items_center().justify_center().rounded_full().bg(p.sheen()).child(icon("check").size_3().text_color(p.on_accent))))
+                        .when(active, |d| d.child(icon("check").size_4().text_color(p.link)))
                         .when(!detail.is_empty(), |d| d.child(div().text_xs().text_color(p.text2).child(detail)))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             let v = v.clone();
@@ -829,6 +830,8 @@ impl SettingsPage {
                 segmented("glass-look", &[("clear".to_string(), "Clear"), ("balanced".to_string(), "Balanced"), ("solid".to_string(), "Deep")], s.glass_look.clone(), |s, v| s.glass_look = v, cx),
                 cx,
             )))
+            .child(row("Focus mode", "Hides counts, badges and the dot on the bell until you turn it off", switch("focus-mode", s.focus_mode, |s, v| s.focus_mode = v, cx), cx))
+            .child(row("Reduce motion", "Shows changes at once instead of gliding. On as well when the system asks for it", switch("reduce-motion", s.reduce_motion, |s, v| s.reduce_motion = v, cx), cx))
             .child(row("Accent color", "Switches, highlights, progress and the seek bar", accent_swatches(s.accent, cx), cx))
             .child(row("Start page", "", self.choice("start", &[("home".to_string(), "Home"), ("subscriptions".to_string(), "Subscriptions"), ("history".to_string(), "History")], s.start_page.clone(), |s, v| s.start_page = v, cx), cx))
             .child(row(
@@ -883,6 +886,12 @@ impl SettingsPage {
                 "Always show tab bar",
                 "Keep the tab bar visible even when only one tab is open",
                 switch("tbar", s.always_show_tab_bar, |s, v| s.always_show_tab_bar = v, cx),
+                cx,
+            ))
+            .child(row(
+                "Open YouTube links here",
+                "Paste a link anywhere in this window with Ctrl+V, or drop it on the window. Web browsers keep YouTube links to themselves, so a click on one there does not open BBM-Tube.",
+                pill("link-paste", Some("clipboard"), "Paste link", cx).on_click(|_, window, cx| window.defer(cx, crate::ui::app::paste_link)),
                 cx,
             ))
             .when(cfg!(windows), |card| card.child(row(
@@ -1593,7 +1602,10 @@ impl SettingsPage {
         let (from, to) = (s.notify_quiet_from, s.notify_quiet_to);
         let master = card(cx)
             .child(row("Allow notifications", "Behind the bell in the top bar, and from the system when the window is not in front", switch("nt-on", on, |s, v| s.notify = v, cx), cx))
-            .child(row("Send a test", "Shows a notification now", pill("nt-test", Some("bell-ring"), "Send", cx).on_click(|_, _, cx| crate::notify::test(cx)), cx))
+            .child(row("Send a test", "Shows a notification now", pill("nt-test", Some("bell-ring"), "Send", cx).on_click(|_, _, cx| {
+                crate::notify::test(cx);
+                toast(cx, t("Sent. If nothing appears, check the system's notification settings and Do not disturb"));
+            }), cx))
             .when(cfg!(windows), |d| {
                 d.child(row("Windows notification settings", "If nothing appears, allow BBM-Tube there and check Do not disturb", pill("nt-win", Some("external-link"), "Open", cx).on_click(|_, _, cx| {
                     if open::that("ms-settings:notifications").is_err() {
@@ -1614,7 +1626,7 @@ impl SettingsPage {
                     .child(row("New videos", "From the channels you follow", switch("nt-videos", s.notify_videos, |s, v| s.notify_videos = v, cx), cx))
                     .when(s.notify_videos, |d| {
                         let every = self.choice("nt-every", &[(15u32, "Every 15 minutes"), (30, "Every 30 minutes"), (60, "Every hour"), (180, "Every 3 hours")], s.notify_every, |s, v| s.notify_every = v, cx);
-                        d.child(row("Look for new videos", "While BBM-Tube is running", every, cx))
+                        d.child(row("Look for new videos", "While BBM-Tube is running. These checks pause while you are incognito.", every, cx))
                     })
                     .child(row("Downloads", "When one is finished or has failed", switch("nt-downloads", s.notify_downloads, |s, v| s.notify_downloads = v, cx), cx))
                     .child(row("Updates", "When a new version is there or ready to install", switch("nt-updates", s.notify_updates, |s, v| s.notify_updates = v, cx), cx)),
@@ -1627,7 +1639,7 @@ impl SettingsPage {
                     .when(s.notify_quiet, |d| {
                         let from = self.select("nt-from", format!("{from:02}:00"), 110., hours(from), |s, v| s.notify_quiet_from = v, cx);
                         let to = self.select("nt-to", format!("{to:02}:00"), 110., hours(to), |s, v| s.notify_quiet_to = v, cx);
-                        d.child(row("From", "", from, cx)).child(row("Until", "", to, cx))
+                        d.child(row("From", "", from, cx)).child(row("Until", if s.notify_quiet_from == s.notify_quiet_to { "Choose two different times: these never begin" } else { "" }, to, cx))
                     }),
             )
     }
@@ -1637,6 +1649,22 @@ impl SettingsPage {
         let mpv = crate::player::mpv::available();
         card(cx)
             .child(row("BBM-Tube", &tf!("Version {0}", env!("CARGO_PKG_VERSION")), div(), cx))
+            .child(if matches_settings_search(&[t("Follow on X (Twitter)"), "@xskysharma"]) {
+                let p = pal(cx);
+                div()
+                    .id("about-x")
+                    .flex()
+                    .items_center()
+                    .gap_4()
+                    .cursor_pointer()
+                    .hover(|s| s.opacity(0.8))
+                    .on_click(|_, _, _| open_web("https://x.com/xskysharma"))
+                    .child(liquid::glass_tile("x-logo", 2.5, cx))
+                    .child(row("Follow on X (Twitter)", "@xskysharma", icon("external-link").size(rems(1.125)).text_color(p.text2), cx).flex_1())
+                    .into_any_element()
+            } else {
+                div().into_any_element()
+            })
             .child(row("Developer", "Aakash Sharma", div(), cx))
             .child(row("Video engine", if mpv { "libmpv" } else if cfg!(windows) { "libmpv-2.dll not found" } else { "libmpv not found (install the libmpv package)" }, div(), cx))
             .child(row("yt-dlp", self.ytdlp_version.as_deref().unwrap_or("not installed"), div(), cx))
@@ -1717,46 +1745,53 @@ impl Render for SettingsPage {
         let p = pal(cx);
         let query = settings_search_text(self.search.read(cx).value().trim());
         QUERY.with(|q| *q.borrow_mut() = query.clone());
-        let mut nav = div().flex().flex_col().gap_1().w(rems(15.)).flex_none().child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .mb_3()
-                .px_3()
-                .h_9()
-                .rounded_full()
-                .border_1()
-                .border_color(p.border)
-                .bg(p.bg)
-                .child(icon("search").size_4().text_color(p.text2))
-                .child(div().flex_1().child(Input::new(&self.search).appearance(false).cleanable(true))),
-        );
+        // a narrow window has the pages of the settings in a row above them instead of beside them
+        let narrow = window.viewport_size().width < px(760.);
+        let find = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_2()
+            .px_4()
+            .h(rems(2.625))
+            .rounded_full()
+            .border_1()
+            .border_color(p.rim())
+            .bg(p.well())
+            .child(icon("search").size(rems(1.125)).text_color(p.text2))
+            .child(div().flex_1().min_w_0().child(Input::new(&self.search).appearance(false).cleanable(true)));
+        let mut pages = div().id("settings-pages").flex().map(|d| if narrow { d.flex_wrap().gap_2() } else { d.flex_col().gap(px(3.)) });
         for (sec, name, ic) in SECTIONS {
             let active = *sec == self.section;
             let sec = *sec;
-            nav = nav.child(
+            pages = pages.child(
                 div()
                     .id(SharedString::from(format!("sec-{name}")))
                     .flex()
+                    .flex_none()
                     .items_center()
-                    .gap_3()
-                    .px_3()
-                    .h(rems(2.875))
-                    .rounded_xl()
+                    .gap(rems(if narrow { 0.5 } else { 0.875 }))
+                    .px(rems(0.875))
+                    .h(rems(if narrow { 2.25 } else { 2.625 }))
+                    .map(|d| if narrow { d.rounded_full() } else { d.rounded(px(liquid::LENS_RADIUS)) })
                     .cursor_pointer()
-                    .text_sm()
+                    .text_size(rems(if narrow { 0.875 } else { 0.9375 }))
+                    .font_weight(FontWeight::MEDIUM)
                     .text_color(p.text)
-                    .when(active, |d| d.bg(p.wash(0.34)).font_weight(FontWeight::SEMIBOLD))
+                    .when(narrow && !active, |d| d.bg(p.chip).shadow(vec![p.lit()]))
+                    .when(active, |d| p.lens(d).font_weight(FontWeight::BOLD))
                     .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
-                    .child(woven(ic, rems(2.)))
-                    .child(t(name).to_string())
+                    .child(icon(liquid::line_icon(ic)).size(rems(if narrow { 1. } else { 1.25 })).text_color(if active { p.tint } else { p.text }))
+                    .child(div().min_w_0().truncate().child(t(name).to_string()))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.section = sec;
                         cx.notify();
                     })),
             );
         }
+        let nav = div().flex().flex_col().flex_none().gap_3().map(|d| if narrow { d.w_full() } else { p.pane(d.w(rems(17.25)).p_2p5().rounded(px(liquid::PANE_RADIUS)), true) }).child(find).child(pages);
+        // the two beside each other, or one above the other
+        let split = move || div().flex().justify_center().px_6().pt_3().pb_24().map(|d| if narrow { d.flex_col().gap_5() } else { d.items_start().gap_6() });
         let render_section = |this: &Self, sec: Section, cx: &mut Context<Self>| match sec {
             Section::General => this.general(cx),
             Section::Player => this.player(cx),
@@ -1790,8 +1825,8 @@ impl Render for SettingsPage {
             }
             QUERY.with(|q| q.borrow_mut().clear());
             return page_scroll("settings-scroll", &self.scroll).child(
-                div().flex().justify_center().gap_8().px_6().pt_6().pb_24().child(nav).child(
-                    div().flex().flex_col().gap_4().flex_1().max_w(rems(53.75)).min_w_0().child(section_title(tf!("Results for “{0}”", query), cx).text_2xl()).child(all),
+                split().child(nav).child(
+                    div().flex().flex_col().gap_4().flex_1().max_w(rems(53.75)).min_w_0().when(narrow, |d| d.w_full()).child(section_title(tf!("Results for “{0}”", query), cx).text_2xl()).child(all),
                 ),
             );
         }
@@ -1812,14 +1847,15 @@ impl Render for SettingsPage {
         };
         let (title, art) = SECTIONS.iter().find(|s| s.0 == self.section).map(|s| (t(s.1), s.2)).unwrap_or(("", "settings"));
         page_scroll("settings-scroll", &self.scroll).child(
-            div().flex().justify_center().gap_8().px_6().pt_6().pb_24().child(nav).child(
+            split().child(nav).child(
                 div()
                     .flex()
                     .flex_col()
                     .gap_4()
                     .flex_1().max_w(rems(53.75))
                     .min_w_0()
-                    .child(div().flex().items_center().gap_4().child(woven(art, rems(3.25))).child(section_title(title, cx).text_3xl()))
+                    .when(narrow, |d| d.w_full())
+                    .child(div().flex().items_center().gap_4().pt_2().pb_1().child(liquid::tile(liquid::line_icon(art), 2.75, cx)).child(section_title(title, cx).text_3xl()))
                     .child(content),
             ),
         )

@@ -47,3 +47,8 @@ virtual machine there without a usable graphics driver.
 
 `src/linux/system_notifications.rs` sends the app's icon and desktop entry with a
 notification, and plays the desktop's sound only when `SystemNotificationExtras::sound` is set.
+
+## Dropped web links
+
+Both clients turned a `text/uri-list` into file paths and threw web addresses away. `dropped_path`
+(`src/linux.rs`) hands an `http(s)` address over as it stands, as a "path" in `ExternalPaths`.

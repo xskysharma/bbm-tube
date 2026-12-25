@@ -2173,7 +2173,7 @@ impl PlayerView {
         let hide_time = narrow && vol_open && bar_w < 400.0;
         let compact = bar_w > 0.0 && bar_w < 760.0;
         let label_jump = bar_w >= 900.0;
-        let ctl_h = if compact { px(32.) } else { px(40.) };
+        let ctl_h = if compact { px(30.) } else { px(36.) };
 
         // seek bar: one segment per chapter (2px gaps), hovered chapter grows
         let active = hover.is_some() || self.drag_seek.is_some();
@@ -2371,7 +2371,7 @@ impl PlayerView {
 
         let pp = self.player.clone();
         let ctl_btn = |id: &'static str, name: &str| {
-            glass(div())
+            div()
                 .id(id)
                 .flex()
                 .flex_none()
@@ -2381,7 +2381,7 @@ impl PlayerView {
                 .rounded_full()
                 .cursor_pointer()
                 .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
-                .child(icon(name).size(if compact { px(18.) } else { px(21.) }).text_color(white()))
+                .child(icon(name).size(if compact { px(17.) } else { px(20.) }).text_color(white()))
         };
         let vol_icon = if muted || volume <= 0.0 { "volume-x" } else if volume < 50.0 { "volume-1" } else { "volume-2" };
         let vol_frac = if muted { 0.0 } else { (volume / 100.0).min(1.0) as f32 };
@@ -2536,7 +2536,7 @@ impl PlayerView {
                         .ml_1()
                         .when(narrow, |d| d.min_w_0().truncate())
                         .when(!narrow, |d| {
-                            glass(d).flex().flex_none().items_center().gap_1().whitespace_nowrap().h(ctl_h).px_3().rounded_full()
+                            d.flex().flex_none().items_center().gap_1().whitespace_nowrap().h(ctl_h).px_3().rounded_full()
                         })
                         .text_sm()
                         .text_color(white())
@@ -2546,7 +2546,7 @@ impl PlayerView {
             })
             .when_some(chapter_title.filter(|_| !narrow && !store::settings_snapshot().hide_chapters), |d, c| {
                 d.child(
-                    glass(div())
+                    div()
                         .id("c-chapter")
                         .flex()
                         .min_w_0()
@@ -2577,7 +2577,7 @@ impl PlayerView {
             .gap_1()
             .when_some(jump_to.filter(|_| bar_w >= 380.0), |d, t| {
                 d.child(
-                    glass(div())
+                    div()
                         .id("c-jump")
                         .flex()
                         .flex_none()
@@ -2606,7 +2606,7 @@ impl PlayerView {
             .when(!self.pip && !narrow && !ui.shorts, |d| {
                 let on = store::settings_snapshot().autoplay_next;
                 d.child(
-                    glass(div())
+                    div()
                         .id("c-autoplay")
                         .flex()
                         .flex_none()
@@ -2649,9 +2649,9 @@ impl PlayerView {
             .when(!has_captions, |d| {
                 // like youtube.com, the button stays, dimmed, when a video has no captions
                 d.child(
-                    glass(div()).id("c-cc-none").flex().flex_none().items_center().justify_center().size(ctl_h).rounded_full()
+                    div().id("c-cc-none").flex().flex_none().items_center().justify_center().size(ctl_h).rounded_full()
                         .tooltip(|window, cx| component::tooltip::Tooltip::new(translate("Subtitles/closed captions unavailable")).build(window, cx))
-                        .child(icon("cc-outline").size(if compact { px(18.) } else { px(21.) }).text_color(hsla(0., 0., 1., 0.4))),
+                        .child(icon("cc-outline").size(if compact { px(17.) } else { px(20.) }).text_color(hsla(0., 0., 1., 0.4))),
                 )
             })
             .when(has_captions, |d| {
@@ -2667,7 +2667,7 @@ impl PlayerView {
                 // like TubeHaus: the speed as a button; the wheel changes it by 0.1x, a click resets it
                 let speed = pl_speed;
                 d.child(
-                    glass(div())
+                    div()
                         .id("c-speed")
                         .flex()
                         .flex_none()
@@ -2758,9 +2758,9 @@ impl PlayerView {
             .flex()
             .flex_col()
             .px_3()
-            .pt(px(36.))
-            // room under the round controls
-            .pb(px(6.))
+            .pt(px(30.))
+            // room under the capsule
+            .pb(if compact { px(8.) } else { px(12.) })
             // only where the video itself has rounded corners (#377)
             .when(!self.pip && !ui.fullscreen && !ui.windowed && !st.theater_mode, |d| d.rounded_b_xl())
             .bg(linear_gradient(
@@ -2784,8 +2784,9 @@ impl PlayerView {
             .child(
                 div()
                     .id("seek-wrap")
+                    .px(px(6.))
                     .pt(px(12.))
-                    .pb(px(8.))
+                    .pb(px(10.))
                     .cursor_pointer()
                     .on_mouse_down(
                         MouseButton::Left,
@@ -2811,7 +2812,11 @@ impl PlayerView {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .h_12()
+                    // one slim capsule for all of them; the accent stays on the line above
+                    .map(glass)
+                    .h(ctl_h + px(6.))
+                    .px(px(4.))
+                    .rounded_full()
                     // keep clicks on the control row from reaching the click-to-pause layer,
                     // and presses from starting its press-and-hold 2x timer: the row eats
                     // the release, so the layer would think the button is still held

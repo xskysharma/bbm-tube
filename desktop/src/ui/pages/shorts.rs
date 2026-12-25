@@ -979,7 +979,11 @@ impl Render for ShortsPage {
         let v = self.list[self.idx].clone();
         let rem = window.rem_size();
         let yt_layout = store::settings_snapshot().shorts_yt_layout;
-        let available_h = if ui.fullscreen { ui.viewport.height.max(px(240.)) } else { (ui.viewport.height - px(88.)).max(px(400.)) };
+        let available_h = if ui.fullscreen { ui.viewport.height.max(px(240.)) } else {
+            // in a narrow window the bar at its foot takes its part
+            let bar = if ui.viewport.width < px(crate::ui::app::NO_SIDEBAR_BELOW) { crate::ui::app::BAR_ROOM } else { 0. };
+            (ui.viewport.height - px(88. + bar)).max(px(320.))
+        };
         let video_w = available_h * (9. / 16.);
         // Use the space beside the video first. On small windows give the title its own row.
         let side_space = if ui.fullscreen {

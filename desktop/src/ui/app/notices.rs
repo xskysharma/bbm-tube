@@ -46,8 +46,9 @@ pub fn notify_page(route: &Route, cx: &mut App) {
 }
 
 /// A number in the corner of a button.
-pub(super) fn badge(n: usize, cx: &App) -> Div {
+pub(super) fn badge(n: usize, cx: &App) -> impl IntoElement + use<> {
     let p = pal(cx);
+    let shown = !store::settings_snapshot().focus_mode;
     div()
         .absolute()
         .top(px(1.))
@@ -59,11 +60,12 @@ pub(super) fn badge(n: usize, cx: &App) -> Div {
         .items_center()
         .justify_center()
         .rounded_full()
-        .bg(p.accent)
+        .bg(p.fill)
         .text_size(px(10.))
         .font_weight(FontWeight::BOLD)
         .text_color(p.on_accent)
         .child(if n > 99 { "99+".to_string() } else { n.to_string() })
+        .with_spring("badge", super::side::fade(shown), |d, k| d.opacity(k))
 }
 
 impl AppView {
@@ -97,6 +99,7 @@ impl AppView {
         let unread = cx.try_global::<Notices>().map_or(0, |n| n.unread);
         let open = self.notices.is_some();
         icon_button("bell", "bell", cx)
+            .size(rems(CAPSULE - 0.5))
             .relative()
             .when(open, |d| d.bg(p.hover))
             .when(unread > 0, |d| d.child(badge(unread, cx)))
@@ -127,15 +130,14 @@ impl AppView {
                 .flex_none()
                 .items_center()
                 .gap_1p5()
-                .h(rems(2.))
+                .h(rems(2.25))
                 .px_3()
-                .mr_1()
                 .rounded_full()
                 .overflow_hidden()
                 .cursor_pointer()
                 .text_xs()
                 .font_weight(FontWeight::SEMIBOLD)
-                .map(|d| if ready { d.bg(p.sheen()).text_color(p.on_accent) } else { d.bg(p.chip).text_color(p.text) })
+                .map(|d| if ready { p.filled(d) } else { d.bg(p.chip).text_color(p.text) })
                 .hover(|s| s.opacity(0.9))
                 .when(!ready, |d| d.child(div().absolute().left_0().top_0().bottom_0().w(relative(done.clamp(0., 1.))).bg(p.wash(0.5))))
                 .child(div().relative().flex().child(icon(if ready { "rotate-cw" } else { "arrow-down-to-line" }).size_3p5().text_color(if ready { p.on_accent } else { p.text2 })))
@@ -178,11 +180,11 @@ impl AppView {
                     .min_w_0()
                     .items_center()
                     .justify_center()
-                    .h(px(28.))
+                    .h(px(32.))
                     .rounded_full()
                     .cursor_pointer()
                     .text_sm()
-                    .when(active, |d| d.bg(p.sheen()).text_color(p.on_accent).font_weight(FontWeight::MEDIUM))
+                    .when(active, |d| p.lens(d).text_color(p.text).font_weight(FontWeight::BOLD))
                     .when(!active, |d| d.text_color(p.text).hover(move |s| s.bg(p.hover)))
                     .child(div().px_1().truncate().child(t(label)))
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -191,6 +193,7 @@ impl AppView {
                     })),
             );
         }
+        let slim = f32::from(window.viewport_size().width) < NO_SIDEBAR_BELOW;
         let most = (f32::from(window.viewport_size().height) - 260.).clamp(160., 520.);
         // its own list per kind, so each starts at its top
         let mut list = div().id(SharedString::from(format!("notice-list-{kind:?}"))).flex().flex_col().max_h(px(most)).overflow_y_scroll().pb_2();
@@ -210,7 +213,7 @@ impl AppView {
                     .px_8()
                     .pt_6()
                     .pb_8()
-                    .child(woven("bells", px(72.)))
+                    .child(liquid::tile("bell", 4., cx))
                     .child(div().mt_2().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(t(title)))
                     .child(div().text_sm().text_center().text_color(p.text2).child(t(text))),
             );
@@ -252,12 +255,11 @@ impl AppView {
                             .id("notices")
                             .occlude()
                             .absolute()
-                            .top(px(52.))
-                            .right(px(120.))
-                            .w(px(420.))
-                            .rounded_2xl()
+                            .top(rems(3.5))
+                            .right(px(if slim { 12. } else { 120. }))
+                            .w(px(420f32.min(f32::from(window.viewport_size().width) - 24.)))
+                            .rounded(px(liquid::PANE_RADIUS))
                             .map(|d| p.panel(d))
-                            .shadow_2xl()
                             .flex()
                             .flex_col()
                             .child(
@@ -356,7 +358,7 @@ impl AppView {
                     .min_w_0()
                     .gap_0p5()
                     .child(div().text_sm().line_clamp(2).text_ellipsis().font_weight(if n.read { FontWeight::NORMAL } else { FontWeight::SEMIBOLD }).text_color(p.text).child(n.title.clone()))
-                    .child(div().text_xs().line_clamp(2).text_ellipsis().text_color(if failed { rgb(0xff4e45).into() } else { p.text2 }).child(if what.is_empty() { when } else { format!("{what} · {when}") })),
+                    .child(div().text_xs().line_clamp(2).text_ellipsis().text_color(if failed { liquid::readable(rgb(0xff4e45).into(), &p.grounds(), p.text) } else { p.text2 }).child(if what.is_empty() { when } else { format!("{what} · {when}") })),
             )
             .child(
                 // over the end of the text, so that it has the whole width otherwise

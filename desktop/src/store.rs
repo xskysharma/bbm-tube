@@ -157,6 +157,10 @@ pub struct Settings {
     pub glass_theme: bool,
     /// how much shows through the glass: "clear", "balanced" or "solid"
     pub glass_look: String,
+    /// hides counts, badges and the dot on the bell
+    pub focus_mode: bool,
+    /// changes show at once; on as well when the system asks for it
+    pub reduce_motion: bool,
     pub start_page: String,
     pub minimize_to_tray: bool,
     /// start the app when Windows starts (an entry under HKCU\...\Run)
@@ -422,6 +426,8 @@ impl Default for Settings {
             accent: 0xff0033,
             glass_theme: true,
             glass_look: "balanced".into(),
+            focus_mode: false,
+            reduce_motion: false,
             start_page: "home".into(),
             minimize_to_tray: false,
             start_with_windows: false,
@@ -1116,7 +1122,7 @@ pub fn subscribe(channel_id: &str, name: &str, avatar: Option<&str>) {
 /// only read again when something changed.
 pub fn update_channel(channel_id: &str, name: &str, avatar: Option<&str>) {
     let changed = db().lock().execute(
-        "UPDATE subscriptions SET name=?2, avatar=COALESCE(?3, avatar) WHERE channel_id=?1 AND (name<>?2 OR (?3 IS NOT NULL AND avatar IS NOT ?3))",
+        "UPDATE subscriptions SET name=?2, avatar=COALESCE(?3, avatar) WHERE channel_id=?1 AND ?2<>'' AND (name<>?2 OR (?3 IS NOT NULL AND avatar IS NOT ?3))",
         params![channel_id, name, avatar],
     );
     if changed.unwrap_or(0) > 0 {

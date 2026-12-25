@@ -3,6 +3,7 @@ pub mod app_icon;
 pub mod cards;
 pub(crate) mod history;
 pub mod image_cache;
+pub mod liquid;
 pub mod music;
 pub mod pages;
 pub mod pip;
@@ -36,6 +37,11 @@ pub struct Pal {
     pub accent: Hsla,
     /// The other end of the accent's gradients: a neighbouring hue, a little softer
     pub accent2: Hsla,
+    /// The accent where text stands on it: both ends of its gradient, deep or bright enough for `on_accent`
+    pub fill: Hsla,
+    pub fill2: Hsla,
+    /// The accent for the icon of the chosen place
+    pub tint: Hsla,
     /// Strength of the light in the accent colour behind the page; 0 without the glass theme
     pub light: f32,
     /// Text and icons on the accent colour: black or white, whichever reads better
@@ -60,14 +66,19 @@ impl Pal {
     /// The colours of the glass theme: see-through cards with a light edge, over a soft
     /// gradient in the accent colour. Menus and fields stay solid, so text on them is
     /// readable whatever lies behind.
-    pub fn glass(mut self, look: &str) -> Self {
+    pub fn glass(self, look: &str) -> Self {
+        self.glass_lit(look, 1.)
+    }
+
+    /// `strength`: how much of the accent's light falls on the page, up to 1.
+    fn glass_lit(mut self, look: &str, strength: f32) -> Self {
         let (card, menu, light) = match look {
             "clear" => (0.09, 0.965, 0.23),
             "solid" => (0.055, 1., 0.10),
             _ => (0.08, 0.985, 0.20),
         };
         // a bright accent such as yellow or white lights the page less, or text would sink into it
-        let light = light * (1. - 0.7 * luminance(self.accent));
+        let light = light * (1. - 0.7 * luminance(self.accent)) * strength;
         self.light = light;
         let clear = |o: f32| if self.dark { hsla(0., 0., 1., o) } else { hsla(0., 0., 1., 0.45 + o) };
         self.bg = if self.dark { rgb(0x101014).into() } else { rgb(0xf7f7fa).into() };
@@ -76,7 +87,7 @@ impl Pal {
         self.surface = clear(card);
         self.chip = clear(card + 0.03);
         self.surface2 = self.surface2.blend(self.accent.opacity(0.05)).opacity(menu);
-        self.hover = if self.dark { hsla(0., 0., 1., 0.17) } else { hsla(0., 0., 0., 0.09) };
+        self.hover = if self.dark { hsla(0., 0., 1., 0.145) } else { hsla(0., 0., 0., 0.09) };
         self.border = if self.dark { hsla(0., 0., 1., 0.15) } else { hsla(0., 0., 0., 0.12) };
         self.text2 = if self.dark { rgb(0xd2d2d8).into() } else { rgb(0x46464c).into() };
         self.text3 = if self.dark { rgb(0xaeaeb6).into() } else { rgb(0x5c5c64).into() };
@@ -90,7 +101,18 @@ impl Pal {
 
     pub fn from_settings(dark: bool, s: &crate::store::Settings) -> Self {
         let p = Self::new(dark, s.accent).tinted();
-        if s.glass_theme { p.glass(&s.glass_look) } else { p }
+        if !s.glass_theme {
+            return p.legible();
+        }
+        // an orange or yellow accent dims its light until white text is clear on the brightest spot
+        let mut strength = 1.;
+        loop {
+            let lit = p.glass_lit(&s.glass_look, strength).legible();
+            if strength < 0.2 || lit.clear() {
+                return lit;
+            }
+            strength *= 0.94;
+        }
     }
 
     /// The lit edge of a pane of glass.
@@ -101,7 +123,7 @@ impl Pal {
     /// A menu, dialog or other pane that lies over the page: nearly solid glass, lighter at the
     /// top where the light falls on it, with a lit edge and a deep shadow.
     pub fn panel<E: Styled>(&self, d: E) -> E {
-        let d = d.border_1().border_color(self.rim());
+        let d = d.border_1().border_color(self.rim()).shadow(self.depth(true));
         if self.light == 0. {
             // solid, with the accent's light along the top
             let top = self.surface2.blend(self.accent.opacity(if self.dark { 0.13 } else { 0.08 }));
@@ -157,7 +179,7 @@ impl Pal {
 
     /// The accent's gradient, for what is chosen, switched on or under way.
     pub fn sheen(&self) -> Background {
-        linear_gradient(100., linear_color_stop(self.accent, 0.), linear_color_stop(self.accent2, 1.))
+        linear_gradient(100., linear_color_stop(self.fill, 0.), linear_color_stop(self.fill2, 1.))
     }
 
     /// The same gradient as a light wash behind text in the page's own colour.
@@ -181,8 +203,11 @@ impl Pal {
                 text3: rgb(0x717171).into(),
                 accent: rgb(accent).into(),
                 accent2: companion(rgb(accent).into()),
+                fill: rgb(accent).into(),
+                fill2: companion(rgb(accent).into()),
+                tint: rgb(accent).into(),
                 light: 0.,
-                on_accent: on_color(accent),
+                on_accent: white(),
                 link: rgb(0x3ea6ff).into(),
                 chip: rgb(0x272727).into(),
                 chip_active_bg: rgb(0xf1f1f1).into(),
@@ -204,8 +229,11 @@ impl Pal {
                 text3: rgb(0x909090).into(),
                 accent: rgb(accent).into(),
                 accent2: companion(rgb(accent).into()),
+                fill: rgb(accent).into(),
+                fill2: companion(rgb(accent).into()),
+                tint: rgb(accent).into(),
                 light: 0.,
-                on_accent: on_color(accent),
+                on_accent: white(),
                 link: rgb(0x065fd4).into(),
                 chip: rgb(0xf2f2f2).into(),
                 chip_active_bg: rgb(0x0f0f0f).into(),
@@ -230,16 +258,6 @@ fn companion(c: Hsla) -> Hsla {
     hsla(to.rem_euclid(360.) / 360., c.s * 0.92, (c.l + 0.06).min(0.72), 1.)
 }
 
-fn on_color(c: u32) -> Hsla {
-    let lin = |v: u32| {
-        let v = (v & 0xff) as f32 / 255.;
-        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
-    };
-    let l = 0.2126 * lin(c >> 16) + 0.7152 * lin(c >> 8) + 0.0722 * lin(c);
-    // the same rule the contrast guidelines use, leaning to white, which suits vivid colours
-    if 1.05 / (l + 0.05) >= 2.6 { hsla(0., 0., 1., 1.) } else { hsla(0., 0., 0.07, 1.) }
-}
-
 pub fn pal(cx: &App) -> Pal {
     *cx.global::<Pal>()
 }
@@ -252,6 +270,40 @@ pub fn ui_rem_size() -> Pixels {
     rem_size_for_scale(crate::store::settings_snapshot().ui_scale)
 }
 
+/// Whether the system asks for less motion. Read once, on the first call.
+fn system_reduces_motion(#[cfg_attr(windows, allow(unused_variables))] cx: &mut App) -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    #[cfg(windows)]
+    return *ASKED.get_or_init(|| {
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn SystemParametersInfoW(action: u32, param: u32, value: *mut core::ffi::c_void, flags: u32) -> i32;
+        }
+        const SPI_GETCLIENTAREAANIMATION: u32 = 0x1042;
+        let mut on: i32 = 1;
+        // SAFETY: this action writes one BOOL to `value`, which outlives the call
+        let ok = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
+        ok != 0 && on == 0
+    });
+    // GNOME and the desktops that share its settings; the answer comes a moment after the start
+    #[cfg(not(windows))]
+    {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            let ask = blocking(|| std::process::Command::new("gsettings").args(["get", "org.gnome.desktop.interface", "enable-animations"]).output());
+            cx.spawn(async move |cx| {
+                let less = ask.await.is_ok_and(|o| o.stdout.starts_with(b"false"));
+                let _ = ASKED.set(less);
+                if less {
+                    cx.update(|cx| cx.set_reduce_motion(true));
+                }
+            })
+            .detach();
+        });
+        ASKED.get().copied().unwrap_or(false)
+    }
+}
+
 pub fn apply_theme(window: Option<&mut Window>, cx: &mut App) {
     let s = crate::store::settings_snapshot();
     let dark = match s.theme.as_str() {
@@ -261,6 +313,8 @@ pub fn apply_theme(window: Option<&mut Window>, cx: &mut App) {
     };
     let p = Pal::from_settings(dark, &s);
     cx.set_global(p);
+    let less = s.reduce_motion || system_reduces_motion(cx);
+    cx.set_reduce_motion(less);
     let rem = rem_size_for_scale(s.ui_scale);
     gpui_kit::component::Theme::change(
         if dark { gpui_kit::component::ThemeMode::Dark } else { gpui_kit::component::ThemeMode::Light },
@@ -471,6 +525,7 @@ pub fn pill(id: impl Into<ElementId>, icon_name: Option<&str>, label: impl Into<
         .text_sm()
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.text)
+        .shadow(vec![p.lit()])
         .hover(move |s| s.bg(p.hover))
         .active(move |s| s.bg(p.pressed()))
         .when_some(icon_name.map(str::to_string), |d, n| d.child(icon(&n).size_4().text_color(p.text)))
@@ -481,7 +536,7 @@ pub fn chip(id: impl Into<ElementId>, label: impl Into<SharedString>, active: bo
     chip_with(id, None, label, active, cx)
 }
 
-/// A chip with a stitched icon in front of its text.
+/// A chip with an icon in front of its text.
 pub fn chip_with(id: impl Into<ElementId>, art: Option<&str>, label: impl Into<SharedString>, active: bool, cx: &App) -> Stateful<Div> {
     let p = pal(cx);
     div()
@@ -490,15 +545,15 @@ pub fn chip_with(id: impl Into<ElementId>, art: Option<&str>, label: impl Into<S
         .items_center()
         .gap_2()
         .flex_none()
-        .px(rems(0.875))
-        .h(rems(2.125))
-        .rounded(px(11.))
-        .when_some(art, |d, name| d.pl_2().child(woven(name, rems(1.5))))
+        .px(rems(1.))
+        .h(rems(2.25))
+        .rounded_full()
+        .when_some(art, |d, name| d.pl_3p5().child(icon(liquid::line_icon(name)).size_4().text_color(if active { p.on_accent } else { p.text })))
         .text_sm()
         .font_weight(FontWeight::MEDIUM)
         .cursor_pointer()
-        .when(active, |d| d.bg(p.sheen()).text_color(p.on_accent))
-        .when(!active, move |d| d.bg(p.chip).text_color(p.text).hover(move |s| s.bg(p.hover)).active(move |s| s.bg(p.pressed())))
+        .when(active, |d| p.filled(d).font_weight(FontWeight::SEMIBOLD))
+        .when(!active, move |d| d.bg(p.chip).shadow(vec![p.lit()]).text_color(p.text).hover(move |s| s.bg(p.hover)).active(move |s| s.bg(p.pressed())))
         .child(label.into())
 }
 
@@ -686,10 +741,8 @@ mod tests {
     use gpui_kit::px;
 
     #[test]
-    fn text_on_every_accent_is_readable() {
+    fn neighbouring_hues_stay_soft() {
         for &c in crate::ui::app_icon::ACCENTS.iter() {
-            let on = super::on_color(c);
-            assert!(on.l > 0.9 || on.l < 0.1);
             let two = super::companion(gpui_kit::rgb(c).into());
             assert!((0. ..=1.).contains(&two.h) && two.l <= 0.72);
         }

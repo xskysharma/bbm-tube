@@ -164,7 +164,7 @@ fn main() {
                     appears_transparent: true,
                     ..Default::default()
                 }),
-                window_min_size: Some(size(px(720.), px(480.))),
+                window_min_size: Some(size(px(520.), px(480.))),
                 // the app draws its own title bar; KDE added a second one (#664)
                 #[cfg(target_os = "linux")]
                 window_decorations: Some(WindowDecorations::Client),
@@ -209,8 +209,8 @@ fn main() {
                                 window.activate_window();
                                 if let Some(key) = notify::key_from_link(&arg) {
                                     ui::app::open_notice(&key, window, cx);
-                                } else if let Some(route) = ui::app::route_from_link(&arg) {
-                                    ui::app::navigate(route, window, cx);
+                                } else {
+                                    ui::app::open_link(&arg, window, cx);
                                 }
                             });
                         });
