@@ -217,7 +217,7 @@ fun PlayerSheet(
     LaunchedEffect(current.id) { if (translation.videoId != null && translation.videoId != current.id) c.translator.stop() }
     var stats by remember { mutableStateOf(false) }
     val videoState = dev.chrisbanes.haze.rememberHazeState()
-    val videoGlass = videoState.takeIf { settings.glassTheme && android.os.Build.VERSION.SDK_INT >= 31 }
+    val videoGlass = videoState.takeIf { settings.glassTheme && !television && android.os.Build.VERSION.SDK_INT >= 31 }
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val onLink = rememberLinkHandler(manager) { sheet.panel = null }
 
@@ -279,16 +279,16 @@ fun PlayerSheet(
         val edgeX = fullW * settings.tvEdge / 100f
         val edgeY = fullH * settings.tvEdge / 100f
         val dockPicture = com.streamtube.app.ui.screens.tv.tvDockPicture(settings)
-        val dockX = edgeX + com.streamtube.app.ui.screens.tv.LocalTvRail.current + 10.dp
-        val dockY = fullH - edgeY - 12.dp - dockPicture - 16.dp
+        val dockX = edgeX + com.streamtube.app.ui.screens.tv.LocalTvRail.current + 8.dp
+        val dockY = fullH - edgeY - 10.dp - dockPicture - 14.dp
         val floatW = if (television) dockPicture * 16f / 9f else (fullW * sheet.floatScale).coerceIn(minOf(150.dp, floatLimit), floatLimit)
         val floatH = floatW * 9f / 16f
         val floatMinY = statusTop + floatMargin
         val besideBar = Adaptive.miniBesideBar(fullW, floatW)
         val floatMaxY = (fullH - (if (besideBar) bottomEdge else bottomBarHeight) - floatH - floatMargin).coerceAtLeast(floatMinY)
         val rawX = if (sheet.floatX.isNaN()) fullW - floatW - floatMargin else with(density) { sheet.floatX.toDp() }
-        val floatXDp = if (television) dockX + 8.dp else if (sheet.tucked != 0) rawX else rawX.coerceIn(0.dp, (fullW - floatW).coerceAtLeast(0.dp))
-        val floatYDp = if (television) dockY + 8.dp else if (sheet.floatY.isNaN()) floatMaxY else with(density) { sheet.floatY.toDp() }.coerceIn(floatMinY, if (sheet.dismiss > 0f) fullH else floatMaxY)
+        val floatXDp = if (television) dockX + 7.dp else if (sheet.tucked != 0) rawX else rawX.coerceIn(0.dp, (fullW - floatW).coerceAtLeast(0.dp))
+        val floatYDp = if (television) dockY + 7.dp else if (sheet.floatY.isNaN()) floatMaxY else with(density) { sheet.floatY.toDp() }.coerceIn(floatMinY, if (sheet.dismiss > 0f) fullH else floatMaxY)
         val dock = when {
             television || !floating || !besideBar || sheet.tucked != 0 || floatYDp + floatH < fullH - bottomBarHeight -> 0
             floatXDp + floatW / 2 > fullW / 2 -> 1
@@ -515,7 +515,7 @@ fun PlayerSheet(
 
             if (television && !fs && p < 0.6f) com.streamtube.app.ui.screens.tv.TvDock(
                 manager, state, dockPicture, dockFocus, open = { scope.launch { sheet.expand() } }, window = onPip.takeIf { !state.audioOnly }, stop = { manager.stop(); onClosed() },
-                Modifier.offset(x = dockX, y = dockY).width(fullW - edgeX - dockX - 24.dp).height(dockPicture + 16.dp).graphicsLayer { alpha = (1f - p * 2.5f).coerceIn(0f, 1f) },
+                Modifier.offset(x = dockX, y = dockY).width(fullW - edgeX - dockX - 28.dp).height(dockPicture + 14.dp).graphicsLayer { alpha = (1f - p * 2.5f).coerceIn(0f, 1f) },
             )
 
             // Video.

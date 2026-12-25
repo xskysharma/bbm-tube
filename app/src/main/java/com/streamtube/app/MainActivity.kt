@@ -228,7 +228,7 @@ class MainActivity : ComponentActivity(), ActivityHooks {
         ensureMediaSession()
         when {
             container.floating.show(byRemote = television) -> {
-                if (television) say("Play/Pause on the remote brings these buttons back. Open BBM-Tube to return to the video")
+                if (television) say("To come back: open BBM-Tube, or press Home twice for the window's buttons")
                 moveTaskToBack(true)
             }
             hasPip -> {
@@ -386,6 +386,8 @@ class MainActivity : ComponentActivity(), ActivityHooks {
         super.onResume()
         window.decorView.removeCallbacks(leftTv)
         if (!isInPictureInPictureMode) {
+            // Opened again from the TV's own Home: straight back to the video that was in the window.
+            if (television && container.floating.shown.value) openPlayer.trySend(Unit)
             container.floating.hide()
             container.player.keepInBackground = false
             updatePipParams()

@@ -20,7 +20,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Info
@@ -70,6 +73,7 @@ import com.streamtube.app.ui.theme.StreamTubeTheme
 import com.streamtube.app.util.Format
 import com.streamtube.app.util.speed
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 internal fun remoteSeekMs(code: Int, repeat: Int): Long {
     val direction = when (code) {
@@ -103,6 +107,8 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
     var swallow by remember { mutableIntStateOf(0) }
     var lower by remember { mutableStateOf(false) }
     var onRail by remember { mutableStateOf(false) }
+    /** What the button under the remote does; said in one place, so the buttons never move. */
+    var hint by remember { mutableStateOf<String?>(null) }
     val live = p.live || state.current?.isLive == true
     val seek = !live || p.canRewindLive
     val behind = live && seek && !p.atLiveEdge
@@ -183,6 +189,8 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                     }
                     Text(time, color = if (live) Color(0xFFFF8199) else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     if (!live && chapter != null) Text("   •   ${chapter.title}", color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
+                    Spacer(Modifier.weight(1f))
+                    hint?.takeIf { lower }?.let { Text(it, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.16f)).padding(horizontal = 12.dp, vertical = 3.dp)) }
                 }
                 if (seek && p.railEndMs > 0) {
                     val swell by animateFloatAsState(if (onRail) 1f else 0f, label = "rail")
@@ -195,32 +203,48 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                         )
                     }
                 }
+                val c = com.streamtube.app.ui.LocalContainer.current
+                val actions = com.streamtube.app.ui.LocalActions.current
+                val channel = state.details?.channelUrl?.ifBlank { null } ?: state.current?.channelUrl.orEmpty()
+                val subscribed by remember(channel) { c.library.isSubscribed(channel) }.collectAsState(null)
+                BoxWithConstraints {
+                // A larger interface has fewer buttons: those the arrows and Back do as well go first.
+                val tight = maxWidth - gutter * 2 < 800.dp
+                val reach: (String?) -> Unit = { name -> if (name != null) hint = name else hint = null }
                 Row(
                     Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) lower = true }.focusRestorer(mainButton).focusGroup().padding(horizontal = gutter, vertical = 5.dp),
                     horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TvRound(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", Modifier.focusRequester(mainButton)) { manager.togglePlay() }
-                    if (seek) {
-                        TvRound(Icons.Rounded.Replay10, "Back 10 seconds") { manager.seekBy(-10_000) }
-                        TvRound(Icons.Rounded.Forward10, "Forward 10 seconds") { manager.seekBy(10_000) }
+                    TvRound(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", Modifier.focusRequester(mainButton), grows = false, onReach = reach) { manager.togglePlay() }
+                    if (seek && !tight) {
+                        TvRound(Icons.Rounded.Replay10, "Back 10 seconds", grows = false, onReach = reach) { manager.seekBy(-10_000) }
+                        TvRound(Icons.Rounded.Forward10, "Forward 10 seconds", grows = false, onReach = reach) { manager.seekBy(10_000) }
                     }
                     if (behind) {
                         TvRound(Icons.Rounded.FastForward, if (state.catchingUp) "1.5x • live in ${Format.position(p.catchUpMs)}" else "Catch up", named = true, on = state.catchingUp) { manager.catchUp(!state.catchingUp) }
                         TvRound(Icons.Rounded.Sensors, "Go live", named = true) { manager.goLive() }
                     }
-                    if (state.hasPrevious) TvRound(Icons.Rounded.SkipPrevious, "Previous video") { manager.previous() }
-                    if (state.hasNext) TvRound(Icons.Rounded.SkipNext, "Next video") { manager.next() }
-                    Spacer(Modifier.weight(1f))
-                    if (state.captions.isNotEmpty()) TvRound(Icons.Rounded.ClosedCaption, "Captions", on = state.selectedCaption != null) { manager.toggleCaptions(state) }
-                    if (!live) {
-                        TvRound(Icons.Rounded.Speed, if (state.speed == 1f) "Speed" else Format.speed(state.speed), named = state.speed != 1f, on = state.speed != 1f) { manager.setSpeed(nextSpeed(state.speed)) }
+                    if (state.hasPrevious) TvRound(Icons.Rounded.SkipPrevious, "Previous video", grows = false, onReach = reach) { manager.previous() }
+                    if (state.hasNext) TvRound(Icons.Rounded.SkipNext, "Next video", grows = false, onReach = reach) { manager.next() }
+                    if (channel.isNotBlank()) subscribed?.let { on ->
+                        val name = state.details?.channelName ?: state.current?.channelName.orEmpty()
+                        TvRound(if (on) Icons.Rounded.NotificationsActive else Icons.Rounded.AddCircle, if (on) "Subscribed" else "Subscribe", named = !on && !behind && !tight, grows = false, on = on, onReach = reach) {
+                            c.scope.launch { actions.toast(c.engagement.subscribe(channel, name, state.details?.channelAvatar ?: state.current?.channelAvatar, !on) ?: if (on) "Unsubscribed from $name" else "Subscribed to $name") }
+                        }
+                        if (!behind) TvRound(Icons.Rounded.Person, "Open the channel", grows = false, onReach = reach) { actions.openChannel(channel, name) }
                     }
-                    if (!prefs.hideComments) TvRound(Icons.Rounded.Forum, if (live) "Live chat" else "Comments") { onPanel(if (live) WatchPanel.LiveChat else WatchPanel.Comments) }
-                    TvRound(Icons.Rounded.Info, "Details") { onPanel(WatchPanel.Description) }
-                    TvRound(Icons.Rounded.CloseFullscreen, "Small window", onClick = exit)
-                    if (onWindow != null) TvRound(Icons.Rounded.PictureInPictureAlt, "Over other apps", onClick = onWindow)
-                    TvRound(Icons.Rounded.Tune, "Quality and settings") { settings() }
-                    TvRound(Icons.Rounded.Stop, "Stop", onClick = onStop)
+                    Spacer(Modifier.weight(1f))
+                    if (state.captions.isNotEmpty()) TvRound(Icons.Rounded.ClosedCaption, "Captions", grows = false, on = state.selectedCaption != null, onReach = reach) { manager.toggleCaptions(state) }
+                    if (!live) {
+                        TvRound(Icons.Rounded.Speed, if (state.speed == 1f) "Speed" else Format.speed(state.speed), named = state.speed != 1f, grows = false, on = state.speed != 1f, onReach = reach) { manager.setSpeed(nextSpeed(state.speed)) }
+                    }
+                    if (!prefs.hideComments) TvRound(Icons.Rounded.Forum, if (live) "Live chat" else "Comments", grows = false, onReach = reach) { onPanel(if (live) WatchPanel.LiveChat else WatchPanel.Comments) }
+                    TvRound(Icons.Rounded.Info, "Details", grows = false, onReach = reach) { onPanel(WatchPanel.Description) }
+                    if (!tight) TvRound(Icons.Rounded.CloseFullscreen, "Back to the app, video at the bottom", grows = false, onReach = reach, onClick = exit)
+                    if (onWindow != null) TvRound(Icons.Rounded.PictureInPictureAlt, "Small window over other apps", grows = false, onReach = reach, onClick = onWindow)
+                    TvRound(Icons.Rounded.Tune, "Quality and settings", grows = false, onReach = reach) { settings() }
+                    TvRound(Icons.Rounded.Stop, "Stop", grows = false, onReach = reach, onClick = onStop)
+                }
                 }
                 val next = remember(state.queue, state.queueIndex, state.details) { upNextList(state) }
                 AnimatedVisibility(lower && next.isNotEmpty(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {

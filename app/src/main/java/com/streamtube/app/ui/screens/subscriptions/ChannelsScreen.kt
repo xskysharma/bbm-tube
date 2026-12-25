@@ -168,8 +168,8 @@ internal fun OrderPill(modifier: Modifier = Modifier) {
     val order = SubOrder.of(LocalSettings.current.subOrder)
     Box(modifier) {
         Row(
-            Modifier.clip(CircleShape).background(StreamTubeTheme.extra.chip).pressable(onClick = { open = true }, sink = 0.94f, corner = 18.dp)
-                .semantics { contentDescription = "Sort: ${order.label}" }.heightIn(min = 36.dp).padding(start = 12.dp, end = 8.dp),
+            Modifier.clip(RoundedCornerShape(11.dp)).background(StreamTubeTheme.extra.chip).pressable(onClick = { open = true }, sink = 0.94f, corner = 11.dp)
+                .semantics { contentDescription = "Sort: ${order.label}" }.heightIn(min = 34.dp).padding(start = 11.dp, end = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(order.icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
@@ -304,8 +304,8 @@ fun ChannelsScreen() {
 
 @Composable
 private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier) = Row(
-    modifier.fillMaxWidth().height(48.dp).background(StreamTubeTheme.extra.chip, CircleShape)
-        .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), CircleShape).padding(start = 16.dp, end = 4.dp),
+    modifier.fillMaxWidth().height(44.dp).background(StreamTubeTheme.extra.chip, RoundedCornerShape(14.dp))
+        .padding(start = 16.dp, end = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -321,7 +321,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modi
 
 @Composable
 private fun LetterHeading(letter: String) = Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 0.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(letter, style = TextStyle(brush = Brush.linearGradient(StreamTubeTheme.extra.glow), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold))
+    Text(letter, style = TextStyle(brush = Brush.linearGradient(StreamTubeTheme.extra.glow), fontSize = 15.sp, fontWeight = FontWeight.Bold))
     Spacer(Modifier.width(12.dp))
     Box(Modifier.weight(1f).height(1.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)))
 }
@@ -340,7 +340,7 @@ private fun ChannelMenu(s: Subscription, video: VideoItem?, open: Boolean, onClo
 
 @Composable
 private fun cardColour(fresh: Boolean) =
-    if (fresh) Brush.horizontalGradient(StreamTubeTheme.extra.glow.map { it.copy(alpha = 0.13f) }) else SolidColor(StreamTubeTheme.extra.chip.copy(alpha = 0.55f))
+    if (fresh) Brush.horizontalGradient(StreamTubeTheme.extra.glow.map { it.copy(alpha = 0.13f) }) else SolidColor(Color.Transparent)
 
 @Composable
 private fun ChannelRow(s: Subscription, newest: Long?, video: VideoItem?, modifier: Modifier, onUnsubscribe: () -> Unit) {
@@ -348,11 +348,11 @@ private fun ChannelRow(s: Subscription, newest: Long?, video: VideoItem?, modifi
     val fresh = isFresh(newest)
     var menu by remember { mutableStateOf(false) }
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(cardColour(fresh))
-            .pressable(onClick = { actions.openChannel(s.channelUrl, s.name) }, sink = 0.98f, corner = 22.dp).padding(start = 11.dp, top = 11.dp, bottom = 11.dp, end = 2.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(cardColour(fresh))
+            .pressable(onClick = { actions.openChannel(s.channelUrl, s.name) }, sink = 0.98f, corner = 16.dp).padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RingedAvatar(pictureOf(s), 56.dp, fresh, s.name)
+        RingedAvatar(pictureOf(s), 52.dp, fresh, s.name)
         Column(Modifier.weight(1f).padding(start = 13.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(s.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (video != null) Text(video.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -379,7 +379,7 @@ private fun ChannelTile(s: Subscription, newest: Long?, video: VideoItem?, modif
     var menu by remember { mutableStateOf(false) }
     Box(modifier) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cardColour(fresh))
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(cardColour(fresh))
                 .combinedClickable(onLongClickLabel = "More", onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }) { actions.openChannel(s.channelUrl, s.name) }
                 .padding(horizontal = 8.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

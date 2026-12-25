@@ -228,6 +228,9 @@ pub struct Player {
     pub storyboard: Option<Storyboard>,
     last_prop_notify: std::time::Instant,
     fallback_tried: bool,
+    smooth: super::smooth::Smooth,
+    /// A quality was picked in the player for this video: that one stays.
+    picked_quality: bool,
     /// times a live stream reached its end and was joined again (#264)
     live_rejoins: u32,
     streams_fetched_at: Option<Instant>,
@@ -482,6 +485,8 @@ impl Player {
             storyboard: None,
             last_prop_notify: std::time::Instant::now(),
             fallback_tried: false,
+            smooth: Default::default(),
+            picked_quality: false,
             live_rejoins: 0,
             streams_fetched_at: None,
             paused_since: None,
@@ -880,6 +885,8 @@ impl Player {
                             self.fallback_to_ytdlp(cx);
                         } else if !self.loading && !self.stale_recovery_tried && self.time > 0.5 {
                             self.recover_stale_streams(cx);
+                        } else if !self.fallback_tried {
+                            self.fallback_to_ytdlp(cx);
                         } else {
                             self.loading = false;
                             self.error = Some(tf!("Playback error: {0}", e));
@@ -905,6 +912,7 @@ impl Player {
                 match (name, val) {
                     ("time-pos", PropValue::Double(t)) => {
                         self.on_clock(t);
+                        self.keep_smooth(cx);
                         if t > 0. && self.error.is_none() && !self.loading && !self.buffering && !self.paused && !self.playback_ready {
                             self.set_playback_ready(true, cx);
                         }
@@ -929,6 +937,11 @@ impl Player {
                         if b {
                             self.frame_progress = None;
                             self.set_playback_ready(false, cx);
+                            let live = self.streams.as_ref().is_some_and(|s| s.is_live);
+                            if !self.loading && !self.seeking && !live && self.time > 5.0 && self.smooth.stalled(Instant::now()) {
+                                self.step_down("the connection", cx);
+                                return;
+                            }
                             if !self.loading && !self.stale_recovery_tried {
                                 if self.streams_expired() {
                                     self.recover_stale_streams(cx);
@@ -1601,6 +1614,8 @@ impl Player {
         };
         self.load_serial += 1;
         self.fallback_tried = false;
+        self.smooth.reset();
+        self.picked_quality = false;
         self.live_rejoins = 0;
         self.streams_fetched_at = None;
         self.close_live();
@@ -1843,8 +1858,11 @@ impl Player {
         .detach();
     }
 
-    /// The built-in streams failed to open: fetch them again through yt-dlp.
+    /// The streams failed to open, or were cut off again after being renewed: get others.
     fn fallback_to_ytdlp(&mut self, cx: &mut Context<Self>) {
+        let tried = self.streams.as_deref().map(streams::first_address).unwrap_or_default();
+        self.loading = true;
+        self.buffering = false;
         self.preloaded_until = 0.0;
         self.fallback_tried = true;
         let Some(id) = self.video.as_ref().map(|v| v.id.clone()) else { return };
@@ -1852,7 +1870,7 @@ impl Player {
         let serial = self.load_serial;
         let resume = (self.time > 1.0).then_some(self.time);
         cx.spawn(async move |this, cx| {
-            let res = blocking(move || streams::ytdlp_streams(&id)).await;
+            let res = blocking(move || streams::other_streams(&id, &tried)).await;
             let _ = this.update(cx, |p, cx| {
                 if p.load_serial != serial {
                     return;
@@ -2189,9 +2207,40 @@ impl Player {
         if q > 0 && store::settings_snapshot().remember_quality {
             store::update_settings(|s| s.default_quality = q);
         }
+        self.picked_quality = q > 0;
         self.quality = q;
         let t = self.time;
         self.load_current(Some(t), true, cx);
+    }
+
+    /// Counts the pictures left out, and steps down when that goes on.
+    fn keep_smooth(&mut self, cx: &mut Context<Self>) {
+        let now = Instant::now();
+        // faster than normal, mpv leaves pictures out on purpose
+        if self.paused || self.seeking || self.buffering || self.loading || self.speed > 1.0 || !self.video_visible() {
+            self.smooth.rest();
+            return;
+        }
+        if !self.smooth.due(now) {
+            return;
+        }
+        let Some(m) = &self.mpv else { return };
+        let dropped = m.get_f64("frame-drop-count").unwrap_or(0.0) + m.get_f64("decoder-frame-drop-count").unwrap_or(0.0);
+        if self.smooth.dropped(dropped, self.fps, now) {
+            self.step_down("this computer", cx);
+        }
+    }
+
+    /// Takes the next lower quality for this video alone, and says so.
+    fn step_down(&mut self, why: &str, cx: &mut Context<Self>) {
+        if !store::settings_snapshot().keep_smooth || self.picked_quality || self.audio_only {
+            return;
+        }
+        let Some(q) = super::smooth::lower(&self.available_qualities(), self.current_height()) else { return };
+        self.quality = q;
+        let t = self.time;
+        self.load_current(Some(t), true, cx);
+        crate::ui::toast(cx, tf!("Playing in {0}p, so that {1} keeps up", q, translate(why)));
     }
 
     pub fn set_audio_track(&mut self, lang: Option<String>, cx: &mut Context<Self>) {
@@ -2705,6 +2754,9 @@ impl Player {
                         p.streams = Some(Arc::new(info));
                         p.streams_fetched_at = Some(Instant::now());
                         p.load_current(resume, false, cx);
+                    }
+                    Err(_) if !p.fallback_tried && !is_live => {
+                        p.fallback_to_ytdlp(cx);
                     }
                     Err(e) => {
                         p.loading = false;

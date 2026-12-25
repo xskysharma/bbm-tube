@@ -126,10 +126,10 @@ fun Modifier.glass(state: HazeState, shape: Shape, base: Color = MaterialTheme.c
 
 /** The lit edge: bright where the light comes from, faint along the sides, a glint of the accent opposite. */
 fun glassRim(dark: Boolean, accent: Color): Brush = Brush.linearGradient(
-    0f to Color.White.copy(alpha = if (dark) 0.42f else 0.95f),
+    0f to Color.White.copy(alpha = if (dark) 0.24f else 0.95f),
     0.32f to (if (dark) Color.White else Color.Black).copy(alpha = 0.08f),
     0.70f to (if (dark) Color.White else Color.Black).copy(alpha = 0.06f),
-    1f to accent.copy(alpha = 0.45f),
+    1f to accent.copy(alpha = 0.22f),
 )
 
 /** Text colours for things written on glass. */
@@ -367,7 +367,7 @@ fun Modifier.pageLight(): Modifier {
     val s = LocalSettings.current
     if (!s.glassTheme) return this
     val glow = StreamTubeTheme.extra.glow
-    val strength = when (s.glassLook) { "clear" -> 0.24f; "solid" -> 0.10f; else -> 0.17f }
+    val strength = when (s.glassLook) { "clear" -> 0.15f; "solid" -> 0.05f; else -> 0.09f }
     return drawWithCache {
         // By width alone, so a header paints the same light as the page it lies on.
         val left = Brush.radialGradient(listOf(glow.first().copy(alpha = strength), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width * 0.1f, 0f), size.width * 0.8f)

@@ -18,6 +18,8 @@ import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.NotInterested
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
 import androidx.compose.material.icons.outlined.Delete
@@ -130,6 +132,13 @@ fun VideoMenuSheet(
                 onDismiss()
             }
             if (video.channelUrl.isNotBlank()) {
+                val subscribed by remember(video.channelUrl) { c.library.isSubscribed(video.channelUrl) }.collectAsState(null)
+                subscribed?.let { on ->
+                    MenuItem(if (on) Icons.Outlined.NotificationsOff else Icons.Outlined.NotificationsActive, if (on) "Unsubscribe from ${video.channelName}" else "Subscribe to ${video.channelName}") {
+                        c.scope.launch { actions.toast(c.engagement.subscribe(video.channelUrl, video.channelName, video.channelAvatar, !on) ?: if (on) "Unsubscribed from ${video.channelName}" else "Subscribed to ${video.channelName}") }
+                        onDismiss()
+                    }
+                }
                 MenuItem(Icons.Outlined.Person, "Go to channel") { actions.openChannel(video.channelUrl, video.channelName); onDismiss() }
                 MenuItem(Icons.Outlined.Block, "Don't recommend channel") {
                     c.scope.launch { c.library.block(video.channelUrl, video.channelName) }

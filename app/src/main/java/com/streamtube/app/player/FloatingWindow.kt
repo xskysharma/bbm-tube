@@ -149,6 +149,8 @@ class FloatingWindow(private val c: AppContainer) {
         private val back = button(R.drawable.ic_window_back, "Back 10 seconds", 40) { c.player.seekBy(-10_000) }
         private val forward = button(R.drawable.ic_window_forward, "Forward 10 seconds", 40) { c.player.seekBy(10_000) }
         private var sizeButton: View? = null
+        /** On a TV, where the remote starts: the way back into the app. */
+        private var open: View? = null
         private val controls = FrameLayout(context)
         private val root = object : FrameLayout(context) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -206,6 +208,7 @@ class FloatingWindow(private val c: AppContainer) {
             if (!television) add(top, button(R.drawable.ic_pip_background, "Play in background", 32) { listenOnly() }, 32, 4)
             add(top, button(R.drawable.ic_window_size, "Size: ${size.label}. Change", 32) { resize(size.next(), remember = true) }.also { sizeButton = it }, 32, 4)
             add(top, button(R.drawable.ic_window_open, "Back to BBM-Tube", 32) { backToApp() }, 32, 4)
+            if (television) return layoutForRemote()
             controls.addView(top, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { setMargins(dp(6), dp(6), dp(6), 0) })
             if (!television) for (side in listOf(Gravity.START, Gravity.END)) controls.addView(View(context).apply {
                 background = CornerMark(side == Gravity.END, density)
@@ -218,6 +221,49 @@ class FloatingWindow(private val c: AppContainer) {
             add(centre, play, 48, if (roomy) 14 else 0)
             if (roomy) add(centre, forward, 40, 14)
             controls.addView(centre, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply { topMargin = if (params.height < dp(130)) dp(14) else 0 })
+        }
+
+        /** The way back into the app first, with its name; under it the picture's own buttons. */
+        private fun layoutForRemote() {
+            controls.setBackgroundColor(0x99000000.toInt())
+            fun words(text: String, size: Float) = android.widget.TextView(context).apply { this.text = text; textSize = size; setTextColor(Color.WHITE); maxLines = 1; typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL) }
+            fun pill(fill: Int, edge: Int) = GradientDrawable().apply { cornerRadius = dp(19).toFloat(); setColor(fill); setStroke(dp(2), edge) }
+            val goBack = words("Back to BBM-Tube", 13f).apply {
+                contentDescription = "Back to BBM-Tube"
+                gravity = Gravity.CENTER
+                setPadding(dp(18), 0, dp(18), 0)
+                isFocusable = true; defaultFocusHighlightEnabled = false
+                background = StateListDrawable().apply {
+                    addState(intArrayOf(android.R.attr.state_focused), pill(c.settings.current.accent.toInt() or (0xFF shl 24), Color.WHITE))
+                    addState(intArrayOf(), pill(0x7A101114, 0x40FFFFFF))
+                }
+                setOnClickListener { backToApp() }
+            }
+            open = goBack
+            val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+            rows.addView(goBack, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(38)))
+            val keys = LinearLayout(context).apply { gravity = Gravity.CENTER }
+            fun key(v: View) = keys.addView(v, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(5); marginEnd = dp(5) })
+            val roomy = params.width >= dp(250)
+            if (roomy) key(back)
+            key(play)
+            if (roomy) key(forward)
+            key(button(R.drawable.ic_window_size, "Size: ${size.label}. Change", 36) { resize(size.next(), remember = true) }.also { sizeButton = it })
+            key(button(R.drawable.ic_window_close, "Stop and close", 36) { stopAndHide() })
+            rows.addView(keys, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+            if (params.height >= dp(130)) rows.addView(words("Later: Play/Pause, or Home twice", 11f).apply { alpha = 0.85f }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+            controls.addView(rows, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        }
+
+        /** Home pressed twice brings the buttons up: many TV remotes have no Play/Pause key. */
+        private val homeKey = object : android.content.BroadcastReceiver() {
+            private var last = 0L
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.getStringExtra("reason") != "homekey") return
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - last < 1_500) root.postDelayed({ if (root.isAttachedToWindow) { wake(); listen(true) } }, 350)
+                last = now
+            }
         }
 
         @SuppressLint("ClickableViewAccessibility")
@@ -242,6 +288,8 @@ class FloatingWindow(private val c: AppContainer) {
             manager.addView(root, params)
             player.addListener(this)
             context.registerComponentCallbacks(this)
+            @Suppress("DEPRECATION")
+            if (television) androidx.core.content.ContextCompat.registerReceiver(c.context, homeKey, android.content.IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
             player.setVideoTextureView(picture)
             playState()
             root.post(tick)
@@ -255,6 +303,7 @@ class FloatingWindow(private val c: AppContainer) {
             root.removeCallbacks(hideControls)
             player.removeListener(this)
             context.unregisterComponentCallbacks(this)
+            if (television) runCatching { c.context.unregisterReceiver(homeKey) }
             player.clearVideoTextureView(picture)
             runCatching { manager.removeViewImmediate(root) }
         }
@@ -323,7 +372,7 @@ class FloatingWindow(private val c: AppContainer) {
             val none = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             params.flags = if (on) params.flags and none.inv() else params.flags or none
             apply()
-            if (on) play.post { if (!root.hasFocus()) play.requestFocus() }
+            if (on) root.post { if (!root.hasFocus()) (open ?: play).requestFocus() }
         }
 
         private fun playState() {

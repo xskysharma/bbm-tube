@@ -164,8 +164,10 @@ class PlayerManager(
             DefaultLoadControl.Builder()
                 // Starts after under a second of video, then reads well ahead; the last 20 s stay in memory for rewinds.
                 .setBufferDurationsMs(30_000, 90_000, 750, 1_500)
-                .setBackBuffer(20_000, true)
-                .setTargetBufferBytes(112 * 1024 * 1024)
+                .setBackBuffer(if (context.isTelevision()) 8_000 else 20_000, true)
+                // The buffer is part of the app's own memory, which a small TV box has little of:
+                // filling it leaves Android tidying up memory in the middle of the picture.
+                .setTargetBufferBytes((Runtime.getRuntime().maxMemory() / 4).coerceIn(24L shl 20, 112L shl 20).toInt())
                 .build()
         )
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
@@ -192,6 +194,11 @@ class PlayerManager(
     @Volatile var keepInBackground = false
     private val television = context.isTelevision()
 
+    private val smooth = SmoothPlayback()
+    private var wasReady = false
+    private var lastSeek = 0L
+    /** The video whose quality was picked by hand: that stays as it is. */
+    private var pickedFor: String? = null
     private var loadJob: Job? = null
     /** Counts loads, so a slow answer for a video that was left can't replace the one playing now. */
     private var loadId = 0
@@ -216,6 +223,12 @@ class PlayerManager(
     private var lastSavedAt = 0L
 
     init {
+        player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onDroppedVideoFrames(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - lastSeek > 5_000 && smooth.dropped(droppedFrames, elapsedMs, videoRate.value, now)) stepDown("this device")
+            }
+        })
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _state.update { it.copy(isPlaying = isPlaying) }
@@ -227,10 +240,14 @@ class PlayerManager(
             }
 
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) lastSeek = android.os.SystemClock.elapsedRealtime()
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) reporter?.seeked(seconds(newPosition.positionMs))
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                // Waiting in the middle of a video, and not because of a seek.
+                if (playbackState == Player.STATE_BUFFERING && wasReady && player.playWhenReady && android.os.SystemClock.elapsedRealtime() - lastSeek > 5_000 && smooth.stalled(android.os.SystemClock.elapsedRealtime())) stepDown("the connection")
+                wasReady = playbackState == Player.STATE_READY
                 _state.update {
                     it.copy(buffering = playbackState == Player.STATE_BUFFERING, ended = playbackState == Player.STATE_ENDED)
                 }
@@ -378,6 +395,7 @@ class PlayerManager(
         loadId++
         com.streamtube.app.data.net.NetworkOptions.detour(false)
         skippedThisView = mutableSetOf()
+        smooth.reset()
         recordedHistory = false
         pendingQualityApply = false
         retriedAfterError = true
@@ -888,6 +906,20 @@ class PlayerManager(
             else -> name
         }
     }
+
+    /** Takes the next lower quality for this video, and says so. */
+    private fun stepDown(why: String) {
+        val s = _state.value
+        if (!settings.current.smooth || s.offline || s.audioOnly || s.speed > 1f || s.current?.id == pickedFor) return
+        val now = player.videoFormat?.let { min(it.width, it.height) }?.takeIf { it > 0 } ?: return
+        val heights = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { i -> g.getTrackFormat(i).let { min(it.width, it.height) } } }
+        val next = SmoothPlayback.lower(heights, now) ?: return
+        applyQuality(next, remember = false)
+        _events.tryEmit(PlayerEvent.Message("Playing in ${next}p, so that $why keeps up"))
+    }
+
+    /** A quality chosen in the player's menu. */
+    fun pickQuality(height: Int) { pickedFor = _state.value.current?.id?.takeIf { height > 0 }; applyQuality(height) }
 
     /** [height] 0 means automatic: adaptive within the available qualities. */
     fun applyQuality(height: Int, remember: Boolean = true) {

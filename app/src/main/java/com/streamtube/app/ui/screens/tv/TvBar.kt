@@ -1,0 +1,129 @@
+package com.streamtube.app.ui.screens.tv
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.streamtube.app.R
+import com.streamtube.app.ui.components.pressable
+import com.streamtube.app.ui.theme.StreamTubeTheme
+import kotlinx.coroutines.delay
+
+/** How much of the top of a page the bar takes. */
+val TvBarHeight = 66.dp
+
+/** What a page keeps free at the left while the bar is at the top. */
+val TvBarGutter = 26.dp
+
+/** A place in the top bar: with its name in the middle, as an icon alone at either end. */
+class TvPlace(val key: String, val label: String, val icon: ImageVector, val open: () -> Unit)
+
+/**
+ * The TV's places along the top, always with their names, so the page below has the whole width.
+ * Up from a page leads here, down leads back, and the remote lands on the place it is in.
+ */
+@Composable
+fun TvBar(
+    before: List<TvPlace>, places: List<TvPlace>, after: List<TvPlace>, current: String?, modifier: Modifier,
+    here: FocusRequester, edgeX: Dp = 0.dp, edgeY: Dp = 0.dp, onLeave: () -> Unit,
+) {
+    val page = MaterialTheme.colorScheme.background
+    val rim = MaterialTheme.colorScheme.onSurface
+    val onEnd = (before + after).any { it.key == current }
+    BoxWithConstraints(
+        modifier.fillMaxWidth().height(edgeY + TvBarHeight + 14.dp)
+            .background(Brush.verticalGradient(0f to page.copy(alpha = 0.94f), 0.62f to page.copy(alpha = 0.72f), 1f to page.copy(alpha = 0f)))
+            .onPreviewKeyEvent { if (it.key != Key.DirectionDown) false else { if (it.type == KeyEventType.KeyDown) onLeave(); true } }
+            // The remote always lands on the place it is in, not on the button it used last.
+            .focusProperties { onEnter = { runCatching { here.requestFocus() } } }.focusGroup(),
+    ) {
+        val roomy = maxWidth - edgeX * 2 >= 900.dp
+        // A large interface leaves less room: the badge and the clock go before a place does.
+        val text = if (maxWidth - edgeX * 2 >= 860.dp) 14.sp else 13.sp
+        val side = if (text == 14.sp) 13.dp else 9.dp
+        Row(Modifier.padding(start = edgeX + TvBarGutter, end = edgeX + 24.dp, top = edgeY + 14.dp).fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (roomy) Image(painterResource(R.drawable.ic_logo_badge), null, Modifier.padding(end = 10.dp).size(38.dp))
+            before.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) }
+            Spacer(Modifier.weight(1f))
+            Row(
+                Modifier.clip(RoundedCornerShape(22.dp)).background(rim.copy(alpha = 0.08f)).border(1.dp, rim.copy(alpha = 0.10f), RoundedCornerShape(22.dp)).padding(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                places.forEachIndexed { i, p ->
+                    val chosen = p.key == current
+                    var focused by remember { mutableStateOf(false) }
+                    val glow = StreamTubeTheme.extra.glow
+                    Box(
+                        (if (chosen || (i == 0 && !onEnd && places.none { it.key == current })) Modifier.focusRequester(here) else Modifier)
+                            .onFocusChanged { focused = it.isFocused }.height(36.dp).clip(RoundedCornerShape(18.dp))
+                            .drawBehind { if (focused) drawRect(Brush.linearGradient(glow)) else if (chosen) drawRect(rim.copy(alpha = 0.16f)) }
+                            .pressable(onClick = p.open, corner = 18.dp, highlight = false, ring = false)
+                            .semantics { contentDescription = p.label; selected = chosen }.padding(horizontal = side),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(p.label, color = if (focused) MaterialTheme.colorScheme.onPrimary else rim.copy(alpha = if (chosen) 1f else 0.78f), fontSize = text, fontWeight = if (focused || chosen) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            after.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) }
+            if (roomy) TvClock(Modifier.padding(start = 12.dp))
+        }
+    }
+}
+
+@Composable
+private fun TvBarIcon(place: TvPlace, chosen: Boolean, modifier: Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val grow by animateFloatAsState(if (focused) 1.1f else 1f, spring(dampingRatio = 0.6f, stiffness = 520f), label = "barIcon")
+    val glow = StreamTubeTheme.extra.glow
+    val rim = MaterialTheme.colorScheme.onSurface
+    Box(
+        modifier.padding(horizontal = 3.dp).graphicsLayer { scaleX = grow; scaleY = grow }.onFocusChanged { focused = it.isFocused }.size(42.dp).clip(RoundedCornerShape(21.dp))
+            .drawBehind { if (focused) drawRect(Brush.linearGradient(glow)) else drawRect(rim.copy(alpha = if (chosen) 0.2f else 0.07f)) }
+            .pressable(onClick = place.open, corner = 21.dp, highlight = false, ring = false).semantics { contentDescription = place.label; selected = chosen },
+        contentAlignment = Alignment.Center,
+    ) { Icon(place.icon, null, Modifier.size(22.dp), tint = if (focused) MaterialTheme.colorScheme.onPrimary else rim) }
+}
+
+@Composable
+private fun TvClock(modifier: Modifier) {
+    val format = android.text.format.DateFormat.getTimeFormat(androidx.compose.ui.platform.LocalContext.current)
+    val now by produceState(format.format(java.util.Date())) {
+        while (true) { delay(60_000 - System.currentTimeMillis() % 60_000 + 50); value = format.format(java.util.Date()) }
+    }
+    Text(now, modifier, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+}

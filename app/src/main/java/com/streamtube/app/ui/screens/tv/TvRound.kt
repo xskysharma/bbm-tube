@@ -40,14 +40,14 @@ val LocalOverVideo = staticCompositionLocalOf { false }
 
 /** A round glass button; the remote fills it with the accent colours and shows its name. */
 @Composable
-fun TvRound(icon: ImageVector, label: String, modifier: Modifier = Modifier, named: Boolean = false, grows: Boolean = true, on: Boolean = false, onClick: () -> Unit) {
+fun TvRound(icon: ImageVector, label: String, modifier: Modifier = Modifier, named: Boolean = false, grows: Boolean = true, on: Boolean = false, onReach: ((String?) -> Unit)? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val grow by animateFloatAsState(if (focused) 1.06f else 1f, spring(dampingRatio = 0.6f, stiffness = 520f), label = "tvButton")
     val base = if (LocalOverVideo.current) Color.White else androidx.compose.material3.MaterialTheme.colorScheme.onSurface
     val glow = StreamTubeTheme.extra.glow
     val shape = RoundedCornerShape(23.dp)
     Row(
-        modifier.graphicsLayer { scaleX = grow; scaleY = grow }.onFocusChanged { focused = it.isFocused }.height(46.dp).defaultMinSize(minWidth = 46.dp).clip(shape)
+        modifier.graphicsLayer { scaleX = grow; scaleY = grow }.onFocusChanged { if (it.isFocused != focused) onReach?.invoke(label.takeIf { _ -> it.isFocused }); focused = it.isFocused }.height(46.dp).defaultMinSize(minWidth = 46.dp).clip(shape)
             .drawBehind {
                 drawRect(base.copy(alpha = if (on) 0.30f else 0.13f))
                 if (focused) drawRect(Brush.linearGradient(glow))

@@ -233,7 +233,7 @@ fun WatchDetails(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 item {
-                    GlowBox(active = cue?.like == true && rating != Rating.Liked, shape = RoundedCornerShape(PillHeight / 2)) {
+                    GlowBox(active = cue?.like == true && rating != Rating.Liked, shape = RoundedCornerShape(12.dp)) {
                         LikePill(
                             likes = d?.likeCount?.takeIf { it >= 0 } ?: votes?.likes ?: -1,
                             dislikes = if (settings.rydEnabled) votes?.dislikes ?: -1 else -1,
@@ -277,7 +277,7 @@ fun WatchDetails(
         if (chapters.isNotEmpty() && !settings.hideChapters) item(key = "chapters") {
             Column(Modifier.padding(top = 4.dp, bottom = 8.dp)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Chapters", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Text("Chapters", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     TextButton(onClick = { onPanel(WatchPanel.Chapters) }) { Text("View all") }
                 }
                 LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -378,17 +378,16 @@ private fun QueueRow(v: VideoItem, index: Int, playing: Int, onClick: () -> Unit
 
 
 /** Height shared by every pill in the action row, so they sit on one line. */
-private val PillHeight = 40.dp
+private val PillHeight = 38.dp
 
 @Composable
 private fun ActionPill(icon: ImageVector, label: String, selected: Boolean = false, mirrorIcon: Boolean = false, onClick: () -> Unit) {
     val extra = StreamTubeTheme.extra
     val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.primaryContainer else extra.chip, label = "pillBg")
     Row(
-        Modifier.height(PillHeight).pressable(onClick = onClick, sink = 0.94f, corner = PillHeight / 2)
-            .clip(RoundedCornerShape(PillHeight / 2)).background(bg)
-            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f), RoundedCornerShape(PillHeight / 2))
-            .padding(horizontal = 14.dp),
+        Modifier.height(PillHeight).pressable(onClick = onClick, sink = 0.94f, corner = 12.dp)
+            .clip(RoundedCornerShape(12.dp)).background(bg)
+            .padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, Modifier.size(20.dp).graphicsLayer { if (mirrorIcon) scaleX = -1f })
@@ -424,8 +423,8 @@ private fun LikePill(likes: Long, dislikes: Long, percentage: Boolean, rating: R
         wasDisliked.value = disliked
     }
     val shownLikes = if (likes >= 0) likes + (if (liked) 1 else 0) else -1
-    Row(Modifier.height(PillHeight).clip(RoundedCornerShape(PillHeight / 2)).background(extra.chip), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.fillMaxHeight().pressable(onClick = onLike, sink = 0.92f, corner = PillHeight / 2).padding(start = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.height(PillHeight).clip(RoundedCornerShape(12.dp)).background(extra.chip), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxHeight().pressable(onClick = onLike, sink = 0.92f, corner = 12.dp).padding(start = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Remove like" else "Like", Modifier.size(20.dp).scale(likeScale.value))
             if (shownLikes >= 0) {
                 Spacer(Modifier.width(6.dp))
@@ -442,7 +441,7 @@ private fun LikePill(likes: Long, dislikes: Long, percentage: Boolean, rating: R
             }
         }
         Box(Modifier.width(1.dp).height(20.dp).background(extra.divider))
-        Row(Modifier.fillMaxHeight().pressable(onClick = onDislike, sink = 0.92f, corner = PillHeight / 2).padding(start = 12.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxHeight().pressable(onClick = onDislike, sink = 0.92f, corner = 12.dp).padding(start = 12.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(if (disliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown, if (disliked) "Remove dislike" else "Dislike", Modifier.size(20.dp).scale(dislikeScale.value))
             if (dislikes >= 0) {
                 Spacer(Modifier.width(6.dp))

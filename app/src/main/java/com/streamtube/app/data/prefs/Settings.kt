@@ -183,6 +183,8 @@ data class AppSettings(
     val glassLook: String = "balanced",
     /** The size of the whole interface, in percent of the usual one. */
     val uiScale: Int = 100,
+    /** Takes a lower quality for a video the device or connection can't keep up with. */
+    val smooth: Boolean = true,
     // Android TV
     /** Room left free along each edge, in percent, for screens that cut the picture off. */
     val tvEdge: Int = 0,
@@ -191,7 +193,9 @@ data class AppSettings(
     /** The TV changes its own rate to the video's, so films move evenly. */
     val tvMatchRate: Boolean = false,
     val tvMenuOpen: Boolean = false,
-    val tvMini: String = "medium",
+    val tvMini: String = "small",
+    /** Where the places are: "top" or "side". */
+    val tvMenu: String = "top",
     val pageTint: Boolean = true,
     /** Nothing watched or searched is saved or sent while this is on. */
     val incognito: Boolean = false,
@@ -341,6 +345,8 @@ object K {
     val tvMatchRate = booleanPreferencesKey("tv_match_rate")
     val tvMenuOpen = booleanPreferencesKey("tv_menu_open")
     val tvMini = stringPreferencesKey("tv_mini")
+    val tvMenu = stringPreferencesKey("tv_menu")
+    val smooth = booleanPreferencesKey("smooth_playback")
     val pageTint = booleanPreferencesKey("page_tint")
     val incognito = booleanPreferencesKey("incognito")
     val translateTo = stringPreferencesKey("translate_to")
@@ -491,6 +497,8 @@ fun Preferences.toSettings(): AppSettings {
         tvMatchRate = this[K.tvMatchRate] ?: d.tvMatchRate,
         tvMenuOpen = this[K.tvMenuOpen] ?: d.tvMenuOpen,
         tvMini = this[K.tvMini] ?: d.tvMini,
+        tvMenu = this[K.tvMenu] ?: d.tvMenu,
+        smooth = this[K.smooth] ?: d.smooth,
         pageTint = this[K.pageTint] ?: d.pageTint,
         incognito = this[K.incognito] ?: d.incognito,
         translateTo = this[K.translateTo] ?: d.translateTo,

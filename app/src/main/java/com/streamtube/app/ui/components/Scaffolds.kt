@@ -118,14 +118,14 @@ fun HideOnScrollScaffold(
 @Composable
 fun AppLogo(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Image(wovenPicture(R.drawable.ic_logo_badge), null, Modifier.size(32.dp))
-        Spacer(Modifier.width(6.dp))
+        Image(wovenPicture(R.drawable.ic_logo_badge), null, Modifier.size(28.dp))
+        Spacer(Modifier.width(7.dp))
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) { append("BBM-") }
                 withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("Tube") }
             },
-            fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp,
+            fontSize = 19.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp,
             color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
         )
     }
@@ -136,7 +136,7 @@ fun AppLogo(modifier: Modifier = Modifier) {
 fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
     val actions = LocalActions.current
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(start = 14.dp, end = 4.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppLogo()
@@ -149,9 +149,9 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
                 actions.toast("Incognito is off")
             }) { Icon(Icons.Outlined.VisibilityOff, "Incognito is on. Turn it off", tint = MaterialTheme.colorScheme.primary) }
         }
-        IconButton(onClick = { actions.openSearch() }) { Icon(Icons.Outlined.Search, stringResource(R.string.action_search)) }
-        IconButton(onClick = { actions.listen() }) { Icon(Icons.Outlined.Mic, "Search by voice") }
-        IconButton(onClick = { actions.openSettings() }) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings)) }
+        IconButton(onClick = { actions.openSearch() }) { Icon(Icons.Outlined.Search, stringResource(R.string.action_search), Modifier.size(22.dp)) }
+        IconButton(onClick = { actions.listen() }) { Icon(Icons.Outlined.Mic, "Search by voice", Modifier.size(22.dp)) }
+        IconButton(onClick = { actions.openSettings() }) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings), Modifier.size(22.dp)) }
     }
 }
 
@@ -162,7 +162,7 @@ fun BackTopBar(title: String, subtitle: String? = null, actions: @Composable Row
     // The remote has its own Back key.
     if (com.streamtube.app.ui.LocalTelevision.current) return com.streamtube.app.ui.screens.tv.TvHeader(title, subtitle, actions)
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = { app.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }

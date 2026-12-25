@@ -1241,6 +1241,42 @@ pub fn hide_window(cmd: &mut Command) {
     let _ = cmd;
 }
 
+/// Another way to a video whose streams were refused or cut off: yt-dlp when it is there, else the
+/// built-in clients that hand out other addresses, else yt-dlp after fetching it.
+/// [`tried`] is where the refused streams came from.
+pub fn other_streams(video_id: &str, tried: &str) -> Result<StreamInfo> {
+    let mut errors = Vec::new();
+    let mut attempt = |res: Result<StreamInfo>| match res {
+        Ok(i) if (!i.video.is_empty() || !i.muxed.is_empty() || i.hls_url.is_some()) && first_address(&i) != tried => Some(i),
+        Ok(_) => None,
+        Err(e) => {
+            errors.push(format!("{e:#}"));
+            None
+        }
+    };
+    if ytdlp_path().is_some() {
+        if let Some(i) = attempt(ytdlp_streams(video_id)) {
+            return Ok(i);
+        }
+    }
+    let clients: [fn(&str) -> Result<StreamInfo>; 4] = [ios, visionos, android_vr, tv];
+    for client in clients {
+        if let Some(i) = attempt(client(video_id)) {
+            return Ok(i);
+        }
+    }
+    if let Some(i) = attempt(ytdlp_streams(video_id)) {
+        return Ok(i);
+    }
+    errors.dedup();
+    Err(anyhow!("{}", errors.last().map_or("No playable stream found", String::as_str)))
+}
+
+/// What tells one set of streams from another.
+pub fn first_address(i: &StreamInfo) -> String {
+    i.hls_url.clone().or_else(|| i.video.first().or(i.muxed.first()).map(|f| f.url.clone())).unwrap_or_default()
+}
+
 pub fn ytdlp_streams(video_id: &str) -> Result<StreamInfo> {
     ytdlp_streams_with(video_id, None)
 }
@@ -1297,7 +1333,7 @@ fn with_sign_in_fallback(video_id: &str, res: Result<StreamInfo>) -> Result<Stre
 }
 
 fn ytdlp_streams_with(video_id: &str, cookies: Option<&std::path::Path>) -> Result<StreamInfo> {
-    let bin = ytdlp_path().ok_or_else(|| anyhow!("yt-dlp not found (install it or set its path in Settings)"))?;
+    let bin = crate::downloads::ensure_ytdlp()?;
     let mut cmd = Command::new(bin);
     // The app chooses its own tracks. Request the inventory even when
     // yt-dlp cannot choose a default download format.

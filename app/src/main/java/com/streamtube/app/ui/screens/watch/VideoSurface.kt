@@ -29,10 +29,12 @@ fun VideoSurface(
     val container = com.streamtube.app.ui.LocalContainer.current
     val given by container.floating.shown.collectAsState()
     val mine = player.takeUnless { given && player === container.player.player }
+    val television = com.streamtube.app.ui.LocalTelevision.current
     AndroidView(
         factory = { ctx ->
-            (android.view.LayoutInflater.from(ctx).inflate(com.streamtube.app.R.layout.player_texture_view, null, false) as PlayerView).apply {
+            (android.view.LayoutInflater.from(ctx).inflate(if (television) com.streamtube.app.R.layout.player_surface_view else com.streamtube.app.R.layout.player_texture_view, null, false) as PlayerView).apply {
                 useController = false
+                if (television) setEnableComposeSurfaceSyncWorkaround(true)
                 this.player = mine
             }
         },

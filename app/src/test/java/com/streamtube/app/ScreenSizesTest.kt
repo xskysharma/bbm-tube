@@ -147,6 +147,7 @@ class ScreenSizesTest {
         show("watch_live_phone")
     }
     @Test @Config(qualifiers = PHONE) fun watchPhone() { playing(); show("watch_phone") }
+    @Test @Config(qualifiers = "w874dp-h402dp-land-420dpi") fun watchFullscreen() { playing(); show("watch_fullscreen") }
     @Test @Config(qualifiers = COVER) fun watchCover() { playing(); show("watch_cover") }
     @Test @Config(qualifiers = FOLD) fun watchFold() { playing(); show("watch_fold") }
     @Test @Config(qualifiers = PASSPORT) fun watchPassport() { playing(queue = true); show("watch_passport") }

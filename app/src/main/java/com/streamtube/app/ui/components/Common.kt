@@ -138,10 +138,10 @@ fun Chip(label: String, selected: Boolean, leading: ImageVector? = null, woven: 
     val extra = StreamTubeTheme.extra
     val bg by androidx.compose.animation.animateColorAsState(if (selected) extra.chipSelected else extra.chip, tween(180), label = "chipBg")
     val fg by androidx.compose.animation.animateColorAsState(if (selected) extra.onChipSelected else MaterialTheme.colorScheme.onSurface, tween(180), label = "chipFg")
-    Surface(shape = CircleShape, color = bg, contentColor = fg, modifier = Modifier.pressable(onClick = onClick, sink = 0.93f, corner = 20.dp, highlight = false)) {
-        Row(Modifier.padding(start = if (woven != null) 6.dp else 14.dp, end = 14.dp).heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+    Surface(shape = RoundedCornerShape(11.dp), color = bg, contentColor = fg, modifier = Modifier.pressable(onClick = onClick, sink = 0.94f, corner = 11.dp, highlight = false)) {
+        Row(Modifier.padding(start = if (woven != null) 5.dp else 13.dp, end = 13.dp).heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
             if (woven != null) {
-                WovenIcon(woven, 26.dp)
+                WovenIcon(woven, 24.dp)
                 Spacer(Modifier.width(7.dp))
             }
             if (leading != null) {
@@ -236,8 +236,8 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? 
     ) {
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
         if (action != null && onAction != null) {
-            FocusSurface(onClick = onAction, shape = RoundedCornerShape(18.dp), color = Color.Transparent, border = androidx.compose.foundation.BorderStroke(1.dp, StreamTubeTheme.extra.divider)) {
-                Text(action, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+            FocusSurface(onClick = onAction, shape = RoundedCornerShape(11.dp), color = Color.Transparent) {
+                Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
             }
         }
     }

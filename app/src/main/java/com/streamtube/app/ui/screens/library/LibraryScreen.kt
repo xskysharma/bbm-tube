@@ -68,6 +68,7 @@ import com.streamtube.app.ui.components.NameDialog
 import com.streamtube.app.ui.components.PlaylistThumb
 import com.streamtube.app.ui.components.SectionHeader
 import com.streamtube.app.ui.components.VideoThumbnail
+import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import kotlinx.coroutines.launch
 
@@ -227,7 +228,7 @@ private fun AccountHeader(account: com.streamtube.app.data.account.AccountInfo?,
 
 @Composable
 private fun LocalPlaylistTile(p: PlaylistSummary, onClick: () -> Unit) {
-    Column(Modifier.width(176.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)) {
+    Column(Modifier.width(176.dp).pressable(onClick = onClick, sink = 0.97f, corner = 16.dp)) {
         PlaylistThumb(p.thumbnail, p.count.toLong(), Modifier.fillMaxWidth())
         Spacer(Modifier.height(6.dp))
         Text(p.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -237,7 +238,7 @@ private fun LocalPlaylistTile(p: PlaylistSummary, onClick: () -> Unit) {
 
 @Composable
 private fun SavedPlaylistTile(p: SavedPlaylist, onClick: () -> Unit) {
-    Column(Modifier.width(176.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)) {
+    Column(Modifier.width(176.dp).pressable(onClick = onClick, sink = 0.97f, corner = 16.dp)) {
         PlaylistThumb(p.thumbnail, p.count, Modifier.fillMaxWidth())
         Spacer(Modifier.height(6.dp))
         Text(p.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -247,9 +248,9 @@ private fun SavedPlaylistTile(p: SavedPlaylist, onClick: () -> Unit) {
 
 @Composable
 private fun NewPlaylistTile(onClick: () -> Unit) {
-    Column(Modifier.width(176.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)) {
+    Column(Modifier.width(176.dp).pressable(onClick = onClick, sink = 0.97f, corner = 16.dp)) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(18.dp)).background(StreamTubeTheme.extra.chip),
+            Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(StreamTubeTheme.extra.chip),
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Outlined.Add, null, Modifier.size(32.dp)) }
         Spacer(Modifier.height(6.dp))
@@ -260,10 +261,10 @@ private fun NewPlaylistTile(onClick: () -> Unit) {
 @Composable
 internal fun LibraryLink(icon: Int, label: String, detail: String?, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 76.dp).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().heightIn(min = 66.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        com.streamtube.app.ui.components.WovenIcon(icon, 46.dp)
+        com.streamtube.app.ui.components.WovenIcon(icon, 40.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)

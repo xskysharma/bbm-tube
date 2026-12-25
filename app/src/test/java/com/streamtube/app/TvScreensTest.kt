@@ -113,10 +113,7 @@ class TvScreensTest {
     @Test fun timeToSpare() {
         runBlocking { videos.forEach { c.library.addToPlaylist(com.streamtube.app.data.db.AppDatabase.WATCH_LATER, it) } }
         show(); settle(2_000)
-        repeat(3) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
-        press(KeyEvent.KEYCODE_DPAD_UP)
-        assertTrue("up from the first row reaches the button: ${remoteOn()}", focused("Time to spare"))
-        press(KeyEvent.KEYCODE_DPAD_CENTER); settle(2_000)
+        open("Time to spare"); settle(1_000)
         shotAll("spare")
         val texts = { compose.onAllNodes(androidx.compose.ui.test.hasText("Play ", substring = true)).fetchSemanticsNodes().map { it.config.toString() }.toString() }
         assertTrue(texts(), "Play 20 min" in texts())
@@ -141,13 +138,46 @@ class TvScreensTest {
         shot("home")
         press(KeyEvent.KEYCODE_DPAD_RIGHT); press(KeyEvent.KEYCODE_DPAD_RIGHT)
         shot("home_moved")
-        repeat(4) { press(KeyEvent.KEYCODE_DPAD_LEFT) }
-        shot("home_rail")
-        assertTrue("the remote lands on Home in the side menu", focused("Home"))
         press(KeyEvent.KEYCODE_DPAD_UP)
-        assertTrue("the voice button is next to Home", focused("Voice"))
-        press(KeyEvent.KEYCODE_DPAD_UP)
-        assertTrue(focused("Search"))
+        shot("home_bar")
+        assertTrue("up leads to Home in the bar: ${remoteOn()}", focused("Home"))
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue("Shorts is next to Home", focused("Shorts"))
+        repeat(2) { press(KeyEvent.KEYCODE_DPAD_LEFT) }
+        assertTrue("the icons are at the left: ${remoteOn()}", focused("Time to spare"))
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertFalse("down leads back into the page: ${remoteOn()}", focused("Time to spare") || focused("Home"))
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; settle(600)
+        assertTrue("Back leads up to the menu first: ${remoteOn()}", focused("Home"))
+        assertFalse(compose.activity.isFinishing)
+    }
+
+    @Test fun menuAtTheSide() {
+        runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.tvMenu, "side"); videos.forEachIndexed { i, v -> c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis() - i * 1000, positionMs = 90_000)) } }
+        try {
+            show()
+            settle(2_000)
+            repeat(4) { press(KeyEvent.KEYCODE_DPAD_LEFT) }
+            shot("home_rail")
+            assertTrue("the remote lands on Home in the side menu", focused("Home"))
+            press(KeyEvent.KEYCODE_DPAD_UP)
+            assertTrue("the voice button is next to Home", focused("Voice"))
+        } finally { runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.tvMenu, "top") } }
+    }
+
+    /** Subscribe is in the player, and answers at once. */
+    @Test fun subscribeFromThePlayer() {
+        playing()
+        flow<PlayerState>("_state").let { f -> f.value = f.value.copy(details = f.value.details!!.copy(channelUrl = "https://www.youtube.com/channel/UCuAXFkgsw1L7xaCfnd5JJOw")) }
+        show()
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        repeat(8) { if (!focused("Subscribe")) press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        shot("player_subscribe")
+        assertTrue("the remote reaches Subscribe: ${remoteOn()}", focused("Subscribe"))
+        press(KeyEvent.KEYCODE_DPAD_CENTER); settle(800)
+        assertEquals(1, runBlocking { c.db.subscriptions().list() }.size)
+        assertTrue(focused("Subscribed"))
     }
 
     private fun remoteOn() = compose.onAllNodes(isFocused()).fetchSemanticsNodes().map { n -> n.config.filter { it.key.name in listOf("ContentDescription", "Text") }.joinToString { it.value.toString() } + n.boundsInRoot }
@@ -254,7 +284,7 @@ class TvScreensTest {
             compose.runOnUiThread { c.player.stop() }; settle(600)
             for (n in listOf("Search", "Settings")) { open(n); shot("large_" + n.lowercase()) }
         } finally {
-            runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.uiScale, 100); c.settings.set(com.streamtube.app.data.prefs.K.tvEdge, 0); c.settings.set(com.streamtube.app.data.prefs.K.tvMenuOpen, false); c.settings.set(com.streamtube.app.data.prefs.K.tvMini, "medium"); c.settings.set(com.streamtube.app.data.prefs.K.tvHero, true) }
+            runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.uiScale, 100); c.settings.set(com.streamtube.app.data.prefs.K.tvEdge, 0); c.settings.set(com.streamtube.app.data.prefs.K.tvMenuOpen, false); c.settings.set(com.streamtube.app.data.prefs.K.tvMini, "small"); c.settings.set(com.streamtube.app.data.prefs.K.tvHero, true) }
         }
     }
 

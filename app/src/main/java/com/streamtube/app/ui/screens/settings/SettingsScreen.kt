@@ -271,14 +271,15 @@ private fun sizeItem(s: AppSettings, e: SettingsEnv, text: String) =
 private fun tvItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
     val cards = listOf("small" to "Small", "medium" to "Medium", "large" to "Large")
     val edges = (0..8).toList()
-    return listOf(
+    return listOfNotNull(
         PrefItem.Group("Fit this screen"),
         sizeItem(s, e, "Text, pictures and buttons together. Pick a larger one for a sofa further away"),
         PrefItem.Choice("Screen edges", edges.map { if (it == 0) "Full screen" else "$it% free" }, s.tvEdge, description = "If the TV cuts off the menu or the sides, raise this until everything shows", icon = Icons.Outlined.FitScreen) { e.set(K.tvEdge, edges[it]) },
         PrefItem.Group("Pages"),
         PrefItem.Choice("Video cards", cards.map { it.second }, idx(cards, s.tvCards), description = "Smaller cards put more videos in a row", icon = Icons.Outlined.GridView) { e.set(K.tvCards, cards[it].first) },
         PrefItem.Toggle("Big picture on Home", "The chosen video fills the top of Home", "Home shows rows of videos only", s.tvHero, icon = Icons.Outlined.Wallpaper) { e.set(K.tvHero, it) },
-        PrefItem.Toggle("Names in the side menu", "The menu always shows its names", "The names show while the remote is in the menu", s.tvMenuOpen, icon = Icons.AutoMirrored.Outlined.Label) { e.set(K.tvMenuOpen, it) },
+        PrefItem.Choice("Menu", listOf("Along the top", "At the side"), if (s.tvMenu == "side") 1 else 0, description = "Along the top, the places keep their names and pages have the whole width", icon = Icons.Outlined.GridView) { e.set(K.tvMenu, if (it == 1) "side" else "top") },
+        if (s.tvMenu != "side") null else PrefItem.Toggle("Names in the side menu", "The menu always shows its names", "The names show while the remote is in the menu", s.tvMenuOpen, icon = Icons.AutoMirrored.Outlined.Label) { e.set(K.tvMenuOpen, it) },
         PrefItem.Group("Picture"),
         PrefItem.Toggle("Match the video's frame rate", "The TV changes to a rate that suits each video. The screen may go dark for a second as it does", "Films at 24 or 25 pictures a second may judder a little on a 60 Hz TV", s.tvMatchRate, icon = Icons.Outlined.Speed) { e.set(K.tvMatchRate, it) },
         PrefItem.Group("Small window"),
@@ -341,6 +342,7 @@ private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
             description = "How much of the page shows through. Text stays readable with all three",
             optionDescriptions = listOf("Bright and see-through", "Soft and frosted", "Nearly solid, for the strongest contrast")) { e.set(K.glassLook, GLASS[it].first) },
         PrefItem.Toggle("Coloured pages", "Channel and playlist pages take on the colour of their picture", "Pages keep the plain background", s.pageTint, icon = Icons.Outlined.Palette) { e.set(K.pageTint, it) },
+        PrefItem.Toggle("Keep videos smooth", "Takes the next lower quality for a video this device or the connection can't keep up with. A quality you pick yourself stays", "A video keeps its quality, even if it stutters", s.smooth, icon = Icons.Outlined.Speed) { e.set(K.smooth, it) },
         PrefItem.Toggle("Highest refresh rate", "Asks the screen for its fastest mode (120 Hz on the Find X9 Pro)", "Android picks the refresh rate", s.highRefresh, icon = Icons.Outlined.Speed) { e.set(K.highRefresh, it) },
         PrefItem.Group(context.getString(R.string.settings_language_group)),
         PrefItem.Action(

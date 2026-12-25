@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
@@ -33,6 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.streamtube.app.data.Rating
@@ -55,8 +59,8 @@ fun FullscreenActions(vm: WatchViewModel, state: PlayerState, onComments: () -> 
     val liked = rating == Rating.Liked
     val disliked = rating == Rating.Disliked
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         val likes = (d?.likeCount?.takeIf { it >= 0 } ?: votes?.likes)?.takeIf { it >= 0 }
         FsButton(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, likes?.let { Format.compact(LocalResources.current, it + if (liked) 1 else 0) } ?: "Like") { vm.toggleLike() }
@@ -73,17 +77,18 @@ fun FullscreenActions(vm: WatchViewModel, state: PlayerState, onComments: () -> 
     }
 }
 
+/** An icon, with its number when it has one; the word itself is only for a screen reader. */
 @Composable
 private fun FsButton(icon: ImageVector, label: String, selected: Boolean = false, mirrorIcon: Boolean = false, onClick: () -> Unit) {
-    val bg by androidx.compose.animation.animateColorAsState(if (selected) Color.White else Color.White.copy(alpha = 0.14f), label = "fsBg")
+    val bg by androidx.compose.animation.animateColorAsState(if (selected) Color.White else Color.Transparent, label = "fsBg")
     val fg = if (selected) Color.Black else Color.White
+    val number = label.takeIf { it.firstOrNull()?.isDigit() == true }?.substringBefore(' ')?.takeIf { it != "0" }
     Row(
-        Modifier.clip(RoundedCornerShape(18.dp)).background(bg).clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+        Modifier.height(38.dp).clip(RoundedCornerShape(19.dp)).background(bg).clickable(onClick = onClick)
+            .semantics { contentDescription = label }.padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp).graphicsLayer { if (mirrorIcon) scaleX = -1f })
-        Spacer(Modifier.width(6.dp))
-        Text(label, color = fg, fontSize = 13.sp, maxLines = 1)
+        Icon(icon, null, tint = fg, modifier = Modifier.size(20.dp).graphicsLayer { if (mirrorIcon) scaleX = -1f })
+        if (number != null) Text(number, Modifier.padding(start = 6.dp).clearAndSetSemantics { }, color = fg, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
     }
 }

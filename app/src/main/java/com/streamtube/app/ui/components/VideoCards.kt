@@ -84,7 +84,7 @@ fun rememberBranding(video: VideoItem): Branding {
 }
 
 @Composable
-fun thumbnailShape(): Shape = if (LocalSettings.current.roundedThumbnails) RoundedCornerShape(12.dp) else RectangleShape
+fun thumbnailShape(): Shape = if (LocalSettings.current.roundedThumbnails) RoundedCornerShape(16.dp) else RectangleShape
 
 @Composable
 fun VideoThumbnail(
@@ -109,17 +109,17 @@ fun VideoThumbnail(
             }
             if (badge != null) {
                 Row(
-                    Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (video.isLive) extra.live else extra.badge)
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                    Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (video.isLive) extra.live else Color.Black.copy(alpha = 0.72f))
+                        .padding(horizontal = 6.dp, vertical = 1.5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (video.isLive) {
                         Icon(Icons.Filled.Sensors, null, Modifier.size(12.dp), tint = Color.White)
                         Spacer(Modifier.width(3.dp))
                     }
-                    Text(badge, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp)
+                    Text(badge, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 15.sp)
                 }
             }
         }
@@ -154,32 +154,17 @@ fun VideoCard(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val branding = rememberBranding(video)
     val rounded = s.roundedThumbnails && !edgeToEdge
-    val card = RoundedCornerShape(if (rounded) 22.dp else 0.dp)
-    val tint by androidx.compose.animation.animateColorAsState(if (rounded) rememberPictureColor(branding.thumbnail ?: video.thumbnail) else Color.Transparent, androidx.compose.animation.core.tween(450), label = "cardTint")
-    // On a light page the picture's colour is a clear pastel; laid on as it is, a dark one makes the card grey.
-    val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    val wash = if (light) androidx.compose.ui.graphics.lerp(tint, Color.White.copy(alpha = tint.alpha), 0.62f) else tint
-    val plain = if (light) Color.White else MaterialTheme.colorScheme.surfaceContainer
-    val rim = MaterialTheme.colorScheme.onSurface
+    val side = if (rounded) 12.dp else 0.dp
+    // The picture is the card: nothing is drawn around it, and the words stand on the page itself.
     Column(
-        modifier.fillMaxWidth().padding(start = if (rounded) 10.dp else 0.dp, end = if (rounded) 10.dp else 0.dp, bottom = 14.dp).pressable(
+        modifier.fillMaxWidth().padding(start = side, end = side, bottom = 20.dp).pressable(
             onClick = { if (video.isShort && !s.shortsInRegularPlayer) actions.openShort(video) else actions.playVideo(video, queue) },
             onLongClick = { actions.showVideoMenu(video) },
-            sink = 0.975f, corner = 22.dp,
-        ).then(
-            if (rounded) Modifier.clip(card).background(plain)
-                .drawBehind { drawRect(Brush.verticalGradient(listOf(wash.copy(alpha = tint.alpha * 0.42f), wash.copy(alpha = tint.alpha * 0.14f)))) }
-                .border(1.dp, Brush.verticalGradient(listOf(rim.copy(alpha = 0.12f), rim.copy(alpha = 0.03f))), card)
-            else Modifier
-        ).padding(bottom = 6.dp)
+            sink = 0.98f, corner = 16.dp,
+        ),
     ) {
-        VideoThumbnail(
-            video,
-            shape = if (rounded) RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 14.dp, bottomEnd = 14.dp) else RectangleShape,
-            thumbnailOverride = branding.thumbnail,
-            progress = progress,
-        )
-        Row(Modifier.padding(start = 6.dp, top = 6.dp)) {
+        VideoThumbnail(video, shape = if (rounded) RoundedCornerShape(16.dp) else RectangleShape, thumbnailOverride = branding.thumbnail, progress = progress)
+        Row(Modifier.padding(start = if (rounded) 0.dp else 8.dp, top = 5.dp)) {
             if (!s.hideChannelAvatars) {
                 val openChannel: () -> Unit = when {
                     video.channelUrl.isNotBlank() -> ({ actions.openChannel(video.channelUrl, video.channelName) })
@@ -192,7 +177,7 @@ fun VideoCard(
                     })
                 }
                 Box(
-                    Modifier.size(48.dp)
+                    Modifier.offset(x = (-4).dp).size(44.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .clickable(onClick = openChannel),
                     contentAlignment = Alignment.Center,
@@ -203,31 +188,27 @@ fun VideoCard(
                     }
                     Avatar(avatar, 36.dp, name = video.channelName)
                 }
-                Spacer(Modifier.width(6.dp))
-            } else {
-                Spacer(Modifier.width(6.dp))
-            }
-            Column(Modifier.weight(1f).padding(top = 7.dp)) {
+                Spacer(Modifier.width(4.dp))
+            } else if (!rounded) Spacer(Modifier.width(4.dp))
+            Column(Modifier.weight(1f).padding(top = 5.dp)) {
                 Text(
                     branding.title ?: video.title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, lineHeight = 21.sp),
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, lineHeight = 20.sp),
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(3.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        metaLine(video, s.hideViewCounts, includeChannel = true),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    )
+                    // One line always: a long channel name gives way, the age and the views stay.
+                    val rest = metaLine(video, s.hideViewCounts, includeChannel = false)
+                    if (video.channelName.isNotBlank()) Text(video.channelName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
+                    if (rest.isNotBlank()) Text(if (video.channelName.isNotBlank()) " • $rest" else rest, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
             }
-            if (s.dlButtons && !video.isLive) IconButton(onClick = { actions.download(video) }, modifier = Modifier.offset(x = 6.dp, y = (-8).dp)) {
-                Icon(Icons.Outlined.Download, "Download", Modifier.size(20.dp))
+            if (s.dlButtons && !video.isLive) IconButton(onClick = { actions.download(video) }, modifier = Modifier.offset(x = 12.dp, y = (-6).dp)) {
+                Icon(Icons.Outlined.Download, "Download", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onClick = { actions.showVideoMenu(video) }, modifier = Modifier.offset(y = (-8).dp)) {
-                Icon(Icons.Filled.MoreVert, "More", Modifier.size(20.dp))
+            IconButton(onClick = { actions.showVideoMenu(video) }, modifier = Modifier.offset(x = 10.dp, y = (-6).dp)) {
+                Icon(Icons.Filled.MoreVert, "More", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -264,7 +245,7 @@ fun VideoRow(
         if (leading != null) { Box(Modifier.align(Alignment.CenterVertically)) { leading() }; Spacer(Modifier.width(4.dp)) }
         VideoThumbnail(
             video, Modifier.width(168.dp),
-            shape = RoundedCornerShape(if (s.roundedThumbnails) 14.dp else 0.dp),
+            shape = RoundedCornerShape(if (s.roundedThumbnails) 12.dp else 0.dp),
             thumbnailOverride = branding.thumbnail, progress = progress,
         )
         Spacer(Modifier.width(12.dp))

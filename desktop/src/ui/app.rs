@@ -1939,6 +1939,7 @@ impl AppView {
         }).detach();
         crate::perf::mark("start page");
         crate::updater::check_on_startup(cx);
+        crate::downloads::keep_ytdlp_ready();
         #[cfg(windows)]
         if store::started_by_autostart() {
             // started at sign-in: go straight to the notification area

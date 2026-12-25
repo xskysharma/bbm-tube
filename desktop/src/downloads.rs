@@ -1261,6 +1261,85 @@ static YTDLP_FETCHING: AtomicBool = AtomicBool::new(false);
 
 const YTDLP_ASSET: (&str, &str, &str) = ("yt-dlp/yt-dlp", "latest", if cfg!(all(windows, target_arch = "aarch64")) { "yt-dlp_arm64.exe" } else if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp_linux" });
 
+/// Held while yt-dlp is being put in place, so that it is fetched once however many ask.
+static YTDLP_BUSY: Mutex<()> = Mutex::new(());
+
+/// Downloads yt-dlp, checks it against the checksum GitHub lists, and puts it in the data folder.
+fn place_ytdlp() -> anyhow::Result<()> {
+    let name = if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" };
+    let dest = store::data_dir().join(name);
+    let tmp = store::data_dir().join(format!("{name}.part"));
+    download_github_asset_progress(YTDLP_ASSET, &tmp, Some(&YTDLP_PCT))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))?;
+    }
+    // Windows keeps a program that is running from being replaced, but lets it be renamed.
+    let old = store::data_dir().join(format!("{name}.old"));
+    let _ = std::fs::remove_file(&old);
+    let kept = std::fs::rename(&dest, &old).is_ok();
+    if let Err(e) = std::fs::rename(&tmp, &dest) {
+        if kept {
+            let _ = std::fs::rename(&old, &dest);
+        }
+        return Err(e.into());
+    }
+    let _ = std::fs::remove_file(&old);
+    streams::reset_ytdlp_cache();
+    if streams::ytdlp_path().is_none() {
+        anyhow::bail!("the downloaded yt-dlp does not run");
+    }
+    Ok(())
+}
+
+/// Where yt-dlp is, fetching it first when this computer has none. Blocks; for worker threads.
+pub fn ensure_ytdlp() -> anyhow::Result<String> {
+    static FAILED: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    if let Some(p) = streams::ytdlp_path() {
+        return Ok(p);
+    }
+    let _one = YTDLP_BUSY.lock();
+    if let Some(p) = streams::ytdlp_path() {
+        return Ok(p);
+    }
+    // without a connection every video would wait for the same failure
+    if FAILED.lock().is_some_and(|t| t.elapsed().as_secs() < 60) {
+        anyhow::bail!("yt-dlp could not be downloaded");
+    }
+    let res = place_ytdlp();
+    YTDLP_PCT.store(IDLE, Ordering::SeqCst);
+    TOOLS_GEN.fetch_add(1, Ordering::SeqCst);
+    if let Err(e) = res {
+        *FAILED.lock() = Some(std::time::Instant::now());
+        anyhow::bail!("yt-dlp could not be downloaded: {e}");
+    }
+    streams::ytdlp_path().ok_or_else(|| anyhow::anyhow!("yt-dlp not found"))
+}
+
+/// Keeps the last way of playing a video ready: a little after the start yt-dlp is fetched if there
+/// is none, and the app's own copy is renewed once it is a month old, as YouTube changes often.
+pub fn keep_ytdlp_ready() {
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(25));
+        if streams::ytdlp_path().is_none() {
+            if let Err(e) = ensure_ytdlp() {
+                eprintln!("[yt-dlp] {e}");
+            }
+            return;
+        }
+        let own = store::data_dir().join(if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" });
+        let old = std::fs::metadata(&own).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() > 30 * 86400);
+        if old {
+            let _one = YTDLP_BUSY.lock();
+            if let Err(e) = place_ytdlp() {
+                eprintln!("[yt-dlp] not renewed: {e}");
+            }
+            YTDLP_PCT.store(IDLE, Ordering::SeqCst);
+        }
+    });
+}
+
 /// Downloads yt-dlp into the data folder, then starts the downloads waiting for it.
 pub fn fetch_ytdlp(cx: &mut App) {
     if YTDLP_FETCHING.swap(true, Ordering::SeqCst) {
@@ -1270,23 +1349,9 @@ pub fn fetch_ytdlp(cx: &mut App) {
     toast(cx, translate("Downloading yt-dlp…"));
     repaint_while(&YTDLP_FETCHING, cx);
     cx.spawn(async move |cx| {
-        let res = crate::ui::blocking(|| -> anyhow::Result<()> {
-            let name = if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" };
-            let dest = store::data_dir().join(name);
-            let tmp = store::data_dir().join(format!("{name}.part"));
-            download_github_asset_progress(YTDLP_ASSET, &tmp, Some(&YTDLP_PCT))?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))?;
-            }
-            let _ = std::fs::remove_file(&dest);
-            std::fs::rename(&tmp, &dest)?;
-            streams::reset_ytdlp_cache();
-            if streams::ytdlp_path().is_none() {
-                anyhow::bail!("the downloaded yt-dlp does not run");
-            }
-            Ok(())
+        let res = crate::ui::blocking(|| {
+            let _one = YTDLP_BUSY.lock();
+            place_ytdlp()
         })
         .await;
         YTDLP_FETCHING.store(false, Ordering::SeqCst);

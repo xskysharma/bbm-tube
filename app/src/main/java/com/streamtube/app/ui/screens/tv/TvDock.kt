@@ -54,7 +54,7 @@ fun tvDockPicture(s: AppSettings): Dp {
 
 /** The room the dock takes from the bottom of a page. */
 @Composable
-fun tvDockHeight(s: AppSettings): Dp = tvDockPicture(s) + 32.dp
+fun tvDockHeight(s: AppSettings): Dp = tvDockPicture(s) + 30.dp
 
 /**
  * The playing video at the foot of the page. The page ends above it, so nothing is ever covered, and
@@ -71,7 +71,7 @@ fun TvDock(manager: PlayerManager, state: PlayerState, picture: Dp, focus: Focus
         modifier.clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
             .background(Brush.horizontalGradient(glow.map { it.copy(alpha = 0.16f) }))
             .border(1.dp, com.streamtube.app.ui.components.glassRim(StreamTubeTheme.extra.isDark, glow.last()), RoundedCornerShape(24.dp))
-            .padding(start = picture * 16f / 9f + 24.dp, end = 16.dp),
+            .padding(start = picture * 16f / 9f + 22.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {

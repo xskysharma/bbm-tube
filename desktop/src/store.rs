@@ -223,6 +223,8 @@ pub struct Settings {
     pub ryd: bool,
     // Distraction-free / content filtering
     pub hide_home_feed: bool,
+    /// Takes a lower quality for a video this computer or the connection can't keep up with.
+    pub keep_smooth: bool,
     /// How much of Home comes from followed channels: "few", "some" or "many".
     pub home_share: String,
     pub hide_shorts: bool,
@@ -457,6 +459,7 @@ impl Default for Settings {
             dearrow_thumbnails: false,
             ryd: true,
             hide_home_feed: false,
+            keep_smooth: true,
             home_share: "many".into(),
             hide_shorts: false,
             hide_live: false,

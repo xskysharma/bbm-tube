@@ -934,6 +934,7 @@ impl SettingsPage {
                 cx,
             ))
             .child(row("Show video title in player", "Display the title in the upper-left corner of the player", switch("spt", s.show_player_title, |s, v| s.show_player_title = v, cx), cx))
+            .child(row("Keep videos smooth", "Takes the next lower quality for a video this computer or the connection can't keep up with. A quality you pick in the player stays", switch("smooth", s.keep_smooth, |s, v| s.keep_smooth = v, cx), cx))
             .child(row(
                 "Default quality",
                 "Maximum resolution to start videos at. Above 4K, videos are scaled down to 4K",
