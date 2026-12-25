@@ -998,8 +998,25 @@ impl WatchPage {
                                         d.child(div().mx_4().mt_1().h(px(2.)).rounded_full().bg(p.text3).child(div().h_full().w(relative(r)).bg(p.text)))
                                     }),
                             )
-                            .child(pill("w-share", Some("share-2"), "Share", cx).on_click(move |_, _, cx| {
-                                copy_to_clipboard(format!("https://youtu.be/{share_id}"), cx)
+                            .child(pill("w-share", Some("share-2"), "Share", cx).on_click(move |ev, window, cx| {
+                                use crate::ui::app::MenuItem;
+                                // Snapshot on opening the menu. Playback may continue while the user chooses.
+                                let playback = player(cx);
+                                let active = playback.read(cx);
+                                let mut choices = Vec::with_capacity(2);
+                                if let Some(item) = active.video.as_ref().filter(|v| v.id == share_id && !active.loading) {
+                                    if let Some((seconds, url)) = moment_link(&share_id, active.time, item.is_live) {
+                                        let clock = crate::api::json::format_duration(seconds);
+                                        choices.push(MenuItem::new("clock", tf!("Copy link at {0}", clock), move |_, cx| {
+                                            copy_to_clipboard(url.clone(), cx);
+                                        }));
+                                    }
+                                }
+                                let plain = format!("https://youtu.be/{share_id}");
+                                choices.push(MenuItem::new("link", translate("Copy video URL"), move |_, cx| {
+                                    copy_to_clipboard(plain.clone(), cx);
+                                }));
+                                open_menu(ev.position(), choices, window, cx);
                             }))
                             .child(pill(
                                 "w-dl",
@@ -2573,9 +2590,28 @@ pub(crate) fn reply_parents(list: &[Comment]) -> Vec<Option<usize>> {
     parents
 }
 
+// A live DVR window moves, so its offset cannot identify a fixed point on another device.
+fn moment_link(id: &str, position: f64, live: bool) -> Option<(u64, String)> {
+    if live || id.is_empty() || !position.is_finite() || position < 0. {
+        return None;
+    }
+    let seconds = position.floor() as u64;
+    Some((seconds, format!("https://youtu.be/{id}?t={seconds}")))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Comment, reply_parents};
+    use super::{Comment, reply_parents, moment_link};
+
+    #[test]
+    fn share_preserves_the_playing_second() {
+        assert_eq!(moment_link("abc", 159.97, false), Some((159, "https://youtu.be/abc?t=159".to_string())));
+        assert_eq!(moment_link("abc", 0., false).unwrap().0, 0);
+        assert!(moment_link("abc", 8., true).is_none());
+        assert!(moment_link("abc", f64::NAN, false).is_none());
+        assert!(moment_link("abc", -1., false).is_none());
+    }
+
     fn c(author: &str, text: &str) -> Comment {
         Comment { author: author.into(), text: text.into(), ..Default::default() }
     }

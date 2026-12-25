@@ -40,9 +40,9 @@ impl DownloadsPage {
     }
 
     /// The jobs the search, the chips and the order leave, in the order they show in.
-    fn shown(jobs: &[Job], kind: Kind, order: Order, query: &str) -> Vec<Job> {
+    fn shown<'a>(jobs: &'a [Job], kind: Kind, order: Order, query: &str) -> Vec<&'a Job> {
         let q = query.trim().to_lowercase();
-        let mut list: Vec<Job> = jobs
+        let mut list: Vec<&Job> = jobs
             .iter()
             .rev()
             .filter(|j| match kind {
@@ -51,12 +51,11 @@ impl DownloadsPage {
                 Kind::Audio => j.is_audio(),
             })
             .filter(|j| q.is_empty() || j.video.title.to_lowercase().contains(&q) || j.video.channel_name.to_lowercase().contains(&q))
-            .cloned()
             .collect();
         match order {
             Order::Newest => {}
             Order::Largest => list.sort_by_key(|j| std::cmp::Reverse(j.bytes)),
-            Order::Name => list.sort_by_key(|j| j.video.title.to_lowercase()),
+            Order::Name => list.sort_by_cached_key(|j| j.video.title.to_lowercase()),
         }
         list
     }
@@ -72,6 +71,15 @@ pub(crate) fn size_label(bytes: u64) -> String {
     } else {
         format!("{:.0} KB", b / 1e3)
     }
+}
+
+fn rate_label(bytes_per_second: f64) -> String {
+    if !bytes_per_second.is_finite() || bytes_per_second <= 0. {
+        return "—".to_string();
+    }
+    if bytes_per_second < 1e3 { format!("{:.0} B/s", bytes_per_second) }
+    else if bytes_per_second < 1e6 { format!("{:.1} KB/s", bytes_per_second / 1e3) }
+    else { format!("{:.1} MB/s", bytes_per_second / 1e6) }
 }
 
 /// The big card on top: how much is saved, the folder, and the speed while something runs.
@@ -98,18 +106,19 @@ fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
     div()
         .flex()
         .flex_col()
-        .gap_4()
-        .p_6()
-        .rounded_3xl()
-        .bg(p.wash(if p.dark { 0.30 } else { 0.20 }))
+        .gap_3()
+        .p_4()
+        .rounded_2xl()
+        .bg(p.wash(if p.dark { 0.20 } else { 0.12 }))
         .border_1()
-        .border_color(p.accent.opacity(0.28))
+        .border_color(p.rim())
         .child(
             div()
                 .flex()
                 .items_center()
-                .gap_5()
-                .child(woven("downloads", rems(4.75)))
+                .gap_3()
+                .flex_wrap()
+                .child(woven("downloads", rems(3.5)))
                 .child(
                     div()
                         .flex()
@@ -119,14 +128,14 @@ fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
                         .child(div().text_3xl().font_weight(FontWeight::EXTRA_BOLD).text_color(p.text).child(if video + audio > 0 { size_label(video + audio) } else { t("Nothing saved yet").to_string() }))
                         .child(div().text_sm().text_color(p.text2).child(if done.is_empty() { t("Videos and music you save stay on this computer").to_string() } else { tf!("{0} files on this computer", done.len()) })),
                 )
-                .when(!graph.is_empty(), |d| {
+                .when(!graph.is_empty() && jobs.iter().any(|j| j.status == JobStatus::Running), |d| {
                     d.child(
                         div()
                             .flex()
                             .flex_col()
                             .items_end()
                             .gap_1()
-                            .child(div().text_xl().font_weight(FontWeight::BOLD).text_color(p.text).child(format!("{:.1} MB/s", speed / 1e6)))
+                            .child(div().text_xl().font_weight(FontWeight::BOLD).text_color(p.text).child(rate_label(speed)))
                             .child(
                                 div().flex().items_end().justify_end().gap(px(2.)).h(px(46.)).w(px(GRAPH_POINTS as f32 * 5.)).children(graph.iter().map(|v| {
                                     let h = (*v / top) as f32;
@@ -141,7 +150,7 @@ fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
                 div()
                     .flex()
                     .gap(px(3.))
-                    .h(px(9.))
+                    .h(px(6.))
                     .w_full()
                     .rounded_full()
                     .overflow_hidden()
@@ -211,14 +220,14 @@ fn job_card(j: &Job, cx: &App) -> Div {
         .p_3()
         .rounded_2xl()
         .border_1()
-        .border_color(if running { p.accent.opacity(0.30) } else { p.border })
-        .map(|d| if running { d.bg(p.wash(0.14)) } else { d.bg(p.surface) })
+        .border_color(if running { p.accent.opacity(0.42) } else { p.rim() })
+        .map(|d| if running { d.bg(p.wash(0.14)) } else if p.light > 0. { d.bg(p.lens()) } else { d.bg(p.surface) })
         .child(
             div()
                 .id(SharedString::from(format!("dlt-{id}")))
                 .flex_none()
-                .w(px(176.))
-                .h(px(99.))
+                .w(px(144.))
+                .h(px(81.))
                 .overflow_hidden()
                 .cursor_pointer()
                 .on_click(move |_, window, cx| play(&vid, window, cx))
@@ -237,7 +246,7 @@ fn job_card(j: &Job, cx: &App) -> Div {
                     d.child(
                         div()
                             .w_full()
-                            .h(px(7.))
+                            .h(px(5.))
                             .mt_1()
                             .rounded_full()
                             .bg(p.hover)
@@ -284,7 +293,7 @@ impl Render for DownloadsPage {
         let dir = store::settings_snapshot().download_dir.clone();
         let ytdlp = crate::api::streams::ytdlp_path().is_some();
         let list = Self::shown(&jobs, self.kind, self.order, &self.search.read(cx).value());
-        let is = |f: fn(&JobStatus) -> bool| list.iter().filter(|j| f(&j.status)).cloned().collect::<Vec<_>>();
+        let is = |f: fn(&JobStatus) -> bool| list.iter().copied().filter(|j| f(&j.status)).collect::<Vec<_>>();
         let active = is(|s| matches!(s, JobStatus::Queued | JobStatus::Running | JobStatus::Paused));
         let failed = is(|s| matches!(s, JobStatus::Failed(_) | JobStatus::Cancelled));
         let done = is(|s| matches!(s, JobStatus::Done(_)));
@@ -313,6 +322,11 @@ impl Render for DownloadsPage {
             Order::Name => ("arrow-down-a-z", "By name"),
         };
         let bar = div()
+            .p_2()
+            .rounded_2xl()
+            .border_1()
+            .border_color(p.rim())
+            .bg(p.surface)
             .flex()
             .flex_wrap()
             .items_center()
@@ -388,6 +402,14 @@ impl Render for DownloadsPage {
 #[cfg(test)]
 mod tests {
     use super::{DownloadsPage, Job, JobStatus, Kind, Order, size_label};
+
+    #[test]
+    fn slow_downloads_are_distinct_from_idle() {
+        assert_eq!(super::rate_label(0.), "—");
+        assert_eq!(super::rate_label(400.), "400 B/s");
+        assert_eq!(super::rate_label(12800.), "12.8 KB/s");
+        assert_eq!(super::rate_label(2200000.), "2.2 MB/s");
+    }
 
     fn job(id: u64, title: &str, format: &str, bytes: u64) -> Job {
         Job {

@@ -1593,9 +1593,10 @@ impl SettingsPage {
         let (from, to) = (s.notify_quiet_from, s.notify_quiet_to);
         let master = card(cx)
             .child(row("Allow notifications", "Behind the bell in the top bar, and from the system when the window is not in front", switch("nt-on", on, |s, v| s.notify = v, cx), cx))
+            .child(row("Show update dialog at startup", "Turn off to keep browsing. The bell and Settings > About still show available updates.", switch("nt-upd-dialog", s.update_prompts, |s, v| s.update_prompts = v, cx), cx))
             .child(row("Send a test", "Shows a notification now", pill("nt-test", Some("bell-ring"), "Send", cx).on_click(|_, _, cx| crate::notify::test(cx)), cx))
             .when(cfg!(windows), |d| {
-                d.child(row("Windows notification settings", "If nothing appears, allow BBM-Tube there and check Do not disturb", pill("nt-win", Some("external-link"), "Open", cx).on_click(|_, _, cx| {
+                d.child(row("Windows notification settings", "Manage banners and sounds in Windows 10 or 11. Check Focus assist or Do not disturb if alerts are silent.", pill("nt-win", Some("external-link"), "Open", cx).on_click(|_, _, cx| {
                     if open::that("ms-settings:notifications").is_err() {
                         toast(cx, t("Windows settings could not be opened"));
                     }
