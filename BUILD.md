@@ -2,7 +2,7 @@
 
 ## Android and Android TV
 
-Use JDK 21, Android SDK 36 and Build Tools 36.0.0. The lowest supported version is Android 8.0 (SDK 26), on 64-bit and 32-bit ARM.
+Use JDK 21, Android SDK 37.2 and Build Tools 37.0.0. The lowest supported version is Android 8.0 (SDK 26), on 64-bit and 32-bit ARM.
 
 One project builds two apps, which can be installed next to each other:
 

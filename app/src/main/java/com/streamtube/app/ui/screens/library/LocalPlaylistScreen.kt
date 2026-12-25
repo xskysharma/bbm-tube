@@ -154,9 +154,10 @@ fun LocalPlaylistScreen(id: Long) {
         }
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = com.streamtube.app.ui.sideRoom(), end = com.streamtube.app.ui.sideRoom(), bottom = 24.dp + LocalBarInset.current)) {
             item(key = "header", contentType = "header") {
-                Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
-                    PlaylistThumb(order.firstOrNull()?.thumbnail, order.size.toLong(), Modifier.fillMaxWidth(), RoundedCornerShape(12.dp))
-                    Spacer(Modifier.height(14.dp))
+                com.streamtube.app.ui.components.PlaylistHeader(
+                    Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
+                    picture = { PlaylistThumb(order.firstOrNull()?.thumbnail, order.size.toLong(), it, RoundedCornerShape(16.dp)) },
+                ) {
                     Text(name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
                     val dur = order.sumOf { it.durationSec }

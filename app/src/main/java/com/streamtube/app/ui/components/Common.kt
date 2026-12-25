@@ -184,7 +184,7 @@ private fun wovenFor(icon: ImageVector): Int? = when (icon) {
     Icons.Outlined.Tune -> com.streamtube.app.R.drawable.woven_settings
     Icons.Outlined.SearchOff -> com.streamtube.app.R.drawable.woven_search
     else -> null
-    }
+}
 
 @Composable
 fun StateMessage(
@@ -220,6 +220,7 @@ fun StateMessage(
                 Text(actionLabel)
             }
         }
+    }
 }
 
 @Composable
@@ -295,4 +296,21 @@ fun RefreshBox(
         },
         content = content,
     )
+}
+
+/** The top of a playlist: its picture over the words, or beside them where the picture would fill the screen. */
+@Composable
+fun PlaylistHeader(modifier: Modifier = Modifier, picture: @Composable (Modifier) -> Unit, words: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val room = maxWidth
+        if (room >= 560.dp) Row(verticalAlignment = Alignment.CenterVertically) {
+            picture(Modifier.width((room * 0.42f).coerceAtMost(400.dp)))
+            Spacer(Modifier.width(24.dp))
+            Column(Modifier.weight(1f), content = words)
+        } else Column {
+            picture(Modifier.fillMaxWidth())
+            Spacer(Modifier.height(14.dp))
+            words()
+        }
+    }
 }

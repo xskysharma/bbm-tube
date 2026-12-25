@@ -4,7 +4,7 @@ name: Linux
 
 on:
   push:
-    branches: [main, v1.0.7]
+    branches: [main, v1.0.9]
     paths: ["desktop/**", ".github/workflows/linux.yml"]
   pull_request:
     paths: ["desktop/**", ".github/workflows/linux.yml"]

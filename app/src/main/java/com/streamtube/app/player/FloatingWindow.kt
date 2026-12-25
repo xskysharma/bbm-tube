@@ -358,14 +358,11 @@ class FloatingWindow(private val c: AppContainer) {
             private var low = false
             private var startW = 0; private var startH = 0; private var startZoom = 1f
             private var resized = false
-            private val pinch = android.view.ScaleGestureDetector(context, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                override fun onScaleBegin(detector: android.view.ScaleGestureDetector): Boolean { resized = true; corner = 0; return true }
-                override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
-                    val (sw, sh) = screen()
-                    zoomTo(zoom * detector.scaleFactor, params.x + params.width / 2 > sw / 2, params.y + params.height / 2 > sh / 2)
-                    return true
-                }
-            }).apply { isQuickScaleEnabled = false }
+            /** How far apart two fingers were when the second came down. Android's own detector wants more room than a small window has. */
+            private var span = 0f
+            private var keepRight = false
+
+            private fun apart(e: MotionEvent) = kotlin.math.hypot(e.getX(1) - e.getX(0), e.getY(1) - e.getY(0))
             private val taps = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
                 override fun onDown(e: MotionEvent) = true
                 override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
@@ -377,8 +374,7 @@ class FloatingWindow(private val c: AppContainer) {
 
             @SuppressLint("ClickableViewAccessibility")
             override fun onTouch(v: View, e: MotionEvent): Boolean {
-                taps.onTouchEvent(e)
-                if (!television) pinch.onTouchEvent(e)
+                if (e.pointerCount == 1) taps.onTouchEvent(e)
                 when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> { startX = params.x; startY = params.y; downX = e.rawX; downY = e.rawY
                         val reach = dp(30)
@@ -387,7 +383,15 @@ class FloatingWindow(private val c: AppContainer) {
                         startW = params.width; startH = params.height; startZoom = zoom; resized = corner != 0
                         if (corner != 0) wake()
                     }
-                    MotionEvent.ACTION_MOVE -> if (corner != 0) {
+                    MotionEvent.ACTION_POINTER_DOWN -> if (!television && e.pointerCount == 2) {
+                        span = apart(e).coerceAtLeast(1f)
+                        startZoom = zoom; resized = true; corner = 0
+                        keepRight = params.x + params.width / 2 > screen().first / 2
+                    }
+                    MotionEvent.ACTION_POINTER_UP -> span = 0f
+                    MotionEvent.ACTION_MOVE -> if (span > 0f && e.pointerCount >= 2) {
+                        zoomTo(startZoom * apart(e) / span, keepRight, keepBottom = low)
+                    } else if (corner != 0) {
                         // On the lower half the bottom stays and the window grows upwards, so it can't leave the screen.
                         val wide = (startW + corner * (e.rawX - downX)) / startW
                         val k = if (low) wide else maxOf(wide, (startH + e.rawY - downY) / startH)
@@ -399,7 +403,7 @@ class FloatingWindow(private val c: AppContainer) {
                             val now = zoom
                             c.scope.launch { c.settings.set(K.pipZoom, now) }
                         }
-                        corner = 0; resized = false
+                        corner = 0; span = 0f; resized = false
                         settle()
                     }
                 }

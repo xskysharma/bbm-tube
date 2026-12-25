@@ -47,8 +47,10 @@ class FloatingResizeTest {
     private fun open(): Triple<FloatingWindow, View, WindowManager.LayoutParams> {
         assumeFalse(BuildConfig.TELEVISION)
         ShadowSettings.setCanDrawOverlays(true)
-        runBlocking { c.settings.set(K.pipSize, "medium"); c.settings.set(K.pipZoom, 1f) }
-        for (i in 0..60) { if (c.settings.current.pipSize == "medium") break; Thread.sleep(50); shadowOf(android.os.Looper.getMainLooper()).idle() }
+        // Saving needs the main thread as well, so it can't wait here.
+        val save = kotlin.concurrent.thread { runBlocking { c.settings.set(K.pipSize, "medium"); c.settings.set(K.pipZoom, 1f) } }
+        for (i in 0..200) { if (!save.isAlive) break; shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(20) }
+        for (i in 0..60) { if (c.settings.current.pipSize == "medium" && c.settings.current.pipZoom == 1f) break; Thread.sleep(50); shadowOf(android.os.Looper.getMainLooper()).idle() }
         val w = c.floating
         assertTrue("the window opened", w.show())
         val shown = w.hidden<Any>("window")

@@ -82,6 +82,6 @@ class PanelsTest {
     @Test @Config(qualifiers = PHONE) fun choiceGlass() { look("choice_glass", glass = true, taps = arrayOf("Settings", "General", "Theme")) }
     @Test @Config(qualifiers = PHONE) fun dialogPhone() { look("dialog_phone", taps = arrayOf("You", "New")) }
     @Test @Config(qualifiers = PHONE) fun dialogLight() { look("dialog_light", "light", taps = arrayOf("You", "New")) }
-    @Test @Config(qualifiers = PHONE) fun menuPhone() { look("menu_phone", taps = arrayOf("You", "Watch later"), long = "GANGNAM") }
-    @Test @Config(qualifiers = TABLET) fun menuTablet() { look("menu_tablet", taps = arrayOf("You", "Watch later"), long = "GANGNAM") }
+    @Test @Config(qualifiers = PHONE) fun menuPhone() { look("menu_phone", taps = arrayOf("You", "Watch later"), long = "Uptown") }
+    @Test @Config(qualifiers = TABLET) fun menuTablet() { look("menu_tablet", taps = arrayOf("You", "Watch later"), long = "Uptown") }
 }

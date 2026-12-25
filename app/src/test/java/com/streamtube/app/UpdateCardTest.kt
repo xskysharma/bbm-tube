@@ -43,9 +43,9 @@ class UpdateCardTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     @Before fun warmUp() = warmUpNativeGraphics()
 
-    private val notes = "BBM-Tube 1.0.7 brings more.\nChoose your file\nWhat's new\n• Opens faster. The first page is there almost at once.\n• Smoother player. It follows your finger without a hitch.\n" +
+    private val notes = "BBM-Tube 1.0.9 brings more.\nChoose your file\nWhat's new\n• Opens faster. The first page is there almost at once.\n• Smoother player. It follows your finger without a hitch.\n" +
         "• New small window. Three sizes, with Pause and Stop always in reach.\n• Sharper thumbnails on large screens.\n• Better subtitles in every language.\nGood to know\n• Install over the old version."
-    private val release = AppRelease("1.0.7", notes, "BBM-Tube-1.0.7.apk", "https://example.com/a.apk", 117_000_000, "a".repeat(64))
+    private val release = AppRelease("1.0.9", notes, "BBM-Tube-1.0.9.apk", "https://example.com/a.apk", 117_000_000, "a".repeat(64))
 
     private fun card(name: String, state: UpdateState, television: Boolean = false, theme: String = "dark", press: String? = null): Int {
         var updates = 0

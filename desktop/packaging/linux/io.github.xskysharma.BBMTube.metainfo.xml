@@ -26,6 +26,11 @@
   <url type="bugtracker">https://github.com/xskysharma/bbm-tube/issues</url>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="1.0.9" date="2026-12-25" type="stable">
+      <description>
+        <p>A small window that takes any size you drag it to, "Time to spare", which picks videos that fit the minutes you have, new dialogs, menus and notices, and a proxy for blocked videos alone.</p>
+      </description>
+    </release>
     <release version="1.0.7" date="2026-12-25" type="stable">
       <description>
         <p>Subscriptions sorted from A to Z or in four other orders, a new Subscriptions page and channel list, picture-in-picture that stays over other apps, and a voice button in the side menu.</p>

@@ -183,9 +183,10 @@ fun PlaylistScreen(url: String) {
 private fun PlaylistHeader(d: PlaylistDetails, items: List<VideoItem>, shuffling: Boolean, onPlay: () -> Unit, onShuffle: () -> Unit) {
     val actions = LocalActions.current
     var expanded by remember { mutableStateOf(false) }
-    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
-        PlaylistThumb(d.thumbnail ?: items.firstOrNull()?.thumbnail, d.count, Modifier.fillMaxWidth(), RoundedCornerShape(12.dp))
-        Spacer(Modifier.height(14.dp))
+    com.streamtube.app.ui.components.PlaylistHeader(
+        Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
+        picture = { PlaylistThumb(d.thumbnail ?: items.firstOrNull()?.thumbnail, d.count, it, RoundedCornerShape(16.dp)) },
+    ) {
         Text(d.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         if (d.uploader.isNotBlank()) Row(
