@@ -381,10 +381,12 @@ pub enum Stopped {
 pub fn download_resumed(url: &str, part: &std::path::Path, size: u64, mut progress: impl FnMut(u64) -> bool) -> std::result::Result<(), Stopped> {
     use std::io::{Seek, Write};
     let broken = |e: std::io::Error| Stopped::Broken(e.into());
-    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(part).map_err(broken)?;
-    let mut have = file.metadata().map_err(broken)?.len();
+    // not opened to append: Windows then refuses to shorten the file
+    let mut file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(part).map_err(broken)?;
+    let mut have = file.seek(std::io::SeekFrom::End(0)).map_err(broken)?;
     if size > 0 && have > size {
         file.set_len(0).map_err(broken)?;
+        file.rewind().map_err(broken)?;
         have = 0;
     }
     if size > 0 && have == size {
