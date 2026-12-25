@@ -1020,6 +1020,12 @@ impl Render for PlayerView {
 
         // loading / error overlays
         if let Some(e) = error {
+            let lower = e.to_ascii_lowercase();
+            let regional = ["available in your country", "available in your region", "blocked in your country",
+                "blocked in your region", "geo-restricted", "geographically restricted"]
+                .iter().any(|phrase| lower.contains(*phrase));
+            let query = video.as_ref().map(|v| v.title.trim().to_owned()).filter(|q| !q.is_empty());
+            let find = regional && query.is_some() && !self.pip;
             let retry_player = self.player.clone();
             root = root.child(
                 div()
@@ -1034,7 +1040,9 @@ impl Render for PlayerView {
                     .when(mini, |d| d.rounded_t(radius))
                     .bg(hsla(0., 0., 0., 0.85))
                     .child(icon("circle-alert").size_10().text_color(white()))
-                    .child(div().text_color(white()).text_center().max_w(px(560.)).text_sm().child(playback_error_message(&e)))
+                    .when(regional && !mini, |d| d.child(div().text_color(white()).text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).child("Unavailable in your region")))
+                    .child(div().text_color(hsla(0., 0., 1., 0.88)).text_center().max_w(px(520.)).text_sm()
+                        .child(if regional { String::from("YouTube limits where this upload can play.") } else { playback_error_message(&e) }))
                     .when(!mini, |d| {
                         d.child(
                             div().flex().flex_wrap().justify_center().gap_2().child(
@@ -1047,9 +1055,14 @@ impl Render for PlayerView {
                                     .text_color(black())
                                     .text_sm()
                                     .cursor_pointer()
-                                    .child(translate("Retry"))
-                                    .on_click(move |_, _, cx| {
+                                    .child(if find { translate("Find other uploads") } else { translate("Retry") })
+                                    .on_click(move |_, window, cx| {
                                         cx.stop_propagation();
+                                        if find {
+                                            crate::ui::app::exit_fullscreen(window, cx);
+                                            navigate(Route::Search(query.clone().unwrap_or_default()), window, cx);
+                                            return;
+                                        }
                                         retry_player.update(cx, |p, cx| {
                                             if let Some(v) = p.video.clone() {
                                                 let t = p.time;
@@ -1555,12 +1568,7 @@ fn context_items(player: &Entity<Player>, pip: bool, cx: &App) -> Vec<crate::ui:
             crate::ui::pip::open(cx);
         }));
         items.push(MenuItem::new("picture-in-picture-2", translate("Miniplayer"), |window, cx| {
-            if store::settings_snapshot().pip_always_on_top {
-                crate::ui::app::exit_fullscreen(window, cx);
-                crate::ui::pip::open(cx);
-            } else {
-                crate::ui::app::go_back_keep_playing(window, cx);
-            }
+            crate::ui::app::go_back_keep_playing(window, cx);
         }));
     }
     if !id.is_empty() {
@@ -1976,7 +1984,16 @@ impl PlayerView {
                             .absolute()
                             .top_1()
                             .left_1()
-                            .child(expand_button(self.player.clone())),
+                            .flex().items_center().gap_1()
+                            .child(expand_button(self.player.clone()))
+                            .child(div().id("mini-pop-out").p_1().rounded_full().cursor_pointer()
+                                .hover(|s| s.bg(hsla(0., 0., 1., 0.2)))
+                                .child(icon("picture-in-picture").size_5().text_color(white()))
+                                .tooltip(|window, cx| component::tooltip::Tooltip::new("Picture-in-picture above other apps").build(window, cx))
+                                .on_click(|_, _, cx| {
+                                    cx.stop_propagation();
+                                    crate::ui::pip::open(cx);
+                                })),
                     )
                     .child(
                         div().absolute().top_1().right_1().child(
@@ -2601,13 +2618,12 @@ impl PlayerView {
                 cx.notify();
             })))
             .when(!self.pip && !narrow, |d| {
-                d.child(ctl_btn("c-pip", "picture-in-picture").tooltip(control_tip("Miniplayer", "i")).on_click(|_, window, cx| {
-                    if store::settings_snapshot().pip_always_on_top {
+                d.child(ctl_btn("c-pip", "picture-in-picture")
+                    .tooltip(|window, cx| component::tooltip::Tooltip::new("Picture-in-picture above other apps").build(window, cx))
+                    .on_click(|_, window, cx| {
+                        cx.stop_propagation();
                         crate::ui::app::exit_fullscreen(window, cx);
                         crate::ui::pip::open(cx);
-                    } else {
-                        crate::ui::app::go_back_keep_playing(window, cx);
-                    }
                 }))
             })
             .when(!ui.fullscreen && !self.pip && !narrow, |d| {
