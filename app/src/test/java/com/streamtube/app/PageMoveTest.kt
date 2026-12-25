@@ -105,4 +105,30 @@ class PageMoveTest {
         settle(1_000)
         assertTrue("Home is still there", compose.onAllNodes(hasContentDescription("Settings")).fetchSemanticsNodes().isNotEmpty())
     }
+
+    /** The page under the player keeps its size while the player closes: only its place changes. */
+    @Test fun closingThePlayerMeasuresThePageOnce() {
+        val v = com.streamtube.app.data.model.VideoItem(id = "dQw4w9WgXcQ", title = "A video", channelName = "A channel", durationSec = 213)
+        val f = c.player.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val state = f.get(c.player) as kotlinx.coroutines.flow.MutableStateFlow<com.streamtube.app.player.PlayerState>
+        state.value = com.streamtube.app.player.PlayerState(v, audioOnly = true)
+        settle(1_500)
+        fun page() = compose.onAllNodesWithText("A video")[0].fetchSemanticsNode()
+        val still = page().size
+        val at = page().positionInRoot.y
+        picture("close_0")
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        val seen = mutableListOf<Float>()
+        repeat(9) { i ->
+            compose.mainClock.advanceTimeByFrame()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (i == 6) picture("close_1")
+            runCatching { page() }.getOrNull()?.let { assertEquals("its size stays", still, it.size); seen += it.positionInRoot.y }
+        }
+        assertTrue("the page goes down with the picture: $at, $seen", seen.any { it > at + 40 })
+        settle(1_200)
+        picture("close_2")
+        state.value = com.streamtube.app.player.PlayerState()
+    }
 }

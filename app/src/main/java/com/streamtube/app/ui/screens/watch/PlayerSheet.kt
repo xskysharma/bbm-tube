@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -476,13 +477,18 @@ fun PlayerSheet(
         ) {
             if (topPad > 0.dp) Box(Modifier.fillMaxWidth().height(topPad).graphicsLayer { alpha = if (floating) p else 1f }.background(Color.Black))
 
-            // Details below the video (or beside it on wide screens).
+            // Details below the video (or beside it on wide screens). They are laid out once, at the size they
+            // have in the open player, and only moved while it opens and closes: measuring a page anew in
+            // every frame is what made that stutter.
+            val restY = statusTop + videoHExpanded
+            val restH = (fullH - restY).coerceAtLeast(0.dp)
+            val shift = with(density) { (videoY + videoH - restY).toPx() }
             if (p > 0.01f && !fs && !television) {
                 if (wide) {
-                    Box(Modifier.offset(x = videoWExpanded).width(fullW - videoWExpanded).fillMaxHeight().padding(top = topPad).graphicsLayer { alpha = detailAlpha; translationX = (1f - detailAlpha) * 80f }) {
+                    Box(Modifier.offset(x = videoWExpanded).width(fullW - videoWExpanded).fillMaxHeight().padding(top = statusTop).graphicsLayer { alpha = detailAlpha; translationX = (1f - detailAlpha) * 80f }) {
                         RelatedColumn(manager, state)
                     }
-                    Box(Modifier.offset(y = topPad + videoH).width(videoWExpanded).height((fullH - topPad - videoH).coerceAtLeast(0.dp)).graphicsLayer { alpha = detailAlpha }) {
+                    Box(Modifier.offset(y = restY).width(videoWExpanded).height(restH).graphicsLayer { alpha = detailAlpha; translationY = shift }) {
                         if (settings.ambient && p > 0.9f && !state.audioOnly && MaterialTheme.colorScheme.background.luminance() < 0.3f) AmbientGlow(state.isPlaying, current.id)
                         WatchDetails(manager, state, vm, onPanel = { sheet.panel = it }, onDownload = onDownload, onSave = onSave, relatedColumns = 0)
                         AnimatedVisibility(
@@ -493,16 +499,15 @@ fun PlayerSheet(
                         }
                     }
                 } else {
-                    val under = (fullH - videoY - videoH).coerceAtLeast(0.dp)
                     val besideX = Adaptive.splitVideoWidth(fullW)
                     Box(
                         (if (split) Modifier.offset(x = besideX, y = topPad).width(fullW - besideX).height((fullH - topPad).coerceAtLeast(0.dp))
-                        else Modifier.offset(y = videoY + videoH).fillMaxWidth().height(under)).graphicsLayer { alpha = detailAlpha }
+                        else Modifier.offset(y = restY).fillMaxWidth().height(restH)).graphicsLayer { alpha = detailAlpha; translationY = if (split) 0f else shift }
                     ) {
                         if (settings.ambient && p > 0.9f && !state.audioOnly && MaterialTheme.colorScheme.background.luminance() < 0.3f) AmbientGlow(state.isPlaying, current.id)
                         WatchDetails(manager, state, vm, onPanel = { sheet.panel = it }, onDownload = onDownload, onSave = onSave, relatedColumns = if (split) 1 else Adaptive.relatedColumns(fullW))
                     }
-                    Box(Modifier.offset(y = videoY + videoH).width(if (split) besideX else fullW).height(under).graphicsLayer { alpha = detailAlpha }) {
+                    Box(Modifier.offset(y = restY).width(if (split) besideX else fullW).height(restH).graphicsLayer { alpha = detailAlpha; translationY = shift }) {
                         AnimatedVisibility(
                             sheet.panel != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
                         ) {
@@ -606,7 +611,16 @@ fun PlayerSheet(
                                     onMore = { moreVideos = true },
                                 )
                             },
-                            modifier = Modifier.alpha(((p - 0.6f) / 0.4f).coerceIn(0f, 1f)),
+                            // While the player shrinks or grows its controls keep their size and are scaled with the picture.
+                            modifier = (if (fs || television || p >= 1f || split) Modifier else Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(videoWExpanded, videoHExpanded))
+                                .graphicsLayer {
+                                    alpha = ((sheet.progress.value - 0.6f) / 0.4f).coerceIn(0f, 1f)
+                                    if (!fs && !television && !split && sheet.progress.value < 1f) {
+                                        val k = lerp(if (floating) floatW else miniW, videoWExpanded, sheet.progress.value) / videoWExpanded
+                                        scaleX = k; scaleY = k
+                                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                                    }
+                                },
                         )
                     }
                     val appActions = com.streamtube.app.ui.LocalActions.current
