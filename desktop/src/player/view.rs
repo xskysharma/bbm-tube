@@ -37,7 +37,16 @@ fn playback_error_message(error: &str) -> String {
         };
         return crate::i18n::t(msg).into();
     }
+    if blocked_here(error) {
+        return crate::i18n::t("This video is blocked in your country. It can play through a VPN, or a proxy in a country where it is allowed.").into();
+    }
     crate::ui::friendly_error(error)
+}
+
+/// YouTube won't play the video where this connection comes out.
+fn blocked_here(error: &str) -> bool {
+    let e = error.to_ascii_lowercase();
+    e.contains("in your country") || e.contains("from your location")
 }
 
 /// Captions are text: past roughly 1080p the extra pixels are invisible but
@@ -81,7 +90,16 @@ fn render_scale(vw: f32, vh: f32, aw: f32, ah: f32, crops: bool, captions: bool,
 
 #[cfg(test)]
 mod playback_error_tests {
-    use super::playback_error_message;
+    use super::{blocked_here, playback_error_message};
+
+    #[test]
+    fn a_blocked_country_is_told_apart() {
+        for e in ["The uploader has not made this video available in your country (UNPLAYABLE)", "yt-dlp: ERROR: This video is not available from your location"] {
+            assert!(blocked_here(e));
+            assert!(playback_error_message(e).contains("blocked in your country"));
+        }
+        assert!(!blocked_here("Private video"));
+    }
 
     #[::core::prelude::v1::test]
     fn explains_youtube_bot_check_errors() {
@@ -1057,7 +1075,24 @@ impl Render for PlayerView {
                                             }
                                         });
                                     }),
-                            ).when_some(video.as_ref(), |buttons, video| {
+                            ).when(blocked_here(&e), |buttons| {
+                                buttons.child(
+                                    div()
+                                        .id("playback-network")
+                                        .px_4()
+                                        .py_2()
+                                        .rounded_full()
+                                        .bg(hsla(0., 0., 1., 0.15))
+                                        .text_color(white())
+                                        .text_sm()
+                                        .cursor_pointer()
+                                        .child(translate("Set up another route"))
+                                        .on_click(|_, window, cx| {
+                                            cx.stop_propagation();
+                                            crate::ui::pages::settings::open_network(window, cx);
+                                        }),
+                                )
+                            }).when_some(video.as_ref(), |buttons, video| {
                                 let id = crate::api::http::urlencode(&video.id);
                                 let url = format!("https://www.youtube.com/watch?v={id}");
                                 buttons.child(
@@ -1555,12 +1590,7 @@ fn context_items(player: &Entity<Player>, pip: bool, cx: &App) -> Vec<crate::ui:
             crate::ui::pip::open(cx);
         }));
         items.push(MenuItem::new("picture-in-picture-2", translate("Miniplayer"), |window, cx| {
-            if store::settings_snapshot().pip_always_on_top {
-                crate::ui::app::exit_fullscreen(window, cx);
-                crate::ui::pip::open(cx);
-            } else {
-                crate::ui::app::go_back_keep_playing(window, cx);
-            }
+            crate::ui::app::go_back_keep_playing(window, cx);
         }));
     }
     if !id.is_empty() {
@@ -1976,7 +2006,25 @@ impl PlayerView {
                             .absolute()
                             .top_1()
                             .left_1()
-                            .child(expand_button(self.player.clone())),
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(expand_button(self.player.clone()))
+                            .child(
+                                div()
+                                    .id("mini-float")
+                                    .p_1()
+                                    .rounded_full()
+                                    .cursor_pointer()
+                                    .hover(|s| s.bg(hsla(0., 0., 1., 0.2)))
+                                    .tooltip(|window, cx| component::tooltip::Tooltip::new(translate("Float above other apps")).build(window, cx))
+                                    .child(icon("picture-in-picture-2").size_5().text_color(white()))
+                                    .on_click(|_, _, cx| {
+                                        cx.stop_propagation();
+                                        // deferred: it opens another window
+                                        cx.defer(crate::ui::pip::open);
+                                    }),
+                            ),
                     )
                     .child(
                         div().absolute().top_1().right_1().child(

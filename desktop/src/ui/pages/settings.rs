@@ -21,6 +21,14 @@ enum Section {
     About,
 }
 
+/// The next settings page starts at the network section.
+static AT_NETWORK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn open_network(window: &mut Window, cx: &mut App) {
+    AT_NETWORK.store(true, std::sync::atomic::Ordering::Relaxed);
+    crate::ui::app::navigate(crate::ui::app::Route::Settings, window, cx);
+}
+
 const SECTIONS: &[(Section, &str, &str)] = &[
     (Section::General, "General", "general"),
     (Section::Player, "Player", "player"),
@@ -126,7 +134,7 @@ impl SettingsPage {
             }
         }));
         let mut page = Self {
-            section: Section::General,
+            section: if AT_NETWORK.swap(false, std::sync::atomic::Ordering::Relaxed) { Section::Network } else { Section::General },
             scroll: ScrollHandle::new(),
             inputs,
             keyword,
@@ -909,7 +917,7 @@ impl SettingsPage {
             ))
             .child(row(
                 "Picture-in-picture above other apps",
-                "",
+                "The player's small-window button and the I key open a window that stays over other apps. When off, the video stays in this window",
                 switch("pip-always-on-top", s.pip_always_on_top, |s, v| s.pip_always_on_top = v, cx),
                 cx,
             ))

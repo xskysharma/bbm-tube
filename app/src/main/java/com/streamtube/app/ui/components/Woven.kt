@@ -63,6 +63,7 @@ internal object WovenPictures {
         R.drawable.woven_network, R.drawable.woven_news, R.drawable.woven_offline, R.drawable.woven_player,
         R.drawable.woven_playlists, R.drawable.woven_podcasts, R.drawable.woven_privacy, R.drawable.woven_ryd,
         R.drawable.woven_sponsorblock, R.drawable.woven_sports, R.drawable.woven_trending, R.drawable.woven_window,
+        R.drawable.woven_voice,
     )
 }
 

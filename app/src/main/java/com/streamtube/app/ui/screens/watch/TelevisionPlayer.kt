@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.SkipNext
@@ -157,6 +158,10 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
             Column(Modifier.align(Alignment.Center).padding(horizontal = gutter), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(message, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 TvRound(Icons.Rounded.Refresh, "Try again", named = true) { manager.retry() }
+                if (com.streamtube.app.player.BLOCKED_HERE in message) {
+                    val actions = com.streamtube.app.ui.LocalActions.current
+                    TvRound(Icons.Rounded.Settings, "Set up another route", named = true) { actions.openSettings("network") }
+                }
             }
         }
         AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) {

@@ -4,6 +4,7 @@
     <string name="nav_shorts">Shorts</string>
     <string name="nav_subs">Подписки</string>
     <string name="nav_you">Вы</string>
+    <string name="nav_voice">Голос</string>
     <string name="action_search">Поиск</string>
     <string name="action_settings">Настройки</string>
     <string name="action_back">Назад</string>

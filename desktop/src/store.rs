@@ -177,6 +177,9 @@ pub struct Settings {
     pub theater_mode: bool,
     pub theater_full_height: bool,
     pub pip_always_on_top: bool,
+    /// Whether the window over other apps has been made the usual one (1.0.7); older files lack this.
+    #[serde(default)]
+    pub pip_floats: bool,
     /// open picture-in-picture when the main window loses focus while a video plays,
     /// and close it again when the window gets it back (like Chrome)
     pub auto_pip: bool,
@@ -413,8 +416,9 @@ impl Default for Settings {
             proxy: String::new(),
             theater_mode: false,
             theater_full_height: false,
-            pip_always_on_top: false,
-            auto_pip: false,
+            pip_always_on_top: true,
+            pip_floats: true,
+            auto_pip: true,
             pip_size: "medium".into(),
             scroll_mini_player: true,
             default_quality: 1080,
@@ -540,8 +544,30 @@ fn settings_lock() -> &'static RwLock<Arc<Settings>> {
     S.get_or_init(|| {
         let mut s = load_settings();
         normalize_settings(&mut s);
+        float_pip_once(&mut s);
         RwLock::new(Arc::new(s))
     })
+}
+
+/// Up to 1.0.6 the small window stayed inside the app unless chosen otherwise. Now it goes over other
+/// apps; settings from before are changed once, and what is chosen after that stays.
+fn float_pip_once(s: &mut Settings) {
+    if !std::mem::replace(&mut s.pip_floats, true) {
+        s.pip_always_on_top = true;
+        s.auto_pip = true;
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn the_small_window_floats_after_an_update() {
+    let mut old = settings_from_value(serde_json::json!({ "pip_always_on_top": false, "auto_pip": false }));
+    float_pip_once(&mut old);
+    assert!(old.pip_always_on_top && old.auto_pip);
+    old.auto_pip = false;
+    let mut later = settings_from_value(serde_json::to_value(&old).unwrap());
+    float_pip_once(&mut later);
+    assert!(!later.auto_pip && later.pip_always_on_top);
 }
 
 fn settings_file() -> PathBuf {

@@ -133,7 +133,7 @@ class YtDlp(
     private fun YoutubeDLRequest.networkOptions(s: AppSettings) {
         if (s.ipv4Only) addOption("--force-ipv4")
         val login = NetworkOptions.proxyUser.takeIf { it.isNotEmpty() }?.let { "${android.net.Uri.encode(it)}:${android.net.Uri.encode(NetworkOptions.proxyPassword)}@" }.orEmpty()
-        if (s.proxyHost.isNotBlank() && s.proxyPort in 1..65535) when (s.proxyType) {
+        if (NetworkOptions.proxied) when (s.proxyType) {
             "http" -> addOption("--proxy", "http://$login${s.proxyHost}:${s.proxyPort}")
             "socks" -> addOption("--proxy", "socks5h://$login${s.proxyHost}:${s.proxyPort}")
         }

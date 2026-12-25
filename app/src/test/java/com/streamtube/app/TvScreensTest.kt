@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -118,7 +119,37 @@ class TvScreensTest {
         shot("home_rail")
         assertTrue("the remote lands on Home in the side menu", focused("Home"))
         press(KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue("the voice button is next to Home", focused("Voice"))
+        press(KeyEvent.KEYCODE_DPAD_UP)
         assertTrue(focused("Search"))
+    }
+
+    private fun remoteOn() = compose.onAllNodes(isFocused()).fetchSemanticsNodes().map { n -> n.config.filter { it.key.name in listOf("ContentDescription", "Text") }.joinToString { it.value.toString() } + n.boundsInRoot }
+
+    /** On a video of Home, not on the menu, and moving. */
+    private fun assertHomeAnswers(how: String) {
+        val at = remoteOn()
+        assertTrue("$how: the remote is nowhere", at.isNotEmpty())
+        press(KeyEvent.KEYCODE_DPAD_RIGHT); val one = remoteOn()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT); val two = remoteOn()
+        assertTrue("$how: stuck at $at, $one, $two", one.isNotEmpty() && two.isNotEmpty() && two != at)
+        assertFalse("$how: still on the menu $two", listOf("Home", "Subscriptions").any { focused(it) })
+        press(KeyEvent.KEYCODE_DPAD_DOWN); press(KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue("$how: lost after up and down", remoteOn().isNotEmpty())
+    }
+
+    @Test fun homeAnswersAfterSubscriptions() {
+        runBlocking {
+            for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000))
+        }
+        show()
+        for (menu in listOf(true, false)) for (steps in listOf(0, 4)) {
+            repeat(steps) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+            repeat(steps + 1) { press(KeyEvent.KEYCODE_DPAD_LEFT) }
+            open("Subscriptions")
+            if (menu) open("Home") else { compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; settle(1_200) }
+            assertHomeAnswers(if (menu) "menu after $steps" else "Back after $steps")
+        }
     }
 
     @Test fun playerWithTheRemote() {

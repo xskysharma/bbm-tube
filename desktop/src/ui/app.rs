@@ -1519,7 +1519,8 @@ impl Render for Shell {
         });
         // the same conditions as `AppView::render_mini_player` (fullscreen is a watch page)
         // in music mode the bar along the bottom takes the mini player's place
-        let mini = (!has_slot && !music.on && AppView::mini_video(player(cx).read(cx)).is_some()).then(|| {
+        let floating = crate::ui::pip::owner(cx).as_ref() == Some(&player(cx));
+        let mini = (!has_slot && !floating && !music.on && AppView::mini_video(player(cx).read(cx)).is_some()).then(|| {
             let slot = cx.global::<crate::ui::slot::MiniSlot>().0.clone();
             crate::ui::slot::SlotFollower::with_slot(slot, a.mini_view.clone())
         });
@@ -4331,11 +4332,32 @@ impl AppView {
                 .w(px(COLLAPSED_SIDEBAR_WIDTH))
                 .px_1()
                 .pt_1()
+                .h_full()
                 .child(rail("r-home", "home", "Home", Route::Home, route == Route::Home, cx))
                 .when(!s.hide_shorts, |d| d.child(rail("r-shorts", "shorts", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)))
                 .child(rail("r-subs", "subscriptions", "Subscriptions", Route::Subscriptions, route == Route::Subscriptions, cx))
                 .child(rail("r-you", "library", "You", Route::Library, route == Route::Library, cx))
                 .child(rail("r-dl", "downloads", "Downloads", Route::Downloads, route == Route::Downloads, cx))
+                .child(div().flex_1())
+                .child(
+                    div()
+                        .id("r-voice")
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .mx_auto()
+                        .mb_3()
+                        .size(rems(3.))
+                        .rounded_full()
+                        .bg(p.sheen())
+                        .shadow_md()
+                        .cursor_pointer()
+                        .hover(|s| s.opacity(0.88))
+                        .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new(t("Search by voice")).build(window, cx))
+                        .child(icon("mic").size_6().text_color(p.on_accent))
+                        .on_click(|_, window, cx| window.defer(cx, open_voice)),
+                )
                 .into_any_element();
         }
         // one row: icon (or avatar) + label, YouTube-like density
@@ -4382,8 +4404,9 @@ impl AppView {
             .flex()
             .flex_col()
             .flex_none()
-            .w(rems(16.))
-            .h_full()
+            .w_full()
+            .flex_1()
+            .min_h_0()
             .px_2()
             .pt_1()
             .pb_4()
@@ -4499,7 +4522,33 @@ impl AppView {
         col = col
             .child(sep())
             .child(entry("s-set", "settings", "Settings", Route::Settings, route == Route::Settings, cx));
-        col.into_any_element()
+        // always in view, whatever the list above is scrolled to
+        let voice = div()
+            .id("s-voice")
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .gap_2()
+            .mx_3()
+            .my_3()
+            .h(rems(2.75))
+            .rounded_full()
+            .bg(p.sheen())
+            .shadow_md()
+            .text_color(p.on_accent)
+            .text_sm()
+            .font_weight(FontWeight::SEMIBOLD)
+            .cursor_pointer()
+            .hover(|s| s.opacity(0.88))
+            .child(icon("mic").size_5().text_color(p.on_accent))
+            .child(t("Speak"))
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.drawer_open = false;
+                window.defer(cx, open_voice);
+                cx.notify();
+            }));
+        div().flex().flex_col().flex_none().w(rems(16.)).h_full().child(col).child(voice).into_any_element()
     }
 
     /// The sidebar as a slide-over (watch pages and narrow windows).
@@ -4663,7 +4712,15 @@ impl AppView {
                     cx.notify();
                 }))
                 .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| this.end_mini_drag(cx)))
-                .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| this.end_mini_drag(cx)))
+                .on_mouse_up_out(MouseButton::Left, cx.listener(|this, ev: &MouseUpEvent, window, cx| {
+                    let out = this.mini_drag.as_ref().is_some_and(|d| d.moved && !d.resize);
+                    let place = Bounds { origin: Point::default(), size: window.viewport_size() };
+                    this.end_mini_drag(cx);
+                    // pulled out of the window: it goes on there, over the other apps
+                    if out && !place.contains(&ev.position) {
+                        cx.defer(crate::ui::pip::open);
+                    }
+                }))
                 )
                 .into_any_element(),
         )

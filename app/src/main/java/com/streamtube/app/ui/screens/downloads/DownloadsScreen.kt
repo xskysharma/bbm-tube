@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.downloads
 
+import com.streamtube.app.ui.showChooser
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -182,7 +183,7 @@ fun DownloadsScreen() {
         val uri = c.downloads.uriFor(d) ?: return
         val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, d.mimeType ?: if (d.audioOnly) "audio/*" else "video/*")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        try { context.startActivity(Intent.createChooser(intent, "Open with").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        try { context.showChooser(Intent.createChooser(intent, "Open with")) }
         catch (_: ActivityNotFoundException) { actions.toast("No app can open this file") }
     }
 
@@ -195,7 +196,7 @@ fun DownloadsScreen() {
         intent.setType(files.singleOrNull()?.mimeType ?: type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         // Every file has to be named here, or the other app may not read it.
         intent.clipData = android.content.ClipData.newUri(context.contentResolver, "Downloads", uris[0]).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
-        context.startActivity(Intent.createChooser(intent, if (files.size == 1) files[0].title else "Share ${files.size} files").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.showChooser(Intent.createChooser(intent, if (files.size == 1) files[0].title else "Share ${files.size} files"))
     }
 
     fun play(d: DownloadEntity) {

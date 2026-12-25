@@ -156,6 +156,8 @@ data class AppSettings(
     val secureDns: String = "auto",
     val proxyType: String = "none",
     val proxyHost: String = "",
+    /** The proxy is used only for a video that is blocked in this country. */
+    val proxyOnlyBlocked: Boolean = false,
     val proxyPort: Int = 0,
     // Added by BBM-Tube
     /** Player: videos start zoomed to fill the screen in fullscreen. */
@@ -309,6 +311,7 @@ object K {
     val secureDns = stringPreferencesKey("secure_dns")
     val proxyType = stringPreferencesKey("proxy_type")
     val proxyHost = stringPreferencesKey("proxy_host")
+    val proxyOnlyBlocked = booleanPreferencesKey("proxy_only_blocked")
     val proxyPort = intPreferencesKey("proxy_port")
     val zoomToFill = booleanPreferencesKey("zoom_to_fill")
     val musicNormalSpeed = booleanPreferencesKey("music_normal_speed")
@@ -454,6 +457,7 @@ fun Preferences.toSettings(): AppSettings {
         secureDns = this[K.secureDns] ?: d.secureDns,
         proxyType = this[K.proxyType] ?: d.proxyType,
         proxyHost = this[K.proxyHost] ?: d.proxyHost,
+        proxyOnlyBlocked = this[K.proxyOnlyBlocked] ?: d.proxyOnlyBlocked,
         proxyPort = this[K.proxyPort] ?: d.proxyPort,
         zoomToFill = this[K.zoomToFill] ?: d.zoomToFill,
         musicNormalSpeed = this[K.musicNormalSpeed] ?: d.musicNormalSpeed,

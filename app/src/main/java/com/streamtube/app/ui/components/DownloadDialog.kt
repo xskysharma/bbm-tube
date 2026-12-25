@@ -135,7 +135,7 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
     var videoFormat by remember { mutableStateOf(DownloadFormat.of(s.dlFormat).takeIf { !it.audio } ?: DownloadFormat.Mp4) }
     var audioFormat by remember { mutableStateOf(DownloadFormat.of(s.dlFormat).takeIf { it.audio } ?: DownloadFormat.M4a) }
     var audio by remember { mutableStateOf(s.dlAudioOnly || DownloadFormat.of(s.dlFormat).audio) }
-    val choices = remember(video.id) { DownloadChoices(c.player.state.value.details?.takeIf { it.id == video.id }) }
+    val choices = remember(video.id) { DownloadChoices(c.player.state.value.details?.takeIf { it.id == video.id } ?: c.youtube.cachedDetails(video.id)) }
     var quality by remember { mutableIntStateOf(choices.closest(s.dlQuality)) }
     var subtitles by remember { mutableStateOf(s.dlSubtitles) }
     var cut by remember { mutableStateOf(s.dlCutSponsors) }

@@ -28,7 +28,7 @@
   <releases>
     <release version="1.0.7" date="2026-12-25" type="stable">
       <description>
-        <p>Subscriptions sorted from A to Z or in four other orders, and a new Subscriptions page and channel list.</p>
+        <p>Subscriptions sorted from A to Z or in four other orders, a new Subscriptions page and channel list, picture-in-picture that stays over other apps, and a voice button in the side menu.</p>
       </description>
     </release>
     <release version="1.0.6" date="2026-12-25" type="stable">

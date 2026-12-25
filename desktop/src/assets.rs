@@ -57,6 +57,7 @@ const WOVEN: &[(&str, &[u8])] = &[
     ("privacy", include_bytes!("../assets/woven/privacy.webp")),
     ("ryd", include_bytes!("../assets/woven/ryd.webp")),
     ("search", include_bytes!("../assets/woven/search.webp")),
+    ("voice", include_bytes!("../assets/woven/voice.webp")),
     ("settings", include_bytes!("../assets/woven/settings.webp")),
     ("shorts", include_bytes!("../assets/woven/shorts.webp")),
     ("sponsorblock", include_bytes!("../assets/woven/sponsorblock.webp")),

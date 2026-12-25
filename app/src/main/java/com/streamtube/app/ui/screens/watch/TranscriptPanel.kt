@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.watch
 
+import com.streamtube.app.ui.showChooser
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -169,7 +170,7 @@ private fun shareTranscript(context: Context, title: String, ext: String, body: 
     val file = java.io.File(dir, com.streamtube.app.download.DownloadRepository.sanitize(title) + "." + ext).apply { writeText(body) }
     val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", file)
     val send = Intent(Intent.ACTION_SEND).setType(if (ext == "srt") "application/x-subrip" else "text/plain").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    context.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    context.showChooser(Intent.createChooser(send, title))
 }
 
 /** Captions translated on the phone, drawn where the player's own captions go. */

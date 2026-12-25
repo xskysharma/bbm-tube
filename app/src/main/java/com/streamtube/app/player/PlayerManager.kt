@@ -143,6 +143,9 @@ sealed interface PlayerEvent {
 private const val AUTOPLAY_SECONDS = 5
 private const val MAX_RECOVERIES = 5
 
+/** How YouTube, NewPipe and yt-dlp all put it. */
+internal const val BLOCKED_HERE = "in your country"
+
 class PlayerManager(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -370,6 +373,7 @@ class PlayerManager(
         finishReport()
         loadJob?.cancel()
         loadId++
+        com.streamtube.app.data.net.NetworkOptions.detour(false)
         skippedThisView = mutableSetOf()
         recordedHistory = false
         pendingQualityApply = false
@@ -421,6 +425,7 @@ class PlayerManager(
         if (video.id != _state.value.current?.id) finishReport()
         loadJob?.cancel()
         loadId++
+        com.streamtube.app.data.net.NetworkOptions.detour(false)
         skippedThisView = mutableSetOf()
         recordedHistory = false
         pendingQualityApply = true
@@ -477,13 +482,28 @@ class PlayerManager(
         } catch (e: Exception) {
             e
         }
+        val net = com.streamtube.app.data.net.NetworkOptions
+        if (blockedHere(failure) && net.canDetour) {
+            net.detour(true)
+            _state.update { if (it.current?.id == id) it.copy(note = "Blocked in your country: trying your proxy…") else it }
+            try {
+                val d = yt.video(id, true)
+                if (MediaSources.playable(d)) return d
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("PlayerManager", "the proxy didn't help", e)
+            } finally {
+                _state.update { if (it.current?.id == id) it.copy(note = null) else it }
+            }
+        }
         if (!worthAskingEngine(failure)) throw failure
         return fromEngine(id) ?: throw failure
     }
 
     private fun worthAskingEngine(e: Throwable): Boolean {
         val name = e::class.java.simpleName
-        return engine != null && settings.current.ytdlpFallback && !name.contains("Private") && !name.contains("Geographic") &&
+        return engine != null && settings.current.ytdlpFallback && !name.contains("Private") &&
             e !is java.net.UnknownHostException && e !is java.net.ConnectException
     }
 
@@ -603,13 +623,16 @@ class PlayerManager(
         _state.update { it.copy(error = error.localizedMessage ?: "Playback failed (${error.errorCodeName})", loading = false) }
     }
 
+    private fun blockedHere(e: Throwable) = e::class.java.simpleName.contains("Geographic") || BLOCKED_HERE in e.message.orEmpty()
+
     private fun friendlyError(e: Throwable): String {
         val name = e::class.java.simpleName
         val msg = e.message.orEmpty()
         return when {
             name.contains("AgeRestricted") -> "This video is age-restricted. Sign in with Google (Settings › account, browser sign-in) and try again: yt-dlp then plays it as you."
             name.contains("Private") -> "This video is private."
-            name.contains("Geographic") -> "This video isn't available in your country."
+            blockedHere(e) -> "This video is blocked $BLOCKED_HERE. " +
+                if (com.streamtube.app.data.net.NetworkOptions.proxied) "Your proxy didn't help: it has to be in a country where the video is allowed." else "It can play through a VPN, or a proxy in a country where it is allowed."
             name.contains("ReCaptcha") || msg.contains("bot", true) -> "YouTube asked to confirm you're not a bot. Try again in a little while, or switch networks."
             name.contains("ContentNotAvailable") -> youTubeReason(msg).ifBlank { "This video is unavailable." }
             e is java.io.IOException -> "Couldn't reach YouTube. Check your connection."

@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.settings
 
+import com.streamtube.app.ui.showChooser
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.focusGroup
 import com.streamtube.app.ui.isTelevision
@@ -662,7 +663,8 @@ private fun networkItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         ) { e.set(K.secureDns, dns[it].first) },
         PrefItem.Toggle("Use IPv4 only", "New requests use IPv4. Turn off if YouTube flags your IPv4 address", "IPv4 and IPv6 are used", s.ipv4Only) { e.set(K.ipv4Only, it) },
         PrefItem.Group(e.context.getString(R.string.settings_group_proxy)),
-        PrefItem.Choice("Proxy type", types.map { it.second }, idx(types, s.proxyType), description = if (on) "Lists, videos and downloads go through it, never around it. The sign-in page, caption translation and yt-dlp's own updates don't use it." else "") { e.set(K.proxyType, types[it].first) },
+        PrefItem.Choice("Proxy type", types.map { it.second }, idx(types, s.proxyType), description = if (on && s.proxyOnlyBlocked) "Only a blocked video goes through it." else if (on) "Lists, videos and downloads go through it, never around it. The sign-in page, caption translation and yt-dlp's own updates don't use it." else "") { e.set(K.proxyType, types[it].first) },
+        PrefItem.Toggle("Only for videos blocked in your country", "Everything goes the usual way. A blocked video is tried again through the proxy", "The proxy is used for everything", s.proxyOnlyBlocked, enabled = on) { e.set(K.proxyOnlyBlocked, it) },
         PrefItem.Input("Host", s.proxyHost, s.proxyHost.ifBlank { "Not set" }, "127.0.0.1", enabled = on) { e.set(K.proxyHost, it) },
         PrefItem.Input("Port", if (s.proxyPort > 0) s.proxyPort.toString() else "", if (s.proxyPort > 0) s.proxyPort.toString() else "Not set", "8080", numeric = true, enabled = on) {
             e.set(K.proxyPort, it.toIntOrNull()?.coerceIn(0, 65535) ?: 0)
@@ -702,7 +704,7 @@ private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
         val report = com.streamtube.app.CrashLog.read(e.context)
         if (report == null) e.actions.toast("There is no crash to report") else {
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "BBM-Tube crash report").putExtra(Intent.EXTRA_TEXT, report)
-            e.context.startActivity(Intent.createChooser(send, "Share crash report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            e.context.showChooser(Intent.createChooser(send, "Share crash report"))
         }
     },
     PrefItem.Group(e.context.getString(R.string.settings_group_built_with)),

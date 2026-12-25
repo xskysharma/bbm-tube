@@ -30,6 +30,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -67,7 +72,7 @@ val TvRailPinned = 196.dp
 
 /** The side menu: stitched icons, which open out with their names as the remote reaches them. */
 @Composable
-fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifier, pinned: Boolean = false, edgeX: androidx.compose.ui.unit.Dp = 0.dp, edgeY: androidx.compose.ui.unit.Dp = 0.dp) {
+fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifier, pinned: Boolean = false, edgeX: androidx.compose.ui.unit.Dp = 0.dp, edgeY: androidx.compose.ui.unit.Dp = 0.dp, onLeave: () -> Unit = {}) {
     var reached by remember { mutableStateOf(false) }
     val open = reached || pinned
     val width by animateDpAsState(if (reached) 236.dp else if (pinned) TvRailPinned else TvRailWidth, spring(dampingRatio = 0.85f, stiffness = 420f), label = "rail")
@@ -80,6 +85,9 @@ fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifi
         modifier.fillMaxHeight().width(edgeX + width + if (reached) 40.dp else 14.dp)
             .background(Brush.horizontalGradient(0f to page, 0.8f to page.copy(alpha = if (open) 0.97f else 0.86f), 1f to page.copy(alpha = 0f)))
             .onFocusChanged { reached = it.hasFocus }
+            .onPreviewKeyEvent {
+                if (it.key != Key.DirectionRight) false else { if (it.type == KeyEventType.KeyDown) onLeave(); true }
+            }
             // Coming from the page, the remote lands on the place it is in.
             .focusRestorer(here).focusGroup()
             .padding(start = edgeX + 12.dp, top = edgeY + 14.dp, bottom = edgeY + 14.dp)
@@ -210,7 +218,7 @@ private fun TvShelf(shelf: Shelf, progress: Map<String, Float>, first: FocusRequ
     val actions = LocalActions.current
     Text(shelf.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = LocalTvRail.current + 22.dp, bottom = 2.dp))
     LazyRow(
-        Modifier.focusRestorer(first ?: FocusRequester.Default).focusGroup(),
+        Modifier.focusRestorer().focusGroup(),
         contentPadding = PaddingValues(start = LocalTvRail.current + 22.dp, end = 48.dp, top = 9.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {

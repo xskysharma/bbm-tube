@@ -29,7 +29,7 @@ ICONS = {
     "news": ("newspaper", "#0F6FA8"), "sports": ("emoji_events", "#C27A0A"), "live": ("sensors", "#B3202F"), "trending": ("local_fire_department", "#D2560C"),
     "search": ("search", "#4A5568"), "account": ("person", "#17805F"), "settings": ("settings", "#4A5568"),
     "offline": ("cloud_off", "#4A5568"), "listen": ("headphones", "#7A2FB8"), "podcasts": ("podcasts", "#8A4FE0"), "learning": ("school", "#12868C"),
-    "movies": ("movie", "#AB5A12"), "fashion": ("checkroom", "#C2438B"),
+    "movies": ("movie", "#AB5A12"), "fashion": ("checkroom", "#C2438B"), "voice": ("mic", "#D32F6B"),
 }
 N = 768
 OUT = 256

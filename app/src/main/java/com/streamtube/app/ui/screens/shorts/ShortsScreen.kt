@@ -1,5 +1,8 @@
 package com.streamtube.app.ui.screens.shorts
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -285,7 +288,7 @@ fun ShortsScreen(session: ShortsSession?) {
                 }
             }
         }
-        Row(Modifier.statusBarsPadding().fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.steadyStatusBar().fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (session != null) IconButton(onClick = { actions.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
             else Text("Shorts", color = Color.White, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 12.dp))
             Spacer(Modifier.weight(1f))
@@ -429,7 +432,7 @@ private fun ShortPage(video: VideoItem, active: Boolean, deck: ShortsDeck, onCom
                 }
             }
         }
-        AnimatedVisibility(holding, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 52.dp), enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut()) {
+        AnimatedVisibility(holding, Modifier.align(Alignment.TopCenter).steadyStatusBar().padding(top = 52.dp), enter = fadeIn() + scaleIn(initialScale = 0.9f), exit = fadeOut()) {
             Row(
                 Modifier.clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -503,6 +506,11 @@ private fun ShortPage(video: VideoItem, active: Boolean, deck: ShortsDeck, onCom
 
 /** Whether a video [shape] times as tall as wide may fill a screen [screen] times as tall as wide: at most a seventh is cut off. */
 internal fun fillsScreen(screen: Float, shape: Float): Boolean = shape > 1.2f && screen / shape in 0.86f..1.17f
+
+/** Room for the status bar that stays the same while a sheet or the share window shows or hides it. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun Modifier.steadyStatusBar() = windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
 
 private val ShortRailGap = 6.dp
 

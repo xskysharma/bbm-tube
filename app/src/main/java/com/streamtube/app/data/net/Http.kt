@@ -25,11 +25,27 @@ object NetworkOptions {
     /** auto | off | a [DnsProvider]'s key */
     @Volatile var secureDns: String = "auto"
 
-    val proxied: Boolean get() = proxyType != "none" && proxyHost.isNotBlank() && proxyPort in 1..65535
+    /** The proxy waits until a video turns out to be blocked in this country. */
+    @Volatile private var onlyBlocked: Boolean = false
+    /** Such a video is open now. */
+    @Volatile private var detour: Boolean = false
+
+    private val ready: Boolean get() = proxyType != "none" && proxyHost.isNotBlank() && proxyPort in 1..65535
+    val proxied: Boolean get() = ready && (!onlyBlocked || detour)
+    /** Whether there is another way for a video that is blocked here. */
+    val canDetour: Boolean get() = ready && onlyBlocked && !detour
+
+    fun detour(on: Boolean) {
+        if (detour == on) return
+        detour = on
+        // Connections made the other way must not be used again.
+        if (ready && onlyBlocked) Http.client.connectionPool.evictAll()
+    }
 
     fun use(s: com.streamtube.app.data.prefs.AppSettings) {
         if (secureDns != s.secureDns) Http.dns.reset()
         ipv4Only = s.ipv4Only
+        onlyBlocked = s.proxyOnlyBlocked
         proxyType = s.proxyType
         proxyHost = s.proxyHost
         proxyPort = s.proxyPort
@@ -45,7 +61,7 @@ private object SettingsProxySelector : ProxySelector() {
     override fun select(uri: URI?): List<Proxy> {
         val host = NetworkOptions.proxyHost
         val port = NetworkOptions.proxyPort
-        if (host.isBlank() || port !in 1..65535) return system(uri)
+        if (!NetworkOptions.proxied) return system(uri)
         val type = when (NetworkOptions.proxyType) {
             "http" -> Proxy.Type.HTTP
             "socks" -> Proxy.Type.SOCKS

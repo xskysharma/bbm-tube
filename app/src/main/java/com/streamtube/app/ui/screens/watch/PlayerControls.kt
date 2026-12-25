@@ -591,6 +591,10 @@ fun PlayerControls(
                 Text(err, color = Color.White, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Spacer(Modifier.height(12.dp))
                 TextButton(onClick = { manager.retry() }) { Text("Retry", color = Color.White, fontWeight = FontWeight.SemiBold) }
+                if (com.streamtube.app.player.BLOCKED_HERE in err) {
+                    val actions = com.streamtube.app.ui.LocalActions.current
+                    TextButton(onClick = { actions.openSettings("network") }) { Text("Set up another route", color = Color.White, fontWeight = FontWeight.SemiBold) }
+                }
             }
         }
     }
