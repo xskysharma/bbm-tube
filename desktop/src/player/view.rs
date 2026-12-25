@@ -1039,6 +1039,8 @@ impl Render for PlayerView {
         // loading / error overlays
         if let Some(e) = error {
             let regional = blocked_here(&e);
+            let helper = !regional && !self.pip && ["yt-dlp not found", "yt-dlp could not be downloaded", "yt-dlp does not run"]
+                .iter().any(|msg| e.to_ascii_lowercase().contains(*msg));
             let query = video.as_ref().map(|v| v.title.trim().to_owned()).filter(|q| !q.is_empty());
             let find = regional && query.is_some() && !self.pip;
             let route = regional && !self.pip;
@@ -1059,7 +1061,7 @@ impl Render for PlayerView {
                     .child(icon("circle-alert").size_10().text_color(white()))
                     .when(regional && !mini, |d| d.child(div().text_color(white()).text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).child("Unavailable in your region")))
                     .child(div().text_color(hsla(0., 0., 1., 0.88)).text_center().max_w(px(520.)).text_sm()
-                        .child(playback_error_message(&e)))
+                        .child(if helper { String::from("Playback helper unavailable. Check yt-dlp in Settings, then retry this video.") } else { playback_error_message(&e) }))
                     .when(!mini, |d| {
                         d.child(
                             div().flex().flex_wrap().justify_center().gap_2().child(
@@ -1072,9 +1074,14 @@ impl Render for PlayerView {
                                     .text_color(black())
                                     .text_sm()
                                     .cursor_pointer()
-                                    .child(if find { translate("Find other uploads") } else { translate("Retry") })
+                                    .child(if helper { translate("Settings") } else if find { translate("Find other uploads") } else { translate("Retry") })
                                     .on_click(move |_, window, cx| {
                                         cx.stop_propagation();
+                                        if helper {
+                                            crate::ui::app::exit_fullscreen(window, cx);
+                                            navigate(Route::Settings, window, cx);
+                                            return;
+                                        }
                                         if find {
                                             crate::ui::app::exit_fullscreen(window, cx);
                                             navigate(Route::Search(query.clone().unwrap_or_default()), window, cx);
@@ -1770,6 +1777,7 @@ fn return_to_player(player: &Entity<Player>, window: &mut Window, cx: &mut App) 
 pub(crate) fn expand_button(player: Entity<Player>) -> impl IntoElement {
     div()
         .id("mini-expand")
+        .tooltip(|window, cx| component::tooltip::Tooltip::new(translate("Return to player")).build(window, cx))
         .p_1()
         .rounded_full()
         .cursor_pointer()
@@ -2346,6 +2354,10 @@ impl PlayerView {
                 .justify_center()
                 .size(if compact { px(32.) } else { px(40.) })
                 .rounded_full()
+                .border_1().border_color(hsla(0., 0., 1., 0.16))
+                .bg(linear_gradient(180.,
+                    linear_color_stop(hsla(0.63, 0.25, 0.19, 0.70), 0.),
+                    linear_color_stop(hsla(0.63, 0.25, 0.04, 0.74), 1.)))
                 .cursor_pointer()
                 .hover(|s| s.bg(hsla(0., 0., 1., 0.15)))
                 .child(icon(name).size(if compact { px(20.) } else { px(24.) }).text_color(white()))
