@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Loop
+import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.AspectRatio
@@ -124,6 +125,7 @@ fun PlayerSettingsSheet(
                         }
                         if (state.details?.captions?.isNotEmpty() == true) MenuRow(Icons.Outlined.Translate, "Translate captions", target?.let { com.streamtube.app.data.captions.CaptionTranslator.languageName(it) } ?: "Off", isLandscape) { page = Page.Translate }
                         if (state.audioTracks.size > 1) MenuRow(Icons.AutoMirrored.Outlined.VolumeUp, "Audio track", state.audioTracks.firstOrNull { it.id == state.selectedAudio }?.label ?: "Default", isLandscape) { page = Page.Audio }
+                        ToggleRow(Icons.Outlined.PlayCircleOutline, "Autoplay next video", settings.autoplayNext, isLandscape) { set(K.autoplayNext, it) }
                         ToggleRow(Icons.Outlined.Loop, "Loop video", state.loop, isLandscape) { manager.setLoop(it) }
                         if (state.current?.isLive != true) ToggleRow(Icons.Outlined.Headphones, "Audio only", state.audioOnly, isLandscape) { manager.setAudioOnly(it); onDismiss() }
                         ToggleRow(Icons.Outlined.GraphicEq, "Skip silence", settings.skipSilence, isLandscape) { set(K.skipSilence, it) }

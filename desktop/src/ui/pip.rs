@@ -30,15 +30,104 @@ pub struct PipView {
 /// Where the window was last: its bounds as GPUI gives them and its display, kept
 /// across openings and restarts.
 const BOUNDS_KEY: &str = "pip_window";
-const DEFAULT_SIZE: Size<Pixels> = Size { width: px(480.), height: px(270.) };
 const MIN_SIZE: Size<Pixels> = Size { width: px(256.), height: px(144.) };
+
+/// The three sizes the window has, smallest first.
+pub(crate) const SIZES: [(&str, f32); 3] = [("small", 336.), ("medium", 512.), ("large", 800.)];
+
+fn preset(name: &str) -> Size<Pixels> {
+    let w = SIZES.iter().find(|(n, _)| *n == name).map_or(SIZES[1].1, |(_, w)| *w);
+    size(px(w), px((w * 9. / 16.).round()))
+}
+
+/// The size after the one the window is nearest to now.
+fn next_size(width: f32) -> &'static str {
+    let at = SIZES.iter().enumerate().min_by(|a, b| (a.1.1 - width).abs().total_cmp(&(b.1.1 - width).abs())).map_or(0, |(i, _)| i);
+    SIZES[(at + 1) % SIZES.len()].0
+}
+
+/// The next window takes its size from Settings and its usual corner again.
+pub(crate) fn forget_bounds() {
+    crate::store::kv_set(BOUNDS_KEY, "");
+}
+
+/// Where the window goes when it changes to `to`: the corner nearest the display's own stays put.
+fn resized(b: Bounds<Pixels>, display: Bounds<Pixels>, to: Size<Pixels>) -> Bounds<Pixels> {
+    let mid = display.center();
+    let keep = |start: Pixels, old: Pixels, new: Pixels, mid: Pixels, lo: Pixels, hi: Pixels| {
+        let at = if start + old * 0.5 > mid { start + old - new } else { start };
+        at.min(hi - new).max(lo)
+    };
+    let d = display;
+    Bounds::new(
+        point(
+            keep(b.origin.x, b.size.width, to.width, mid.x, d.origin.x, d.origin.x + d.size.width),
+            keep(b.origin.y, b.size.height, to.height, mid.y, d.origin.y, d.origin.y + d.size.height),
+        ),
+        to,
+    )
+}
+
+/// Goes to the next of the three sizes and remembers it.
+fn cycle_size(window: &mut Window, cx: &mut App) {
+    let b = window.bounds();
+    let name = next_size(b.size.width.into());
+    crate::store::update_settings(|s| s.pip_size = name.into());
+    let to = window.display(cx).map_or(Bounds::new(b.origin, preset(name)), |d| resized(b, d.bounds(), preset(name)));
+    if to.origin == b.origin {
+        window.resize(to.size);
+        return;
+    }
+    #[cfg(windows)]
+    {
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn GetWindowRect(hwnd: isize, r: *mut [i32; 4]) -> i32;
+            fn SetWindowPos(hwnd: isize, after: isize, x: i32, y: i32, w: i32, h: i32, flags: u32) -> i32;
+        }
+        const SWP_NOZORDER_NOACTIVATE: u32 = 0x0014;
+        let scale = window.scale_factor();
+        let step = |v: Pixels| (f32::from(v) * scale).round() as i32;
+        let (dx, dy) = (step(to.origin.x - b.origin.x), step(to.origin.y - b.origin.y));
+        let (dw, dh) = (step(to.size.width - b.size.width), step(to.size.height - b.size.height));
+        if let Ok(RawWindowHandle::Win32(w)) = HasWindowHandle::window_handle(window).map(|h| h.as_raw()) {
+            let hwnd = w.hwnd.get();
+            // later, not here: Windows calls straight back into GPUI, which is busy with this click
+            cx.spawn(async move |_| {
+                let mut r = [0i32; 4];
+                // SAFETY: plain Win32 calls; a handle that is gone by now only makes them fail
+                unsafe {
+                    if GetWindowRect(hwnd, &mut r) != 0 {
+                        SetWindowPos(hwnd, 0, r[0] + dx, r[1] + dy, r[2] - r[0] + dw, r[3] - r[1] + dh, SWP_NOZORDER_NOACTIVATE);
+                    }
+                }
+            })
+            .detach();
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        // other systems can't move a window that is open: it comes back at its new place
+        let auto = auto_opened(cx);
+        close(window, cx);
+        store_bounds(to, window.display(cx).and_then(|d| d.uuid().ok()).map(|id| id.to_string()));
+        cx.defer(move |cx| {
+            open_pip(cx, true);
+            cx.set_global(AutoOpened(auto));
+        });
+    }
+}
 
 fn save_bounds(window: &Window, cx: &App) {
     let b = window.bounds();
     if b.size.width < MIN_SIZE.width || b.size.height < MIN_SIZE.height {
         return;
     }
-    let display = window.display(cx).and_then(|d| d.uuid().ok()).map(|id| id.to_string());
+    store_bounds(b, window.display(cx).and_then(|d| d.uuid().ok()).map(|id| id.to_string()));
+}
+
+fn store_bounds(b: Bounds<Pixels>, display: Option<String>) {
     let v = serde_json::json!({
         "x": f32::from(b.origin.x), "y": f32::from(b.origin.y),
         "w": f32::from(b.size.width), "h": f32::from(b.size.height),
@@ -65,7 +154,7 @@ fn saved_bounds(cx: &App) -> Option<(Bounds<Pixels>, DisplayId)> {
 
 /// The bottom right corner of the primary display.
 fn default_bounds(cx: &App) -> Bounds<Pixels> {
-    let size = DEFAULT_SIZE;
+    let size = preset(&crate::store::settings_snapshot().pip_size);
     let origin = cx
         .primary_display()
         .map(|d| {
@@ -318,6 +407,12 @@ impl PipView {
             close(window, cx);
             return;
         }
+        if k == "s" && !m.shift {
+            if !ev.is_held {
+                cycle_size(window, cx);
+            }
+            return;
+        }
         let key = match ev.keystroke.key_char.as_deref() {
             Some(c @ ("-" | "+" | "<" | ">")) => c,
             _ => k,
@@ -397,6 +492,22 @@ impl Render for PipView {
                     )
                     .child(
                         div()
+                            .id("pip-size")
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(32.))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(hsla(0., 0., 1., 0.15)))
+                            .tooltip(|window, cx| component::tooltip::Tooltip::new(crate::i18n::t("Next size")).build(window, cx))
+                            .child(icon("scaling").size_4().text_color(white()))
+                            .on_click(|_, window, cx| {
+                                cx.stop_propagation();
+                                cycle_size(window, cx);
+                            }),
+                    )
+                    .child(
+                        div()
                             .id("pip-close")
                             .flex()
                             .items_center()
@@ -412,5 +523,36 @@ impl Render for PipView {
                     ),
             )
             .children(menu)
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::{MIN_SIZE, next_size, preset, resized};
+    use gpui_kit::{Bounds, Pixels, point, px, size};
+
+    fn b(x: f32, y: f32, w: f32, h: f32) -> Bounds<Pixels> {
+        Bounds::new(point(px(x), px(y)), size(px(w), px(h)))
+    }
+
+    #[test]
+    fn three_sizes_go_round_from_any_width() {
+        assert_eq!(next_size(336.), "medium");
+        assert_eq!(next_size(500.), "large");
+        assert_eq!(next_size(2000.), "small");
+        assert!(preset("small").width < preset("medium").width && preset("medium").width < preset("large").width);
+        assert!(preset("small").width >= MIN_SIZE.width && preset("small").height >= MIN_SIZE.height);
+        assert_eq!(preset("an old value"), preset("medium"));
+    }
+
+    #[test]
+    fn the_nearest_corner_stays_and_nothing_leaves_the_display() {
+        let screen = b(0., 0., 1920., 1080.);
+        let grown = resized(b(1560., 819., 336., 189.), screen, preset("large"));
+        assert_eq!((grown.right(), grown.bottom()), (px(1896.), px(1008.)));
+        assert_eq!(resized(b(20., 30., 336., 189.), screen, preset("large")).origin, point(px(20.), px(30.)));
+        let small = b(0., 0., 1024., 600.);
+        let r = resized(b(400., 300., 512., 288.), small, preset("large"));
+        assert!(r.left() >= px(0.) && r.right() <= px(1024.) && r.top() >= px(0.) && r.bottom() <= px(600.));
     }
 }

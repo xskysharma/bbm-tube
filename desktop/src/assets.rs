@@ -20,12 +20,59 @@ const EXTRA: &[(&str, &str)] = &[
     ("icons/trash-2.svg", r#"<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>"#),
 ];
 
+/// The stitched icons, drawn like the logo.
+const WOVEN: &[(&str, &[u8])] = &[
+    ("about", include_bytes!("../assets/woven/about.webp")),
+    ("account", include_bytes!("../assets/woven/account.webp")),
+    ("backup", include_bytes!("../assets/woven/backup.webp")),
+    ("bells", include_bytes!("../assets/woven/bells.webp")),
+    ("captions", include_bytes!("../assets/woven/captions.webp")),
+    ("content", include_bytes!("../assets/woven/content.webp")),
+    ("dearrow", include_bytes!("../assets/woven/dearrow.webp")),
+    ("downloads", include_bytes!("../assets/woven/downloads.webp")),
+    ("engine", include_bytes!("../assets/woven/engine.webp")),
+    ("fashion", include_bytes!("../assets/woven/fashion.webp")),
+    ("favorites", include_bytes!("../assets/woven/favorites.webp")),
+    ("gaming", include_bytes!("../assets/woven/gaming.webp")),
+    ("general", include_bytes!("../assets/woven/general.webp")),
+    ("gestures", include_bytes!("../assets/woven/gestures.webp")),
+    ("history", include_bytes!("../assets/woven/history.webp")),
+    ("home", include_bytes!("../assets/woven/home.webp")),
+    ("later", include_bytes!("../assets/woven/later.webp")),
+    ("learning", include_bytes!("../assets/woven/learning.webp")),
+    ("library", include_bytes!("../assets/woven/library.webp")),
+    ("liked", include_bytes!("../assets/woven/liked.webp")),
+    ("listen", include_bytes!("../assets/woven/listen.webp")),
+    ("live", include_bytes!("../assets/woven/live.webp")),
+    ("movies", include_bytes!("../assets/woven/movies.webp")),
+    ("music", include_bytes!("../assets/woven/music.webp")),
+    ("network", include_bytes!("../assets/woven/network.webp")),
+    ("news", include_bytes!("../assets/woven/news.webp")),
+    ("offline", include_bytes!("../assets/woven/offline.webp")),
+    ("player", include_bytes!("../assets/woven/player.webp")),
+    ("playlists", include_bytes!("../assets/woven/playlists.webp")),
+    ("podcasts", include_bytes!("../assets/woven/podcasts.webp")),
+    ("privacy", include_bytes!("../assets/woven/privacy.webp")),
+    ("ryd", include_bytes!("../assets/woven/ryd.webp")),
+    ("search", include_bytes!("../assets/woven/search.webp")),
+    ("settings", include_bytes!("../assets/woven/settings.webp")),
+    ("shorts", include_bytes!("../assets/woven/shorts.webp")),
+    ("sponsorblock", include_bytes!("../assets/woven/sponsorblock.webp")),
+    ("sports", include_bytes!("../assets/woven/sports.webp")),
+    ("subscriptions", include_bytes!("../assets/woven/subscriptions.webp")),
+    ("trending", include_bytes!("../assets/woven/trending.webp")),
+    ("window", include_bytes!("../assets/woven/window.webp")),
+];
+
 pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
         if path == "brand/logo.png" {
             return Ok(Some(Cow::Borrowed(include_bytes!("../assets/logo.png"))));
+        }
+        if let Some(name) = path.strip_prefix("woven/").and_then(|n| n.strip_suffix(".webp")) {
+            return Ok(WOVEN.iter().find(|(n, _)| *n == name).map(|(_, bytes)| Cow::Borrowed(*bytes)));
         }
         if let Some((_, body)) = EXTRA.iter().find(|(p, _)| *p == path) {
             return Ok(Some(Cow::Owned(format!("{SVG_HEAD}{body}</svg>").into_bytes())));

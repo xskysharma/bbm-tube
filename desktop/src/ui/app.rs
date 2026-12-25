@@ -3171,6 +3171,7 @@ impl AppView {
                     false,
                 ),
                 JobStatus::Failed(e) => (tf!("Failed: {0}", e), rgb(0xff4e45).into(), false),
+                JobStatus::Paused => (t("Paused").into(), p.text2, false),
                 JobStatus::Cancelled => (t("Cancelled").into(), p.text2, false),
             };
             let done_path = if let JobStatus::Done(pth) = &j.status { Some(pth.clone()) } else { None };
@@ -3779,7 +3780,7 @@ impl AppView {
                             .rounded_l_full()
                             .border_1()
                             .border_color(p.border)
-                            .bg(if p.dark { rgb(0x121212).into() } else { p.bg })
+                            .bg(if p.dark { hsla(0., 0., 0., 0.28) } else { hsla(0., 0., 1., 0.7) })
                             // a long query scrolls inside the box instead of widening it (#574)
                             .min_w_0()
                             .overflow_hidden()
@@ -4071,9 +4072,9 @@ impl AppView {
                         .px_1()
                         .rounded_xl()
                         .cursor_pointer()
-                        .when(active, |d| d.bg(p.chip))
-                        .hover(move |s| s.bg(p.hover))
-                        .child(icon(ic).size_5().text_color(if active { p.accent } else { p.text }))
+                        .when(active, |d| d.bg(p.wash(0.34)))
+                        .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
+                        .child(crate::ui::woven(ic, rems(2.)))
                         .child(div().w_full().truncate().text_center().text_size(px(10.)).text_color(p.text).child(t(label))),
                     r,
                     None,
@@ -4088,11 +4089,11 @@ impl AppView {
                 .w(px(COLLAPSED_SIDEBAR_WIDTH))
                 .px_1()
                 .pt_1()
-                .child(rail("r-home", "house", "Home", Route::Home, route == Route::Home, cx))
-                .when(!s.hide_shorts, |d| d.child(rail("r-shorts", "zap", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)))
-                .child(rail("r-subs", "tv", "Subscriptions", Route::Subscriptions, route == Route::Subscriptions, cx))
-                .child(rail("r-you", "circle-user", "You", Route::Library, route == Route::Library, cx))
-                .child(rail("r-dl", "download", "Downloads", Route::Downloads, route == Route::Downloads, cx))
+                .child(rail("r-home", "home", "Home", Route::Home, route == Route::Home, cx))
+                .when(!s.hide_shorts, |d| d.child(rail("r-shorts", "shorts", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)))
+                .child(rail("r-subs", "subscriptions", "Subscriptions", Route::Subscriptions, route == Route::Subscriptions, cx))
+                .child(rail("r-you", "library", "You", Route::Library, route == Route::Library, cx))
+                .child(rail("r-dl", "downloads", "Downloads", Route::Downloads, route == Route::Downloads, cx))
                 .into_any_element();
         }
         // one row: icon (or avatar) + label, YouTube-like density
@@ -4102,21 +4103,20 @@ impl AppView {
                 .flex()
                 .flex_none()
                 .items_center()
-                .gap_5()
-                .px_3()
-                .h(rems(2.375))
-                .rounded_lg()
+                .gap_3()
+                .pl_2()
+                .pr_3()
+                .h(rems(2.625))
+                .rounded_xl()
                 .cursor_pointer()
                 .text_sm()
                 .text_color(p.text)
-                .when(active, |d| d.bg(p.chip).font_weight(FontWeight::MEDIUM))
-                .hover(move |s| s.bg(p.hover))
-                .child(div().flex().flex_none().items_center().justify_center().size(rems(1.5)).child(lead))
+                .when(active, |d| d.bg(p.wash(0.34)).font_weight(FontWeight::SEMIBOLD))
+                .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
+                .child(div().flex().flex_none().items_center().justify_center().size(rems(1.875)).child(lead))
                 .child(div().flex_1().min_w_0().truncate().child(label))
         };
-        let ic = |name: &str, active: bool| -> AnyElement {
-            icon(name).size_5().text_color(if active { p.accent } else { p.text }).into_any_element()
-        };
+        let ic = |name: &str, _active: bool| -> AnyElement { crate::ui::woven(name, rems(1.75)).into_any_element() };
         let entry = |id: &'static str, name: &'static str, label: &str, r: Route, active: bool, cx: &mut Context<Self>| {
             Self::bind_sidebar_nav(row(id.into(), ic(name, active), t(label).to_string(), active), r, None, cx)
         };
@@ -4146,9 +4146,9 @@ impl AppView {
             .pt_1()
             .pb_4()
             .overflow_y_scroll()
-            .child(entry("s-home", "house", "Home", Route::Home, route == Route::Home, cx))
-            .when(!s.hide_shorts, |d| d.child(entry("s-shorts", "zap", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)))
-            .child(entry("s-subs", "tv", "Subscriptions", Route::Subscriptions, route == Route::Subscriptions, cx))
+            .child(entry("s-home", "home", "Home", Route::Home, route == Route::Home, cx))
+            .when(!s.hide_shorts, |d| d.child(entry("s-shorts", "shorts", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)))
+            .child(entry("s-subs", "subscriptions", "Subscriptions", Route::Subscriptions, route == Route::Subscriptions, cx))
             .child(sep())
             .child(Self::bind_sidebar_nav(
                 heading("You").id("s-you").cursor_pointer().rounded_lg().h(rems(2.375)).hover(move |s| s.bg(p.hover)).child(icon("chevron-right").size_4().text_color(p.text)),
@@ -4157,7 +4157,7 @@ impl AppView {
                 cx,
             ))
             .child(entry("s-hist", "history", "History", Route::History, route == Route::History, cx))
-            .child(entry("s-pl", "list-video", "Playlists", Route::Library, route == Route::Library, cx));
+            .child(entry("s-pl", "playlists", "Playlists", Route::Library, route == Route::Library, cx));
         let incognito = crate::incognito::active();
         let SidebarData { playlists, subs, .. } = if incognito {
             SidebarData { key: 0, playlists: Vec::new(), subs: Vec::new() }
@@ -4168,7 +4168,7 @@ impl AppView {
         let favorites = self.yt_playlists.as_deref().and_then(account_favorites);
         for pl in playlists {
             let watch_later = pl.name == "Watch later";
-            let name = if watch_later { "clock" } else { "bookmark" };
+            let name = if watch_later { "later" } else { "favorites" };
             let target = match (watch_later, account, favorites) {
                 (true, true, _) => Route::Playlist("WL".into()),
                 (false, true, Some(playlist)) if pl.name == "Favorites" => Route::Playlist(playlist.id.clone()),
@@ -4185,9 +4185,9 @@ impl AppView {
         if account {
             let liked = Route::Playlist("LL".into());
             let active = route == liked;
-            col = col.child(entry("s-account-liked", "thumbs-up", "Liked videos", liked, active, cx));
+            col = col.child(entry("s-account-liked", "liked", "Liked videos", liked, active, cx));
         }
-        col = col.child(entry("s-dl", "download", "Downloads", Route::Downloads, route == Route::Downloads, cx));
+        col = col.child(entry("s-dl", "downloads", "Downloads", Route::Downloads, route == Route::Downloads, cx));
 
         if !subs.is_empty() {
             const SHOWN: usize = 7;
@@ -4243,11 +4243,11 @@ impl AppView {
         }
         if !s.hide_explore {
             col = col.child(sep()).child(heading("Explore"));
-            let icons = ["music", "gamepad-2", "newspaper", "trophy", "radio", "shirt", "lightbulb"];
+            let icons = ["music", "gaming", "news", "sports", "live", "fashion", "learning"];
             for (i, (name, _)) in innertube::EXPLORE.iter().enumerate() {
                 let active = route == Route::Explore(i);
                 col = col.child(Self::bind_sidebar_nav(
-                    row(SharedString::from(format!("s-ex-{i}")), ic(icons.get(i).copied().unwrap_or("compass"), active), t(name).to_string(), active),
+                    row(SharedString::from(format!("s-ex-{i}")), ic(icons.get(i).copied().unwrap_or("trending"), active), t(name).to_string(), active),
                     Route::Explore(i),
                     None,
                     cx,

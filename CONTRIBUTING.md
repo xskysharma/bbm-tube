@@ -11,7 +11,7 @@ Security problems go by the way described in [SECURITY.md](SECURITY.md).
 ## Change the code
 
 1. Fork the repository and make a branch from `main`.
-2. Build and test as described in the [README](README.md#build-it-yourself).
+2. Build and test as described in the [build instructions](BUILD.md).
 3. Keep a pull request to one subject, and add a test where it makes sense.
 
 Tests whose names start with `Live` talk to YouTube and can fail for reasons outside the app.

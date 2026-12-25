@@ -34,6 +34,10 @@ pub struct Pal {
     pub text2: Hsla,
     pub text3: Hsla,
     pub accent: Hsla,
+    /// The other end of the accent's gradients: a neighbouring hue, a little softer
+    pub accent2: Hsla,
+    /// Text and icons on the accent colour: black or white, whichever reads better
+    pub on_accent: Hsla,
     pub link: Hsla,
     pub chip: Hsla,
     pub chip_active_bg: Hsla,
@@ -58,7 +62,7 @@ impl Pal {
         let clear = |o: f32| if self.dark { hsla(0., 0., 1., o) } else { hsla(0., 0., 1., 0.45 + o) };
         self.bg = if self.dark { rgb(0x101014).into() } else { rgb(0xf7f7fa).into() };
         self.pane = hsla(0., 0., 0., 0.);
-        self.glow = self.bg.blend(self.accent.opacity(if self.dark { 0.26 } else { 0.22 }));
+        self.glow = self.bg.blend(self.accent.opacity(if self.dark { 0.17 } else { 0.16 }));
         self.surface = clear(0.08);
         self.chip = clear(0.11);
         self.hover = if self.dark { hsla(0., 0., 1., 0.17) } else { hsla(0., 0., 0., 0.09) };
@@ -74,8 +78,43 @@ impl Pal {
     }
 
     pub fn from_settings(dark: bool, s: &crate::store::Settings) -> Self {
-        let p = Self::new(dark, s.accent);
+        let p = Self::new(dark, s.accent).tinted();
         if s.glass_theme { p.glass() } else { p }
+    }
+
+    /// Surfaces that carry a breath of the accent colour instead of plain grey.
+    fn tinted(mut self) -> Self {
+        let a = self.accent;
+        let mix = |c: Hsla, o: f32| c.blend(a.opacity(o));
+        if self.dark {
+            self.bg = mix(rgb(0x0b0b0f).into(), 0.012);
+            self.surface = mix(rgb(0x18181d).into(), 0.045);
+            self.surface2 = mix(rgb(0x1e1e24).into(), 0.04);
+            self.chip = mix(rgb(0x222228).into(), 0.05);
+            self.hover = mix(rgb(0x303038).into(), 0.08);
+            self.border = mix(rgb(0x2c2c34).into(), 0.08);
+            self.text2 = rgb(0xb4b4bd).into();
+            self.text3 = rgb(0x85858f).into();
+        } else {
+            self.bg = mix(rgb(0xfcfcfe).into(), 0.012);
+            self.surface = mix(rgb(0xf3f3f6).into(), 0.03);
+            self.chip = mix(rgb(0xeeeef2).into(), 0.04);
+            self.hover = mix(rgb(0xe3e3e9).into(), 0.06);
+            self.border = mix(rgb(0xdedee5).into(), 0.05);
+        }
+        self.pane = self.bg;
+        self.glow = self.bg;
+        self
+    }
+
+    /// The accent's gradient, for what is chosen, switched on or under way.
+    pub fn sheen(&self) -> Background {
+        linear_gradient(100., linear_color_stop(self.accent, 0.), linear_color_stop(self.accent2, 1.))
+    }
+
+    /// The same gradient as a light wash behind text in the page's own colour.
+    pub fn wash(&self, strength: f32) -> Background {
+        linear_gradient(100., linear_color_stop(self.accent.opacity(strength), 0.), linear_color_stop(self.accent2.opacity(strength * 0.35), 1.))
     }
 
     pub fn new(dark: bool, accent: u32) -> Self {
@@ -93,6 +132,8 @@ impl Pal {
                 text2: rgb(0xaaaaaa).into(),
                 text3: rgb(0x717171).into(),
                 accent: rgb(accent).into(),
+                accent2: companion(rgb(accent).into()),
+                on_accent: on_color(accent),
                 link: rgb(0x3ea6ff).into(),
                 chip: rgb(0x272727).into(),
                 chip_active_bg: rgb(0xf1f1f1).into(),
@@ -113,6 +154,8 @@ impl Pal {
                 text2: rgb(0x606060).into(),
                 text3: rgb(0x909090).into(),
                 accent: rgb(accent).into(),
+                accent2: companion(rgb(accent).into()),
+                on_accent: on_color(accent),
                 link: rgb(0x065fd4).into(),
                 chip: rgb(0xf2f2f2).into(),
                 chip_active_bg: rgb(0x0f0f0f).into(),
@@ -121,6 +164,23 @@ impl Pal {
             }
         }
     }
+}
+
+/// A neighbouring hue for the accent's gradients: reds go towards rose, the others further round.
+fn companion(c: Hsla) -> Hsla {
+    let deg = c.h * 360.;
+    let to = if !(70. ..=330.).contains(&deg) { deg - 22. } else { deg + 28. };
+    hsla(to.rem_euclid(360.) / 360., c.s * 0.92, (c.l + 0.06).min(0.72), 1.)
+}
+
+fn on_color(c: u32) -> Hsla {
+    let lin = |v: u32| {
+        let v = (v & 0xff) as f32 / 255.;
+        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    };
+    let l = 0.2126 * lin(c >> 16) + 0.7152 * lin(c >> 8) + 0.0722 * lin(c);
+    // the same rule the contrast guidelines use, leaning to white, which suits vivid colours
+    if 1.05 / (l + 0.05) >= 2.6 { hsla(0., 0., 1., 1.) } else { hsla(0., 0., 0.07, 1.) }
 }
 
 pub fn pal(cx: &App) -> Pal {
@@ -166,6 +226,30 @@ pub fn apply_theme(window: Option<&mut Window>, cx: &mut App) {
 /// (it doesn't inherit the parent's), so one without stays invisible.
 pub fn icon(name: &str) -> Svg {
     svg().path(SharedString::from(format!("icons/{name}.svg"))).flex_none().size_5()
+}
+
+/// One of the stitched icons, which look like the logo.
+pub fn woven(name: &str, size: impl Into<Length> + Clone) -> Img {
+    img(SharedString::from(format!("woven/{name}.webp"))).size(size).flex_none()
+}
+
+/// The stitched icon that means the same as a line icon, where there is one.
+fn woven_for(icon: &str) -> Option<&'static str> {
+    Some(match icon {
+        "download" => "downloads",
+        "history" => "history",
+        "tv" => "subscriptions",
+        "clock" => "later",
+        "bookmark" => "favorites",
+        "list-video" | "list-music" => "playlists",
+        "circle-alert" | "wifi-off" => "offline",
+        "search" => "search",
+        "zap" => "shorts",
+        "music" => "music",
+        "radio" => "live",
+        "bell" => "bells",
+        _ => return None,
+    })
 }
 
 // ───────────────────────── background work ─────────────────────────
@@ -337,17 +421,28 @@ pub fn pill(id: impl Into<ElementId>, icon_name: Option<&str>, label: impl Into<
 }
 
 pub fn chip(id: impl Into<ElementId>, label: impl Into<SharedString>, active: bool, cx: &App) -> Stateful<Div> {
+    chip_with(id, None, label, active, cx)
+}
+
+/// A chip with a stitched icon in front of its text.
+pub fn chip_with(id: impl Into<ElementId>, art: Option<&str>, label: impl Into<SharedString>, active: bool, cx: &App) -> Stateful<Div> {
     let p = pal(cx);
     div()
         .id(id.into())
+        .flex()
+        .items_center()
+        .gap_2()
         .flex_none()
-        .px_3()
-        .py_1p5()
-        .rounded_lg()
+        .px_4()
+        .h(rems(2.25))
+        .rounded_full()
+        .border_1()
+        .border_color(if active { hsla(0., 0., 1., 0.) } else { p.border })
+        .when_some(art, |d, name| d.pl_2().child(woven(name, rems(1.5))))
         .text_sm()
         .font_weight(FontWeight::MEDIUM)
         .cursor_pointer()
-        .when(active, |d| d.bg(p.chip_active_bg).text_color(p.chip_active_fg))
+        .when(active, |d| d.bg(p.sheen()).text_color(p.on_accent))
         .when(!active, move |d| d.bg(p.chip).text_color(p.text).hover(move |s| s.bg(p.hover)).active(move |s| s.bg(p.pressed())))
         .child(label.into())
 }
@@ -393,7 +488,10 @@ pub fn empty_state(icon_name: &str, title: &str, subtitle: &str, cx: &App) -> Di
         .gap_3()
         .py_20()
         .w_full()
-        .child(icon(icon_name).size_16().text_color(p.text3))
+        .map(|d| match woven_for(icon_name) {
+            Some(name) => d.child(woven(name, px(84.))),
+            None => d.child(icon(icon_name).size_16().text_color(p.text3)),
+        })
         .child(div().text_xl().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(crate::i18n::t(title).to_string()))
         .child(div().text_sm().text_color(p.text2).max_w(px(480.)).text_center().child(subtitle.to_string()))
 }
@@ -527,6 +625,16 @@ pub fn wordmark(cx: &App) -> Div {
 mod tests {
     use super::rem_size_for_scale;
     use gpui_kit::px;
+
+    #[test]
+    fn text_on_every_accent_is_readable() {
+        for &c in crate::ui::app_icon::ACCENTS.iter() {
+            let on = super::on_color(c);
+            assert!(on.l > 0.9 || on.l < 0.1);
+            let two = super::companion(gpui_kit::rgb(c).into());
+            assert!((0. ..=1.).contains(&two.h) && two.l <= 0.72);
+        }
+    }
 
     #[test]
     fn rem_size_clamps_and_scales_base_16() {

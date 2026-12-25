@@ -22,18 +22,18 @@ enum Section {
 }
 
 const SECTIONS: &[(Section, &str, &str)] = &[
-    (Section::General, "General", "palette"),
-    (Section::Player, "Player", "circle-play"),
-    (Section::Premium, "Premium features", "sparkles"),
-    (Section::Tweaks, "Tweaks", "sliders-horizontal"),
-    (Section::SponsorBlock, "SponsorBlock & DeArrow", "shield-check"),
-    (Section::Content, "Content filters", "funnel"),
-    (Section::Subscriptions, "Subscriptions", "tv"),
-    (Section::Privacy, "Privacy", "lock"),
+    (Section::General, "General", "general"),
+    (Section::Player, "Player", "player"),
+    (Section::Premium, "Premium features", "favorites"),
+    (Section::Tweaks, "Tweaks", "gestures"),
+    (Section::SponsorBlock, "SponsorBlock & DeArrow", "sponsorblock"),
+    (Section::Content, "Content filters", "content"),
+    (Section::Subscriptions, "Subscriptions", "subscriptions"),
+    (Section::Privacy, "Privacy", "privacy"),
     (Section::Network, "Backend & network", "network"),
-    (Section::Downloads, "Downloads", "download"),
-    (Section::Data, "Import / export", "database"),
-    (Section::About, "About", "info"),
+    (Section::Downloads, "Downloads", "downloads"),
+    (Section::Data, "Import / export", "backup"),
+    (Section::About, "About", "about"),
 ];
 
 pub struct SettingsPage {
@@ -215,7 +215,7 @@ fn after_change(id: &str, window: &mut Window, cx: &mut App) {
 
 fn card(cx: &App) -> Div {
     let p = pal(cx);
-    div().flex().flex_col().rounded_xl().bg(p.surface).px_5().py_2().when(p.glow != p.bg, |d| d.border_1().border_color(p.border))
+    div().flex().flex_col().rounded_2xl().bg(p.surface).px_5().py_2().when(p.glow != p.bg, |d| d.border_1().border_color(p.border))
 }
 
 thread_local! {
@@ -363,8 +363,8 @@ fn switch(id: &'static str, on: bool, set: fn(&mut Settings, bool), cx: &App) ->
         .h(rems(1.375))
         .rounded_full()
         .cursor_pointer()
-        .bg(if on { p.accent } else { p.hover })
-        .child(div().absolute().top(rems(0.1875)).left(if on { rems(1.3125) } else { rems(0.1875) }).size(rems(1.)).rounded_full().bg(white()))
+        .map(|d| if on { d.bg(p.sheen()) } else { d.bg(p.hover) })
+        .child(div().absolute().top(rems(0.1875)).left(if on { rems(1.3125) } else { rems(0.1875) }).size(rems(1.)).rounded_full().bg(if on { p.on_accent } else { white() }))
         .on_click(move |_, window, cx| {
             store::update_settings(|s| set(s, !on));
             after_change(id, window, cx);
@@ -388,7 +388,7 @@ fn segmented<T: PartialEq + Clone + 'static>(id: &'static str, options: &[(T, &s
                 .rounded_md()
                 .cursor_pointer()
                 .text_sm()
-                .when(active, |d| d.bg(p.accent).text_color(white()).font_weight(FontWeight::MEDIUM))
+                .when(active, |d| d.bg(p.sheen()).text_color(p.on_accent).font_weight(FontWeight::MEDIUM))
                 .when(!active, |d| d.text_color(p.text).hover(move |s| s.bg(p.hover)))
                 .child(t(label).to_string())
                 .on_click(move |_, window, cx| {
@@ -905,6 +905,12 @@ impl SettingsPage {
                 "Picture-in-picture above other apps",
                 "",
                 switch("pip-always-on-top", s.pip_always_on_top, |s, v| s.pip_always_on_top = v, cx),
+                cx,
+            ))
+            .child(row(
+                "Picture-in-picture size",
+                "The button on the window, or S, goes to the next size. You can also drag its edges",
+                segmented("pip-size", &[("small".to_string(), "Small"), ("medium".to_string(), "Medium"), ("large".to_string(), "Large")], s.pip_size.clone(), |s, v| { s.pip_size = v; crate::ui::pip::forget_bounds(); }, cx),
                 cx,
             ))
             .child(row(
@@ -1631,14 +1637,14 @@ impl Render for SettingsPage {
                     .items_center()
                     .gap_3()
                     .px_3()
-                    .h_10()
-                    .rounded_lg()
+                    .h(rems(2.875))
+                    .rounded_xl()
                     .cursor_pointer()
                     .text_sm()
                     .text_color(p.text)
-                    .when(active, |d| d.bg(p.chip).font_weight(FontWeight::SEMIBOLD))
-                    .hover(move |s| s.bg(p.hover))
-                    .child(icon(ic).size_5().text_color(if active { p.accent } else { p.text }))
+                    .when(active, |d| d.bg(p.wash(0.34)).font_weight(FontWeight::SEMIBOLD))
+                    .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
+                    .child(woven(ic, rems(2.)))
                     .child(t(name).to_string())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.section = sec;
@@ -1697,7 +1703,7 @@ impl Render for SettingsPage {
             Section::Data => self.data(cx),
             Section::About => self.about(cx),
         };
-        let title = SECTIONS.iter().find(|s| s.0 == self.section).map(|s| t(s.1)).unwrap_or("");
+        let (title, art) = SECTIONS.iter().find(|s| s.0 == self.section).map(|s| (t(s.1), s.2)).unwrap_or(("", "settings"));
         page_scroll("settings-scroll", &self.scroll).child(
             div().flex().justify_center().gap_8().px_6().pt_6().pb_24().child(nav).child(
                 div()
@@ -1706,7 +1712,7 @@ impl Render for SettingsPage {
                     .gap_4()
                     .flex_1().max_w(rems(53.75))
                     .min_w_0()
-                    .child(section_title(title, cx).text_2xl())
+                    .child(div().flex().items_center().gap_4().child(woven(art, rems(3.25))).child(section_title(title, cx).text_3xl()))
                     .child(content),
             ),
         )

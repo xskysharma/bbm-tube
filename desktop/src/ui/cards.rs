@@ -477,8 +477,10 @@ fn hover_backdrop(cx: &App) -> impl IntoElement {
         .bottom(px(-8.))
         .left(px(-8.))
         .right(px(-8.))
-        .rounded_xl()
-        .bg(p.surface)
+        .rounded_3xl()
+        .bg(p.wash(0.20))
+        .border_1()
+        .border_color(p.accent.opacity(0.35))
         .invisible()
         .group_hover("card", |s| s.visible())
 }
@@ -595,7 +597,7 @@ pub fn video_card(v: &VideoItem, width: Pixels, show_channel: bool, cx: &mut App
             navigate(route.clone(), window, cx)
         })
         .child(hover_backdrop(cx))
-        .child(thumbnail(v, thumb, width, h, px(12.), cx))
+        .child(thumbnail(v, thumb, width, h, px(16.), cx))
         .when(s.hide_button_on_cards, |d| d.child(hide_button(SharedString::from(format!("vh-{}", v.id)), v, cx)))
         .child(
             div()

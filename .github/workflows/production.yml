@@ -2,7 +2,8 @@ name: BBM-Tube release checks
 on:
   workflow_dispatch:
   push:
-    branches: [bbm-release-105, bbm-launch-105]
+    branches: [main, v1.0.6]
+    paths: ["app/**", "gradle/**", "*.kts", ".github/workflows/production.yml"]
 permissions:
   contents: read
 jobs:
@@ -23,57 +24,44 @@ jobs:
           printf '\ndistributionSha256Sum=%s\n' "$digest" >> gradle/wrapper/gradle-wrapper.properties
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
           chmod +x gradlew
-          ./gradlew --no-daemon --max-workers=2 -PunsignedForOfflineSigning :app:assembleRelease
-          cp app/build/outputs/apk/release/app-release-unsigned.apk unsigned.apk
-          test -s app/build/outputs/mapping/release/mapping.txt
+          ./gradlew --no-daemon --max-workers=2 -PunsignedForOfflineSigning :app:assemblePhoneRelease :app:assembleTvRelease
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          "$tools/zipalign" -c -P 16 4 unsigned.apk
-          "$tools/aapt" dump badging unsigned.apk > info.txt
-          grep -F "package: name='app.bbmtube.player' versionCode='106' versionName='1.0.5'" info.txt
-          ! grep -q 'application-debuggable' info.txt || exit 1
-          grep 'native-code:' info.txt
-          "$tools/aapt" dump xmltree unsigned.apk AndroidManifest.xml > manifest.txt
-          grep -F 'android.intent.category.LEANBACK_LAUNCHER' manifest.txt
-          grep -F 'android.software.leanback' manifest.txt
-          grep -F 'android.hardware.touchscreen' manifest.txt
-          sha256sum unsigned.apk > SHA256SUMS
+          version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -1)
+          for device in phone tv; do
+            apk=unsigned-$device.apk
+            cp "app/build/outputs/apk/$device/release/app-$device-release-unsigned.apk" "$apk"
+            test -s "app/build/outputs/mapping/${device}Release/mapping.txt"
+            "$tools/zipalign" -c -P 16 4 "$apk"
+            "$tools/aapt" dump badging "$apk" > "info-$device.txt"
+            "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "manifest-$device.txt"
+            grep -F "versionName='$version'" "info-$device.txt"
+            grep 'native-code:' "info-$device.txt"
+            ! grep -q 'application-debuggable' "info-$device.txt" || exit 1
+          done
+          grep -F "package: name='app.bbmtube.player'" info-phone.txt
+          grep -F "package: name='app.bbmtube.tv'" info-tv.txt
+          grep -F 'android.intent.category.LEANBACK_LAUNCHER' manifest-tv.txt
+          grep -F 'android.software.leanback' manifest-tv.txt
+          grep -F 'android.hardware.touchscreen' manifest-tv.txt
+          sha256sum unsigned-*.apk > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: unsigned-105
+          name: unsigned
           retention-days: 3
           path: |
-            unsigned.apk
+            unsigned-*.apk
             SHA256SUMS
-            info.txt
-            manifest.txt
+            info-*.txt
+            manifest-*.txt
           if-no-files-found: error
       - name: Android regression tests
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest --tests '*Release105Test' --tests '*AdaptiveTest' --tests '*WidgetsTest' --tests '*LiveRewindTest' --tests '*AppUpdaterTest' --tests '*TelevisionTest'
+          ./gradlew --no-daemon --max-workers=2 :app:testPhoneDebugUnitTest --tests '*Release105Test' --tests '*AdaptiveTest' --tests '*WidgetsTest' --tests '*LiveRewindTest' --tests '*AppUpdaterTest' --tests '*ShortsDeckTest' --tests '*WindowSizeTest'
+          ./gradlew --no-daemon --max-workers=2 :app:testTvDebugUnitTest --tests '*TelevisionTest' --tests '*TvScreensTest'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: release-test-reports
           path: app/build/reports/tests/
           if-no-files-found: ignore
-  linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Build and check desktop package
-        run: |
-          python3 linux/package.py
-          dpkg-deb --info bbm-tube_*.deb
-          dpkg-deb --contents bbm-tube_*.deb
-          sudo apt-get update
-          sudo apt-get install -y xvfb xauth ./bbm-tube_*.deb
-          xvfb-run -a /usr/bin/python3 linux/smoke.py
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: Linux-105
-          path: bbm-tube_*.deb
-          if-no-files-found: error

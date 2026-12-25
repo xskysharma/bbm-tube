@@ -2,50 +2,61 @@
   <img src="desktop/assets/logo.png" width="108" alt="BBM-Tube red stitched play logo">
 </p>
 <h1 align="center">BBM-Tube</h1>
-<p align="center"><strong>Version 1.0.5</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Linux<br>
+<p align="center"><strong>Version 1.0.6</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
 Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</strong></a></p>
 
-<p align="center"><a href="https://github.com/xskysharma/bbm-tube/releases/download/v1.0.5/BBM-Tube-1.0.5.apk"><strong>Download Android &amp; TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/tag/v1.0.5"><strong>Linux downloads</strong></a> &nbsp; · &nbsp; <a href="BUILD-1.0.5.md">Build from source</a></p>
+<p align="center"><a href="https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/BBM-Tube-1.0.6.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/BBM-Tube-Android-TV-1.0.6.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/BBM-Tube-Setup-1.0.6.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/tag/v1.0.6"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
 
 ## About BBM-Tube
 
-BBM-Tube is an independent YouTube client for the moments when you want to switch between watching and listening. Rewind a live match on your phone, keep the commentary playing while you reply to a message, or settle in with a remote on Android TV.
-
-On a tablet, keep the settings list open while you fine-tune colours and layout. On Linux, open a local video alongside your work or float the player above another window.
+BBM-Tube is an independent YouTube client without adverts, and you don't need a Google account to use it. Rewind a live match on your phone, keep the commentary playing while you reply to a message, settle in with the remote on Android TV, or float a video above your work on Windows and Linux.
 
 <table>
-<tr><td width="38%" valign="top" align="center"><strong>01 &nbsp; Phone</strong><br><sub>Playback, gestures and captions</sub><br><br><a href="docs/images/settings-phone.webp"><img src="docs/images/settings-phone.webp" width="100%" alt="Android settings with player, gestures, captions and download controls"></a></td>
-<td width="62%" valign="top" align="center"><strong>02 &nbsp; Tablet</strong><br><sub>Two panes and ten accent colours</sub><br><br><a href="docs/images/settings-tablet.webp"><img src="docs/images/settings-tablet.webp" width="100%" alt="Tablet appearance settings with ten accent colours and a pure black theme"></a><br><br><strong>03 &nbsp; Linux</strong><br><sub>Lightweight player with a local video</sub><br><br><a href="docs/images/linux-player.png"><img src="docs/images/linux-player.png" width="100%" alt="Lightweight Linux player with playback, floating window and save controls"></a></td></tr>
+<tr><td width="32%" valign="top" align="center"><strong>Phone</strong><br><br><img src="docs/images/settings-phone.webp" width="100%" alt="Settings on a phone, with stitched icons in the style of the logo"></td>
+<td width="68%" valign="top" align="center"><strong>Windows and Linux</strong><br><br><img src="docs/images/desktop-settings.webp" width="100%" alt="Settings of the desktop app, with stitched icons and a glass background in the accent colour"><br><br><img src="docs/images/desktop-downloads.webp" width="100%" alt="The Downloads page of the desktop app"></td></tr>
 </table>
+
+## New in 1.0.6
+
+- **A new design on every platform.** Stitched icons that match the logo, deeper colours that follow your accent, and glass surfaces.
+- **Shorts, rewritten.** Each Short has its own player and keeps its own cover until its first frame is ready, so the previous one no longer flashes up.
+- **Picture-in-picture in three sizes** on Android, Windows and Linux: small, medium and large.
+- **Better downloads.** Pause and resume, search, filters, sorting, a live speed graph and a view of the space used. Saved videos play in the app without a connection.
+- **Windows.** One installer for Intel, AMD and Snapdragon PCs.
+- **An app of its own for Android TV**, with a home screen, side menu, voice search and player made for the remote.
+- **Sharper pictures.** Lists ask for the largest thumbnail that YouTube has.
+
+## Get BBM-Tube 1.0.6
+
+| Download | Best for |
+| --- | --- |
+| [Android APK](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/BBM-Tube-1.0.6.apk) | Phones, foldables and tablets with Android 8 or later |
+| [Android TV APK](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/BBM-Tube-Android-TV-1.0.6.apk) | Android TV and Google TV with Android 8 or later |
+| [Windows installer](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/BBM-Tube-Setup-1.0.6.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
+| [Windows portable, x64](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/BBM-Tube-1.0.6-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/BBM-Tube-1.0.6-Windows-ARM64-portable.zip) | Running without installing |
+| [Linux DEB](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/bbm-tube_1.0.6_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
+| [Linux AppImage](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/BBM-Tube-1.0.6-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
+
+**Coming from 1.0.5 on Android?** Install the new APK over it; your library stays. On a TV, the new app has a package of its own: use **Settings → Backup** in the old one to move your library, then remove the old one.
+
+**Coming from the lightweight Linux player?** It is gone. The DEB above replaces it: `sudo apt install ./bbm-tube_1.0.6_amd64.deb`
 
 ## Find your controls
 
 | What you want to do | How it works |
 | --- | --- |
-| Replay a live moment | Drag the red timeline back, then tap **LIVE** to catch up. The stream must offer a rewind window. |
-| Listen with the screen clear | Choose **Headphones** on Android for background audio. Choose **Picture-in-picture** to keep a small video on screen. |
-| Use the TV remote | In full screen, **OK** pauses or resumes. **Left** and **Right** skip 10 seconds. Hold for larger jumps. **Up** opens settings and **Back** exits full screen. |
-| Personalise your tablet | Open **Settings → General** to choose an accent, enable pure black or adjust grid columns. |
-
-## Get BBM-Tube 1.0.5
-
-| Download | Best for |
-| --- | --- |
-| [Android APK · Build 106](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.5/BBM-Tube-1.0.5.apk) | Phones, foldables, tablets, Android TV and Google TV running Android 8 or later on 32-bit or 64-bit ARM |
-| [Native Linux DEB](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.5/bbm-tube_1.0.5_amd64.deb) | Debian and Ubuntu desktops on 64-bit Intel or AMD |
-| [Linux AppImage](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.5/BBM-Tube-1.0.5-x86_64.AppImage) | Other compatible 64-bit Intel or AMD Linux desktops. Make the file executable before opening it. |
-| [Lightweight Linux DEB](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.5/bbm-tube_1.0.5-2_all.deb) | X11 or XWayland with system mpv, FFmpeg and yt-dlp |
-
-Choose one Debian package. In your download folder, run `sudo apt install ./filename.deb` using the file you chose. Both editions use the same package name.
-
-**Already using Android 1.0.5?** Install the signed APK over your existing copy for build 106. The visible version stays the same, so the updater may not prompt you. If Android reports a signature mismatch, back up your library before considering removal.
+| Replay a live moment | Drag the timeline back, then choose **Catch up** or **Go live**. The stream must offer a rewind window. |
+| Listen with the screen off | Choose **Headphones** on Android for background audio. |
+| Change the small window's size | Android: double-tap it, or use its size button. Windows and Linux: use its size button or press **S**. |
+| Use the TV remote | **OK** pauses or resumes, **Left** and **Right** skip 10 seconds, **Down** opens the buttons and Up next. |
+| Choose a colour | Open **Settings → General** and pick one of ten accents. |
 
 ## Trust and compatibility
 
-Compare your installer’s SHA-256 hash with [the published checksums](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.5/SHA256SUMS.txt). Android device backups are disabled. Keep manual exports private and only save media you have permission to download. Stream availability and picture quality depend on the source, connection and device. TV controls have automated checks and still need physical TV testing.
+Compare your file's SHA-256 hash with [the published checksums](https://github.com/xskysharma/bbm-tube/releases/download/v1.0.6/SHA256SUMS.txt); [SECURITY.md](SECURITY.md) shows how. The Windows installer has no paid publisher certificate, so SmartScreen may warn about an unknown publisher. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
 
 ## Credits
 
 BBM-Tube builds on [Stream Tube](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop) and uses NewPipe Extractor, Media3, yt-dlp, FFmpeg and other open-source projects. See **Settings → About**, the [licence](LICENSE) and the [original MIT notice](LICENSE-StreamTube-MIT.txt).
 
-[Report an issue](https://github.com/xskysharma/bbm-tube/issues) · [Build instructions](BUILD-1.0.5.md)
+[Report an issue](https://github.com/xskysharma/bbm-tube/issues) · [Build instructions](BUILD.md)
