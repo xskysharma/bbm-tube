@@ -81,7 +81,6 @@ import com.streamtube.app.ui.LocalTelevision
 import com.streamtube.app.ui.components.BackTopBar
 import com.streamtube.app.ui.components.Chip
 import com.streamtube.app.ui.components.GlassMenu
-import com.streamtube.app.ui.components.PanelButton
 import com.streamtube.app.ui.components.Poster
 import com.streamtube.app.ui.components.StateMessage
 import com.streamtube.app.ui.components.WovenIcon
@@ -161,6 +160,8 @@ fun NoticesScreen() {
             }) { Icon(Icons.Outlined.Delete, "Clear all") }
             IconButton(onClick = { actions.openSettings("bells") }) { Icon(Icons.Outlined.Settings, "Notification settings") }
         }
+        // An empty list would forget how far down it was; the stored one is here in a moment.
+        if (all == null) return@Column
         val side = 14.dp + sideRoom(860.dp)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 28.dp + LocalBarInset.current)) {
             item(key = "update") { UpdateStrip() }
@@ -170,7 +171,7 @@ fun NoticesScreen() {
                     items(Kind.entries.size) { i -> Chip(Kind.entries[i].label, kind == Kind.entries[i]) { kind = Kind.entries[i] } }
                 }
             }
-            if (all != null && groups.isEmpty()) item(key = "empty") {
+            if (groups.isEmpty()) item(key = "empty") {
                 if (list.isEmpty()) StateMessage(
                     Icons.Outlined.Notifications, "Nothing new", "Turn on a channel's bell and its new videos show up here, with your downloads and app updates.", woven = R.drawable.woven_bells,
                     actionLabel = "Turn on every bell",
@@ -219,7 +220,7 @@ private fun NoticeRow(n: Notice, onOpen: () -> Unit, onRemove: () -> Unit) {
     val time = Format.uploadTime(LocalResources.current, n.at, null)
     Row(
         Modifier.fillMaxWidth().pressable(onClick = onOpen, onLongClick = { menu = true }, corner = 20.dp, sink = 0.985f).clip(shape)
-            .background(MaterialTheme.colorScheme.background).background(if (n.seen) MaterialTheme.colorScheme.surfaceContainer else accent.copy(alpha = 0.13f))
+            .background(MaterialTheme.colorScheme.background).background(if (n.seen) MaterialTheme.colorScheme.surfaceContainer else accent.copy(alpha = 0.08f))
             .semantics(mergeDescendants = true) { if (!n.seen) contentDescription = "New" }
             .heightIn(min = 76.dp).padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -253,6 +254,15 @@ private fun NoticeRow(n: Notice, onOpen: () -> Unit, onRemove: () -> Unit) {
     }
 }
 
+/** A button as wide as its word. */
+@Composable
+private fun Act(label: String, main: Boolean = false, onClick: () -> Unit) {
+    val fill = if (main) androidx.compose.ui.graphics.Brush.horizontalGradient(StreamTubeTheme.extra.glow) else androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+    Box(Modifier.pressable(onClick = onClick, corner = 20.dp).clip(CircleShape).background(fill).heightIn(min = 40.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = if (main) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface, maxLines = 1)
+    }
+}
+
 /** An app update: its progress while it comes, then the button that installs it. */
 @Composable
 private fun UpdateStrip() {
@@ -269,10 +279,10 @@ private fun UpdateStrip() {
                 Text(updateLine(state), style = MaterialTheme.typography.bodySmall, color = if (state is UpdateState.Error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             }
             when (state) {
-                is UpdateState.Ready -> PanelButton({ c.updater.install(release) }, main = true) { Text("Install") }
-                is UpdateState.Available -> PanelButton({ c.updater.showDialog(true) }, main = true) { Text("See it") }
-                is UpdateState.Error -> PanelButton({ c.updater.fetch(release) }, main = true) { Text("Try again") }
-                is UpdateState.Downloading -> PanelButton({ c.updater.stop() }) { Text("Stop") }
+                is UpdateState.Ready -> Act("Install", main = true) { c.updater.install(release) }
+                is UpdateState.Available -> Act("See it", main = true) { c.updater.showDialog(true) }
+                is UpdateState.Error -> Act("Try again", main = true) { c.updater.fetch(release) }
+                is UpdateState.Downloading -> Act("Stop") { c.updater.stop() }
                 else -> Unit
             }
         }
@@ -316,7 +326,7 @@ private fun PermissionCard() {
             Text("Notifications are off", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text("Allow them to hear about new videos while the app is closed", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        PanelButton(allow, main = true) { Text("Allow") }
+        Act("Allow", main = true) { allow() }
     }
 }
 
@@ -329,8 +339,8 @@ fun PermissionRow() {
         Modifier.fillMaxWidth().pressable(onClick = { if (allowed) openNoticeSettings(context) else allow() }, corner = 0.dp, sink = 1f).padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(if (allowed) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsOff, null, Modifier.size(26.dp), tint = if (allowed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-        Column(Modifier.weight(1f).padding(start = 20.dp)) {
+        Icon(if (allowed) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsOff, null, Modifier.size(38.dp).padding(6.dp), tint = if (allowed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+        Column(Modifier.weight(1f).padding(start = 16.dp)) {
             Text(if (allowed) "Notifications are allowed" else "Notifications are blocked", style = MaterialTheme.typography.bodyLarge)
             Text(if (allowed) "Android shows what you choose below" else "Tap to allow them in Android", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

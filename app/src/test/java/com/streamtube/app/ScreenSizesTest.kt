@@ -6,6 +6,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.streamtube.app.data.db.DownloadEntity
@@ -219,5 +222,26 @@ class ScreenSizesTest {
     @Test @Config(qualifiers = PHONE) fun homeBell() { notices(); show("home_bell"); compose.onNode(androidx.compose.ui.test.hasContentDescription("Notifications", substring = true)).performClick(); settle(2_000); compose.onNodeWithText("Today").assertExists(); update(com.streamtube.app.data.update.UpdateState.Idle) }
     @Test @Config(qualifiers = PHONE) fun settingsNotices() = show("settings_notices", "streamtube://open/notifications", tap = null).also {
         compose.onNode(androidx.compose.ui.test.hasContentDescription("Notification settings")).performClick(); settle(2_000); compose.onRoot().captureRoboImage("screenshots/size_settings_notices.png")
+    }
+
+    /** The small window puts the pages away and brings them back as they were. */
+    @Test @Config(qualifiers = PHONE) fun pagesComeBackFromTheSmallWindow() {
+        playing()
+        runBlocking { c.db.notices().clear(); c.db.notices().upsertAll((1..60).map { com.streamtube.app.data.db.Notice("v:$it", "video", "Video number $it", "Someone", "", "", "", System.currentTimeMillis() - it * 1000L, true) }) }
+        var small by androidx.compose.runtime.mutableStateOf(false)
+        val h = object : ActivityHooks by hooks { override val isInPictureInPicture get() = small }
+        compose.mainClock.autoAdvance = false
+        compose.setContent { StreamTubeRoot(c, h, flowOf("streamtube://open/notifications"), emptyFlow(), emptyFlow()) }
+        settle(2_500)
+        compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Video number 1"))).performScrollToIndex(40)
+        settle(500)
+        val seen = compose.onAllNodes(androidx.compose.ui.test.hasText("Video number", substring = true)).fetchSemanticsNodes().size
+        org.junit.Assert.assertTrue("scrolled", seen > 0 && compose.onAllNodes(androidx.compose.ui.test.hasText("Video number 1")).fetchSemanticsNodes().isEmpty())
+        small = true; settle(500)
+        compose.onNodeWithText("Notifications").assertDoesNotExist()
+        small = false; settle(1_500)
+        compose.onNodeWithText("Notifications").assertExists()
+        compose.onNodeWithText("Video number 1").assertDoesNotExist()
+        runBlocking { c.db.notices().clear() }
     }
 }
