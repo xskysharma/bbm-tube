@@ -230,6 +230,12 @@ fun ShortsScreen(session: ShortsSession?) {
     val loading by vm.loading.collectAsState()
     val error by vm.error.collectAsState()
     val deck = remember(c) { ShortsDeck(c) }
+    val covered = com.streamtube.app.ui.LocalMediaActionOpen.current
+    val actionOpen = androidx.compose.runtime.rememberUpdatedState(covered)
+    DisposableEffect(deck, covered) {
+        deck.covered = covered
+        onDispose { }
+    }
     var commentsFor by remember { mutableStateOf<VideoItem?>(null) }
     var descriptionFor by remember { mutableStateOf<VideoItem?>(null) }
 
@@ -278,10 +284,10 @@ fun ShortsScreen(session: ShortsSession?) {
                 LaunchedEffect(settings.shortsAutoAdvance) {
                     deck.repeat = !settings.shortsAutoAdvance
                     deck.ended.collect {
-                        if (pager.currentPage < vm.items.value.lastIndex) scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
+                        if (!actionOpen.value && pager.currentPage < vm.items.value.lastIndex) scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
                     }
                 }
-                VerticalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { items[it].id }) { page ->
+                VerticalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !covered, beyondViewportPageCount = 1, key = { items[it].id }) { page ->
                     OverVideoTheme(settings) {
                         ShortPage(items[page], active = pager.currentPage == page, deck = deck, onComments = { commentsFor = it }, onDescription = { descriptionFor = it }, onDetails = vm::dropIfBlocked)
                     }
@@ -390,7 +396,7 @@ private fun ShortPage(video: VideoItem, active: Boolean, deck: ShortsDeck, onCom
                     waitForUpOrCancellation()
                 }
                 if (upOrCancel != null) {
-                    val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) { awaitFirstDown(requireUnconsumed = false) }
+                    val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) { awaitFirstDown(requireUnconsumed = true) }
                     if (second != null) {
                         // Double tap: like (never unlike), and show it where the finger is.
                         if (latestRating.value != com.streamtube.app.data.Rating.Liked) latestRate.value(com.streamtube.app.data.Rating.Liked)
@@ -473,7 +479,7 @@ private fun ShortPage(video: VideoItem, active: Boolean, deck: ShortsDeck, onCom
         }
 
         // Channel and title.
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.8f).padding(start = 14.dp, bottom = 24.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 14.dp, end = 86.dp, bottom = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val url = details?.channelUrl?.takeIf { it.isNotBlank() } ?: video.channelUrl
                 val chName = details?.channelName ?: video.channelName
@@ -595,11 +601,11 @@ private fun RailButton(icon: ImageVector, label: String, active: Boolean = false
     LaunchedEffect(active) {
         if (active) { pop.animateTo(1.25f, androidx.compose.animation.core.tween(110)); pop.animateTo(1f, androidx.compose.animation.core.spring(androidx.compose.animation.core.Spring.DampingRatioMediumBouncy)) }
     }
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(3.dp)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(76.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 3.dp)) {
         Surface(shape = CircleShape, color = if (active) Color.White else Color.Black.copy(alpha = 0.3f), modifier = Modifier.size(40.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }) {
             Box(contentAlignment = Alignment.Center) { Icon(icon, label, tint = if (active) Color.Black else Color.White, modifier = Modifier.size(22.dp)) }
         }
-        if (label.isNotEmpty()) Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        if (label.isNotEmpty()) Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

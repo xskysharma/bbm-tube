@@ -33,6 +33,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 class ShortsDeck(private val c: AppContainer) {
     private val players = LinkedHashSet<ShortPlayer>()
     private var current: ShortPlayer? = null
+    var covered = false
+        set(value) {
+            if (field == value) return
+            field = value
+            syncVisibility()
+        }
+    private var started = true
     private var onScreen = true
     private var resumeOnReturn = false
     /** Phones short of memory open one video decoder at a time. */
@@ -86,15 +93,27 @@ class ShortsDeck(private val c: AppContainer) {
 
     /** Shorts have no background playback: they stop with the app and go on when it's back. */
     fun leftScreen() {
-        onScreen = false
-        resumeOnReturn = current?.player?.playWhenReady == true
-        current?.player?.pause()
+        started = false
+        syncVisibility()
     }
 
     fun backOnScreen() {
-        onScreen = true
-        if (resumeOnReturn) current?.player?.play()
-        resumeOnReturn = false
+        started = true
+        syncVisibility()
+    }
+
+    // A chooser may also stop the activity. Only the first transition saves playback intent.
+    private fun syncVisibility() {
+        val visible = started && !covered
+        if (visible == onScreen) return
+        onScreen = visible
+        if (!visible) {
+            resumeOnReturn = current?.player?.playWhenReady == true
+            current?.player?.pause()
+        } else {
+            if (resumeOnReturn) current?.player?.play()
+            resumeOnReturn = false
+        }
     }
 
     fun close() {
