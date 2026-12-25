@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -45,7 +44,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,7 +128,7 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
     val c = LocalContainer.current
     val s = LocalSettings.current
     val actions = LocalActions.current
-    val scope = rememberCoroutineScope()
+    var submitted by remember(video.id) { mutableStateOf(false) }
     val otherSite = video.id.contains("://")
     var videoFormat by remember { mutableStateOf(DownloadFormat.of(s.dlFormat).takeIf { !it.audio } ?: DownloadFormat.Mp4) }
     var audioFormat by remember { mutableStateOf(DownloadFormat.of(s.dlFormat).takeIf { it.audio } ?: DownloadFormat.M4a) }
@@ -153,6 +151,8 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
     val format = if (audio) audioFormat else videoFormat
 
     fun start(close: () -> Unit) {
+        if (submitted) return
+        submitted = true
         val plan = DownloadPlan(format, quality, subtitles && !format.audio, cut && !otherSite)
         val item = found
         val chosen = batch.filter { it.id in picked }
@@ -227,15 +227,29 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
             }
         }
     } else {
-        val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val aside = sidePanels()
-        val close: () -> Unit = { if (aside) onDismiss() else scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() } }
-        GlassSheet(onDismissRequest = onDismiss, sheetState = sheet) {
-            Column(Modifier.navigationBarsPadding().padding(horizontal = 18.dp)) {
-                head(Modifier.padding(bottom = 14.dp), false)
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) { options() }
-                // Outside the part that scrolls: always in view.
-                Box(Modifier.padding(top = 14.dp, bottom = 14.dp)) { button(close) }
+        // Fixed bounds keep scrolling, asynchronous metadata and insets independent
+        // of a draggable sheet anchor. Avoid sampling the moving video for blur.
+        Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+            val palette = MaterialTheme.colorScheme
+            val shape = RoundedCornerShape(26.dp)
+            Column(
+                Modifier.padding(horizontal = 10.dp, vertical = 12.dp)
+                    .widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 780.dp)
+                    .then(Modifier.fillMaxHeight(0.93f))
+                    .clip(shape).background(palette.surfaceContainerHigh)
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(
+                        palette.primary.copy(alpha = 0.09f), palette.primary.copy(alpha = 0f)
+                    ))).padding(horizontal = 16.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Save offline", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = palette.primary)
+                    androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") }
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    head(Modifier, false)
+                    options()
+                }
+                Box(Modifier.padding(vertical = 12.dp)) { button(onDismiss) }
             }
         }
     }
@@ -371,13 +385,19 @@ private fun SaveTo() {
     val s = LocalSettings.current
     val context = LocalContext.current
     val pick = rememberFolderPicker()
-    val reachable = s.dlFolder.isEmpty() || Folders.usable(context, s.dlFolder)
-    val free by produceState<Long?>(null, s.dlFolder) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Folders.freeSpace(context, s.dlFolder) } }
-    val place = when {
-        !reachable || (s.dlFolder.isEmpty() && s.dlPublicFolder) -> "Download \u203A BBM-Tube"
-        s.dlFolder.isNotEmpty() -> Folders.name(context, s.dlFolder)
-        else -> "BBM-Tube's own folder"
+    val fallback = if (s.dlFolder.isEmpty() && !s.dlPublicFolder) "BBM-Tube's own folder" else "Download › BBM-Tube"
+    val storage by produceState<Triple<Boolean, String, Long?>?>(null, s.dlFolder, s.dlPublicFolder) {
+        value = null
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val folder = s.dlFolder
+            val ok = folder.isEmpty() || runCatching { Folders.usable(context, folder) }.getOrDefault(false)
+            val label = if (ok && folder.isNotEmpty()) runCatching { Folders.name(context, folder) }.getOrNull() else null
+            Triple(ok, label ?: fallback, Folders.freeSpace(context, folder))
+        }
     }
+    val reachable = storage?.first ?: true
+    val place = storage?.second ?: "Checking storage…"
+    val free = storage?.third
     Row(
         Modifier.fillMaxWidth().pressable(onClick = pick, corner = 18.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)).padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,

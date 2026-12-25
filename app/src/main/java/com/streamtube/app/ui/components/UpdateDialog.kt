@@ -144,7 +144,8 @@ private fun Hero(release: AppRelease, low: Boolean, modifier: Modifier) {
             },
             contentAlignment = Alignment.Center,
         ) { Image(wovenPicture(R.drawable.ic_logo_badge), null, Modifier.size(72.dp)) }
-        Text("A new BBM-Tube is here", Modifier.padding(top = if (low) 0.dp else 12.dp, start = 12.dp, end = 12.dp).semantics { heading() }, color = ink, fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text("Developed by Aakash Sharma", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
+        Text("BBM-Tube update", Modifier.padding(top = if (low) 0.dp else 12.dp, start = 12.dp, end = 12.dp).semantics { heading() }, color = ink, fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Row(Modifier.padding(top = 10.dp).semantics(mergeDescendants = true) { contentDescription = "From version ${BuildConfig.VERSION_NAME.substringBefore('-')} to ${release.version}, ${release.apkSize / 1_048_576} megabytes" }, verticalAlignment = Alignment.CenterVertically) {
             Text(BuildConfig.VERSION_NAME.substringBefore('-'), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.padding(horizontal = 7.dp).size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
