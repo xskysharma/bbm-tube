@@ -18,7 +18,7 @@ const CLOUDFLARE: &str = "https://1.1.1.1/dns-query";
 const GOOGLE: &str = "https://8.8.8.8/resolve";
 
 /// The choices of the "Encrypted DNS" setting.
-pub const MODES: [(&str, &str); 4] = [("auto", "When needed"), ("cloudflare", "Cloudflare"), ("google", "Google"), ("off", "Off")];
+pub const MODES: [(&str, &str); 5] = [("dns4eu", "DNS4EU Protective"), ("auto", "When needed"), ("cloudflare", "Cloudflare"), ("google", "Google"), ("off", "Off")];
 
 #[derive(Debug, Default)]
 pub struct SettingsResolver(DefaultResolver);
@@ -35,6 +35,7 @@ impl Resolver for SettingsResolver {
         let providers: &[&str] = match settings.secure_dns.as_str() {
             "cloudflare" => &[CLOUDFLARE],
             "google" => &[GOOGLE],
+            "dns4eu" => &[DNS4EU],
             _ => {
                 let found = self.0.resolve(uri, config, timeout);
                 match &found {
@@ -109,6 +110,20 @@ fn lookup(host: &str, family: IpFamily, providers: &[&str]) -> Vec<IpAddr> {
 fn ask(provider: &str, host: &str, v6: bool) -> Option<Vec<IpAddr>> {
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
     let agent = AGENT.get_or_init(|| ureq::Agent::config_builder().timeout_global(Some(LOOKUP_TIMEOUT)).https_only(true).build().new_agent());
+    if provider == DNS4EU {
+        let mut wire = vec![0u8,0,1,0,0,1,0,0,0,0,0,0];
+        for label in host.split('.') {
+            if label.is_empty() || label.len() > 63 { return None; }
+            wire.push(label.len() as u8);
+            wire.extend_from_slice(label.as_bytes());
+        }
+        let kind = if v6 {28u8} else {1};
+        wire.extend_from_slice(&[0,0,kind,0,1]);
+        let mut response = agent.post(DNS4EU).header("content-type","application/dns-message")
+            .header("accept","application/dns-message").send(wire.as_slice()).ok()?;
+        let msg = response.body_mut().with_config().limit(65535).read_to_vec().ok()?;
+        return parse_eu(&msg, &wire, kind);
+    }
     let answer: serde_json::Value = agent
         .get(provider)
         .query("name", host)
@@ -175,4 +190,45 @@ mod tests {
             assert!(!ask(provider, "www.youtube.com", false).expect(provider).is_empty());
         }
     }
+}
+
+const DNS4EU: &str = "https://protective.joindns4.eu/dns-query";
+
+// DNS4EU uses RFC 8484 wire format. Skip compressed names without chasing pointers.
+fn parse_eu(msg: &[u8], query: &[u8], kind: u8) -> Option<Vec<IpAddr>> {
+    if msg.len() < query.len() || query.len()<12 || msg[..2]!=query[..2] ||
+       msg[2]&0xfa != 0x80 || msg[3]&15 != 0 || msg[4..6]!=[0,1] ||
+       msg[12..query.len()]!=query[12..] {return None;}
+    let mut at=query.len();
+    let mut result=Vec::new();
+    for _ in 0..u16::from_be_bytes([msg[6],msg[7]]) {
+        loop {
+            let len=*msg.get(at)?; at+=1;
+            if len==0 {break;}
+            if len>=192 { at+=1; break; }
+            if len>63 {return None;}
+            at+=len as usize;
+        }
+        let rr=msg.get(at..at+10)?;
+        at+=10;
+        let len=u16::from_be_bytes([rr[8],rr[9]]) as usize;
+        let bytes=msg.get(at..at+len)?;
+        at+=len;
+        if rr[..4]!=[0,kind,0,1] {continue;}
+        let ip=match (kind,len) {
+            (1,4)=>IpAddr::from(<[u8;4]>::try_from(bytes).ok()?),
+            (28,16)=>IpAddr::from(<[u8;16]>::try_from(bytes).ok()?),
+            _=>continue
+        };
+        if !is_fake(ip) {result.push(ip);}
+    }
+    Some(result)
+}
+#[test]
+fn dns4eu_reply() {
+    let q=[0,0,1,0,0,1,0,0,0,0,0,0,1,97,0,0,1,0,1];
+    let mut m=q.to_vec(); m[2]=129; m[7]=1;
+    m.extend_from_slice(&[192,12,0,1,0,1,0,0,0,20,0,4,1,1,1,1]);
+    assert_eq!(parse_eu(&m,&q,1).unwrap().len(),1);
+    m.pop(); assert!(parse_eu(&m,&q,1).is_none());
 }
