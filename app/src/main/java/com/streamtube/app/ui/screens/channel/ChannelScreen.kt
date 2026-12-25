@@ -125,8 +125,8 @@ class ChannelViewModel(private val c: AppContainer, private val url: String) : V
     val subscribed = c.library.isSubscribed(url).stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val blocked = c.library.blocked.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val progress = c.library.progress.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
-    val filter = combine(c.settings.settings, c.library.history) { s, history ->
-        ContentFilter(s, emptySet(), history.map { it.videoId }.toSet())
+    val filter = combine(c.settings.settings, c.library.hiddenWatched(c.settings.settings)) { s, watched ->
+        ContentFilter(s, emptySet(), watched)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     private val pagers = HashMap<String, Pager<ContentItem>>()
     private val _home = MutableStateFlow(HomeState())
@@ -379,7 +379,7 @@ private fun TabContent(vm: ChannelViewModel, tab: ChannelTab, d: ChannelDetails)
                 settings.gridColumns > 0 -> GridCells.Fixed(settings.gridColumns)
                 else -> GridCells.Adaptive(340.dp)
             }
-            val shorts = remember(items) { items.filterIsInstance<VideoItem>() }
+            val shorts = remember(items) { items.filterIsInstance<VideoItem>().map { if (isShorts) it.copy(isShort = true) else it } }
             LazyVerticalGrid(
                 columns, state = gridState, modifier = Modifier.fillMaxSize(),
                 contentPadding = if (isShorts) PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 8.dp + LocalBarInset.current) else PaddingValues(top = 8.dp, bottom = 16.dp + LocalBarInset.current),
@@ -388,7 +388,7 @@ private fun TabContent(vm: ChannelViewModel, tab: ChannelTab, d: ChannelDetails)
             ) {
                 items(items.size, key = { items[it].key }) { i ->
                     when (val item = items[i]) {
-                        is VideoItem -> if (isShorts) ShortCard(item.copy(isShort = true), shorts.map { it.copy(isShort = true) }) else VideoCard(item, progress = progress[item.id] ?: 0f)
+                        is VideoItem -> if (isShorts) ShortCard(item.copy(isShort = true), shorts) else VideoCard(item, progress = progress[item.id] ?: 0f)
                         else -> ContentItemRow(item, progress)
                     }
                 }

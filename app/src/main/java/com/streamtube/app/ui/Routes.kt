@@ -12,6 +12,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class LocalPlaylistRoute(val id: Long)
 @Serializable object HistoryRoute
 @Serializable object DownloadsRoute
+@Serializable object NoticesRoute
 @Serializable object ChannelsRoute
 @Serializable data class SettingsRoute(val category: String? = null)
 @Serializable object ShortsViewerRoute

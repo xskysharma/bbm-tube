@@ -258,7 +258,9 @@ fun ChannelsScreen() {
                 if (fresh > 0 || onlyNew) item { Chip("New today  $fresh", onlyNew, Icons.Outlined.NewReleases) { onlyNew = !onlyNew; scope.launch { grid.scrollToItem(0) } } }
             }
         }
-        androidx.compose.runtime.LaunchedEffect(order, query, onlyNew, tiles) { if (grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0) grid.scrollToItem(0) }
+        val sorted = "$order $query $onlyNew $tiles"
+        var onTop by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(sorted) }
+        androidx.compose.runtime.LaunchedEffect(sorted) { if (onTop != sorted) { onTop = sorted; grid.scrollToItem(0) } }
         if (subs != null && shown.isEmpty()) {
             if (onlyNew && query.isBlank()) { StateMessage(Icons.Outlined.Subscriptions, "Nothing new today", "Channels with a video from the last day show up here.", actionLabel = "Show all", onAction = { onlyNew = false }); return }
             StateMessage(Icons.Outlined.Search, "No channel by that name", "Check the spelling, or look for it on YouTube.", actionLabel = "Search YouTube", onAction = { actions.openSearch(query.trim()) })

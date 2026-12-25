@@ -40,9 +40,10 @@ class AppContainer(val context: Context) {
     val accountSync = com.streamtube.app.data.account.AccountSync(account, library)
     val ytdlp = com.streamtube.app.data.ytdlp.YtDlp(context, settings, account)
     val translator = com.streamtube.app.data.captions.CaptionTranslator(scope)
-    val updater = com.streamtube.app.data.update.AppUpdater(context, scope, settings)
+    val notices = com.streamtube.app.data.notices.Notices(context, db, settings)
+    val updater = com.streamtube.app.data.update.AppUpdater(context, scope, settings, notices)
     val proxyLogin = com.streamtube.app.data.net.ProxyLogin(secureStore(context, "proxy"))
-    val bells = com.streamtube.app.data.bells.Bells(context, db, youtube)
+    val bells = com.streamtube.app.data.bells.Bells(context, db, youtube, settings, notices)
 
     init {
         // Before anything is requested, so that nothing goes around a proxy at start.
@@ -52,7 +53,7 @@ class AppContainer(val context: Context) {
         // The other pages' icons are read once the first page is up and still.
         scope.launch(Dispatchers.Default) { settled(); com.streamtube.app.ui.components.WovenPictures.warm(context.resources) }
         scope.launch { settings.settings.map { Triple(it.skipSilence, it.volumeBoost, it.equaliser) }.distinctUntilChanged().collect { player.applySound() } }
-        scope.launch { settled(); bells.schedule(db.bells().list().isNotEmpty()) }
+        scope.launch { settled(); settings.settings.map { listOf(it.noticeEvery, it.checkUpdates, it.noticeUpdates) }.distinctUntilChanged().collect { runCatching { bells.schedule() } } }
         scope.launch { settled(); settings.settings.map { it.autoBackupDays }.distinctUntilChanged().collect { com.streamtube.app.data.backup.AutoBackup.schedule(context, it) } }
         com.streamtube.app.player.TvWatchNext.follow(this)
         scope.launch { settled(); downloads.pump() }

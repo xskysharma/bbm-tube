@@ -38,7 +38,7 @@ class Pager<T>(
     fun load(refresh: Boolean = false) {
         if (!refresh && (_state.value.loaded || _state.value.loading)) return
         job?.cancel()
-        _state.update { it.copy(loading = !refresh || it.items.isEmpty(), refreshing = refresh && it.items.isNotEmpty(), error = null, moreError = null) }
+        _state.update { it.copy(loading = !refresh || it.items.isEmpty(), refreshing = refresh && it.items.isNotEmpty(), error = null, moreError = null, loadingMore = false) }
         job = scope.launch {
             try {
                 val r = first()
@@ -58,7 +58,7 @@ class Pager<T>(
     fun loadMore() {
         val s = _state.value
         val page = next
-        if (s.loading || s.loadingMore || s.endReached || page == null || s.moreError != null) return
+        if (s.loading || s.refreshing || s.loadingMore || s.endReached || page == null || s.moreError != null) return
         _state.update { it.copy(loadingMore = true) }
         job = scope.launch {
             try {

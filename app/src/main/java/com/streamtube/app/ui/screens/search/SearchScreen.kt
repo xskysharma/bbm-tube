@@ -180,8 +180,9 @@ fun SearchScreen(initial: String?) {
     if (com.streamtube.app.ui.LocalTelevision.current) return com.streamtube.app.ui.screens.tv.TvSearchScreen(vm, initial)
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    var field by remember { mutableStateOf(TextFieldValue(initial.orEmpty(), TextRange(initial.orEmpty().length))) }
-    var editing by remember { mutableStateOf(initial.isNullOrBlank()) }
+    // Back from a channel: the results are still there, with what was asked for.
+    var field by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = TextFieldValue.Saver) { val q = vm.submitted.value ?: initial.orEmpty(); mutableStateOf(TextFieldValue(q, TextRange(q.length))) }
+    var editing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initial.isNullOrBlank() && vm.submitted.value == null) }
     var confirmDelete by remember { mutableStateOf<String?>(null) }
     val submitted by vm.submitted.collectAsState()
 
@@ -290,7 +291,9 @@ private fun Results(vm: SearchViewModel) {
     val cf by vm.contentFilter.collectAsState()
     val progress by vm.progress.collectAsState()
     val settings = LocalSettings.current
-    val gridState = rememberLazyGridState()
+    val submitted by vm.submitted.collectAsState()
+    // Other results start at their top.
+    val gridState = androidx.compose.runtime.key(submitted, filter, filters) { rememberLazyGridState() }
     val items = remember(state.items, cf) { cf?.apply(state.items, allowShorts = true) ?: state.items }
     // A full-width phone card becomes a screen-sized thumbnail on a TV. The grid keeps cards at a
     // readable size and shows several per row on tablets and TVs (#547), like Home and Subscriptions.

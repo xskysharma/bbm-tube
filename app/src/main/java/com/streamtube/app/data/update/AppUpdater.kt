@@ -10,19 +10,35 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.app.NotificationCompat
 import androidx.core.content.IntentCompat
 import androidx.core.content.pm.PackageInfoCompat
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.streamtube.app.BuildConfig
+import com.streamtube.app.MainActivity
+import com.streamtube.app.R
 import com.streamtube.app.StreamTubeApp
 import com.streamtube.app.data.net.Http
+import com.streamtube.app.data.notices.Notices
 import com.streamtube.app.data.prefs.K
 import com.streamtube.app.data.prefs.SettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -34,9 +50,13 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 
 /** One thing that is new: a few words, and a line about it if there is one. */
 data class Change(val title: String, val text: String)
@@ -49,31 +69,61 @@ sealed interface UpdateState {
     data object Checking : UpdateState
     data object UpToDate : UpdateState
     data class Available(val release: AppRelease) : UpdateState
-    data class Downloading(val release: AppRelease, val progress: Float) : UpdateState
+    /** [waiting] while there is no connection: the download goes on by itself. */
+    data class Downloading(val release: AppRelease, val progress: Float, val waiting: Boolean = false) : UpdateState
+    /** Here, checked, and waiting for the user to install it. */
+    data class Ready(val release: AppRelease) : UpdateState
     data class Installing(val release: AppRelease) : UpdateState
     data class Error(val message: String, val release: AppRelease? = null) : UpdateState
+}
+
+/** The version a state is about, if any. */
+val UpdateState.about: AppRelease? get() = when (this) {
+    is UpdateState.Available -> release
+    is UpdateState.Downloading -> release
+    is UpdateState.Ready -> release
+    is UpdateState.Installing -> release
+    is UpdateState.Error -> release
+    else -> null
 }
 
 /**
  * Updates the app from the GitHub releases of the repository picked in Settings › About.
  *
- * A file is installed only when its SHA-256 is the one GitHub gives, it is this very app, it is
- * newer, and it carries the same signature as the app that is running.
+ * The file comes in the background: a [UpdateWorker] fetches it while the user goes on, also after the app was
+ * left, and takes up a broken download where it stopped. It is installed only when the user says so, and only when
+ * its SHA-256 is the one GitHub gives, it is this very app, it is newer, and it carries the same signature as the
+ * app that is running.
  */
-class AppUpdater(private val context: Context, private val scope: CoroutineScope, private val settings: SettingsRepository) {
+class AppUpdater(private val context: Context, private val scope: CoroutineScope, private val settings: SettingsRepository, private val notices: Notices) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
     private val _dialog = MutableStateFlow(false)
     val dialog: StateFlow<Boolean> = _dialog.asStateFlow()
-    private val dir = File(context.cacheDir, "updates")
+    // Not in the cache, which Android empties when it likes: a download that stopped halfway is worth keeping.
+    private val dir = File(context.noBackupFilesDir, "updates")
 
     val repo: String get() = cleanRepo(settings.current.updateRepo) ?: cleanRepo(BuildConfig.UPDATE_REPO).orEmpty()
     private val busy get() = _state.value.let { it is UpdateState.Checking || it is UpdateState.Downloading || it is UpdateState.Installing }
 
     fun showDialog(on: Boolean) { _dialog.value = on }
 
+    /** "Later" is an answer: the card comes back tomorrow, or with the next version. */
+    fun later() {
+        _dialog.value = false
+        val version = _state.value.about?.version ?: return
+        scope.launch { settings.set(K.updateLater, "$version ${System.currentTimeMillis() + DAY}") }
+    }
+
+    private fun putOff(version: String): Boolean {
+        val (v, until) = settings.current.updateLater.split(' ').takeIf { it.size == 2 } ?: return false
+        return v == version && System.currentTimeMillis() < (until.toLongOrNull() ?: 0)
+    }
+
     /** Waiting for the user to let BBM-Tube install apps, on Android's own page. */
     private var waiting: AppRelease? = null
+    /** Android's question about an install that came while the app was away. */
+    private var question: Intent? = null
     private var lookedAt = 0L
 
     /**
@@ -81,6 +131,11 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
      * back within a quarter of an hour doesn't ask GitHub again, which answers 60 questions an hour.
      */
     suspend fun opened() {
+        question?.let { q ->
+            question = null
+            notices.installAsked()
+            if (_state.value is UpdateState.Installing) { runCatching { context.startActivity(q) }; return }
+        }
         waiting?.let { r ->
             waiting = null
             if (context.packageManager.canRequestPackageInstalls()) { install(r); return }
@@ -94,53 +149,155 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         if (_state.value is UpdateState.Idle) lookedAt = 0L
     }
 
+    /** With the app closed: a new version brings a notification, or is fetched, as Settings says. */
+    suspend fun lookQuietly() {
+        val s = settings.current
+        if (!s.checkUpdates || repo.isEmpty() || BuildConfig.DEBUG || busy) return
+        if (System.currentTimeMillis() - s.updateCheckedAt in 0 until DAY / 2) return
+        check(manual = false)
+    }
+
     suspend fun check(manual: Boolean) {
         if (busy) return
         if (repo.isEmpty()) { _state.value = UpdateState.Error("Set the update source first"); return }
+        val before = _state.value.takeIf { it.about != null } ?: UpdateState.Idle
         _state.value = UpdateState.Checking
         try {
             val found = withContext(Dispatchers.IO) { latest(repo) }
             settings.set(K.updateCheckedAt, System.currentTimeMillis())
-            if (found == null) _state.value = UpdateState.UpToDate
-            else { _state.value = UpdateState.Available(found); _dialog.value = true }
+            if (found == null) {
+                withContext(Dispatchers.IO) { dir.deleteRecursively() }
+                notices.upToDate()
+                _state.value = UpdateState.UpToDate
+                return
+            }
+            val here = withContext(Dispatchers.IO) { isHere(found) }
+            val s = settings.current
+            when {
+                here -> { _state.value = UpdateState.Ready(found); notices.update(found.version, ready = true) }
+                // Left halfway, by a restart of the phone say: the worker is at it already.
+                atWork() -> { _state.value = UpdateState.Downloading(found, have(found)); return }
+                !manual && s.updateFetch != "ask" -> { fetch(found, wifiOnly = s.updateFetch == "wifi"); return }
+                else -> { _state.value = UpdateState.Available(found); notices.update(found.version, ready = false) }
+            }
+            if (manual || !putOff(found.version)) _dialog.value = true
         } catch (e: CancellationException) {
+            if (_state.value is UpdateState.Checking) _state.value = before
             throw e
         } catch (e: Exception) {
-            _state.value = if (manual) UpdateState.Error(e.message ?: "Couldn't check for updates") else UpdateState.Idle
+            _state.value = if (manual) UpdateState.Error(e.message ?: "Couldn't check for updates") else before
         }
     }
 
+    /** Starts the download, or goes on with it, and leaves the user to what they were doing. */
+    fun fetch(release: AppRelease, wifiOnly: Boolean = false) {
+        if (busy && _state.value !is UpdateState.Checking) return
+        _state.value = UpdateState.Downloading(release, have(release))
+        _dialog.value = false
+        val work = OneTimeWorkRequestBuilder<UpdateWorker>()
+            .setInputData(workDataOf("version" to release.version, "name" to release.apkName, "url" to release.apkUrl, "size" to release.apkSize, "sha" to release.sha256))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 15, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, work)
+    }
+
+    /** Stops the download; what is here stays for the next time. */
+    fun stop() {
+        val r = (_state.value as? UpdateState.Downloading)?.release ?: return
+        WorkManager.getInstance(context).cancelUniqueWork(WORK)
+        _state.value = UpdateState.Available(r)
+    }
+
+    private suspend fun atWork(): Boolean = runCatching {
+        WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(WORK).first().any { !it.state.isFinished }
+    }.getOrDefault(false)
+
+    /** The worker's part: the file, whole and checked. An [IOException] is worth another try. */
+    internal suspend fun bring(given: AppRelease, stopped: () -> Boolean, onProgress: suspend (Float) -> Unit) {
+        // The worker's copy has no notes; the one the user was shown does.
+        val release = _state.value.about?.takeIf { it.sha256 == given.sha256 } ?: given
+        _state.value = UpdateState.Downloading(release, have(release))
+        withContext(Dispatchers.IO) {
+            if (release.apkSize !in 1..MAX_SIZE) error("Invalid update size")
+            dir.mkdirs()
+            dir.listFiles()?.filter { it != part(release) && it != done(release) }?.forEach { it.deleteRecursively() }
+            if (!isHere(release)) {
+                var shown = -1
+                pull(Http.mediaClient, release.apkUrl, release.apkSize, release.sha256, part(release), stopped) { got ->
+                    val pct = (got * 100 / release.apkSize).toInt()
+                    if (pct != shown) { shown = pct; _state.value = UpdateState.Downloading(release, pct / 100f); onProgress(pct / 100f) }
+                }
+                verify(part(release))
+                if (!part(release).renameTo(done(release))) error("The update couldn't be saved")
+            }
+        }
+        _state.value = UpdateState.Ready(release)
+        notices.update(release.version, ready = true)
+    }
+
+    /** The job ended early: by the user's "Stop", or by Android, which starts it again when it can. */
+    internal fun cutOff() {
+        held()
+        scope.launch {
+            delay(1_500)
+            val s = _state.value as? UpdateState.Downloading ?: return@launch
+            if (s.waiting && !atWork()) _state.value = UpdateState.Available(s.release)
+        }
+    }
+
+    internal fun held() { (_state.value as? UpdateState.Downloading)?.let { _state.value = it.copy(waiting = true) } }
+    internal fun failed(e: Exception, given: AppRelease) {
+        _state.value = UpdateState.Error(e.message ?: "The update couldn't be downloaded", _state.value.about ?: given)
+    }
+
+    private fun part(r: AppRelease) = File(dir, "${r.sha256.take(16)}.part")
+    private fun done(r: AppRelease) = File(dir, "${r.sha256.take(16)}.apk")
+    private fun isHere(r: AppRelease) = done(r).length() == r.apkSize
+    private fun have(r: AppRelease) = if (r.apkSize > 0) (part(r).length().toFloat() / r.apkSize).coerceIn(0f, 1f) else 0f
+
     fun install(release: AppRelease) {
         if (busy) return
+        if (!isHere(release)) { fetch(release); return }
         if (!context.packageManager.canRequestPackageInstalls()) {
             // Android asks once whether BBM-Tube may install apps; the update goes on when the user comes back.
             waiting = release
-            context.startActivity(
-                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }.onFailure { waiting = null; _state.value = UpdateState.Error("Allow BBM-Tube to install apps in Android's settings, then try again", release) }
             return
         }
-        _state.value = UpdateState.Downloading(release, 0f)
+        _state.value = UpdateState.Installing(release)
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    val file = download(release)
+                    val file = done(release)
+                    if (sha256(file) != release.sha256) { file.delete(); error("The update on this device is damaged. Download it again") }
                     verify(file)
-                    _state.value = UpdateState.Installing(release)
                     handOver(file)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.value = UpdateState.Error(e.message ?: "The update couldn't be downloaded", release)
+                _state.value = UpdateState.Error(e.message ?: "The update couldn't be installed", release)
             }
         }
     }
 
+    /** Android wants a yes for the install. It only lets an app that is in front open that question. */
+    internal fun ask(q: Intent) {
+        q.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (Notices.inFront()) runCatching { context.startActivity(q) } else { question = q; notices.askToInstall(q) }
+    }
+
     /** Android's answer about an install; success restarts the app, so only the rest gets here. */
     internal fun installFailed(message: String?, cancelled: Boolean) {
+        question = null
+        notices.installAsked()
         val release = (_state.value as? UpdateState.Installing)?.release
-        _state.value = if (cancelled && release != null) UpdateState.Available(release)
+        _state.value = if (cancelled && release != null) UpdateState.Ready(release)
         else UpdateState.Error(message ?: "Android couldn't install the update", release)
     }
 
@@ -153,41 +310,6 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             r.body.string()
         }
         return pick(body, repo, BuildConfig.VERSION_NAME, Build.SUPPORTED_ABIS.toList(), BuildConfig.TELEVISION)
-    }
-
-    private fun download(release: AppRelease): File {
-        dir.deleteRecursively()
-        dir.mkdirs()
-        val maxBytes = 512L * 1024 * 1024
-        if (release.apkSize !in 1..maxBytes) error("Invalid update size")
-        val dest = File(dir, "update.apk")
-        val digest = MessageDigest.getInstance("SHA-256")
-        Http.mediaClient.newCall(Request.Builder().url(release.apkUrl).header("User-Agent", "BBM-Tube").build()).execute().use { r ->
-            if (!r.isSuccessful) error("The download failed (HTTP ${r.code})")
-            if (!r.request.url.isHttps) error("Insecure update redirect")
-            var written = 0L
-            var shown = 0
-            dest.outputStream().use { out ->
-                r.body.byteStream().use { input ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        if (n > release.apkSize - written) error("Update exceeds its expected size")
-                        out.write(buf, 0, n)
-                        digest.update(buf, 0, n)
-                        written += n
-                        val pct = if (release.apkSize > 0) (written * 100 / release.apkSize).toInt() else 0
-                        if (pct != shown) { shown = pct; _state.value = UpdateState.Downloading(release, pct / 100f) }
-                    }
-                }
-            }
-        }
-        if (dest.length() != release.apkSize || digest.digest().joinToString("") { "%02x".format(it) } != release.sha256) {
-            dest.delete()
-            error("The download is damaged: its checksum doesn't match")
-        }
-        return dest
     }
 
     /** Android refuses a file with another signature too; checking first gives a clear reason. */
@@ -230,12 +352,59 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         } catch (e: Exception) {
             runCatching { installer.abandonSession(id) }
             throw e
-        } finally {
-            dir.deleteRecursively()
         }
     }
 
     companion object {
+        private const val WORK = "app-update"
+        private const val DAY = 24 * 60 * 60_000L
+        private const val MAX_SIZE = 512L * 1024 * 1024
+
+        private fun hex(d: MessageDigest) = d.digest().joinToString("") { "%02x".format(it) }
+        private fun MessageDigest.eat(file: File): MessageDigest = apply { file.inputStream().use { i -> val b = ByteArray(256 * 1024); while (true) { val n = i.read(b); if (n < 0) break; update(b, 0, n) } } }
+        internal fun sha256(file: File) = hex(MessageDigest.getInstance("SHA-256").eat(file))
+
+        /**
+         * Fetches [url] into [part], from where an earlier try stopped. Ends only with a file of [size] bytes that has
+         * the checksum [sha]. An [IOException] means the connection, and the next try goes on; anything else is final.
+         */
+        internal suspend fun pull(client: OkHttpClient, url: String, size: Long, sha: String, part: File, stopped: () -> Boolean, onProgress: suspend (Long) -> Unit) {
+            if (part.length() > size) part.delete()
+            var have = part.length()
+            var digest = MessageDigest.getInstance("SHA-256").apply { if (have > 0) eat(part) }
+            if (have < size) {
+                val ask = Request.Builder().url(url).header("User-Agent", "BBM-Tube").apply { if (have > 0) header("Range", "bytes=$have-") }.build()
+                client.newCall(ask).execute().use { r ->
+                    if (!r.request.url.isHttps) error("Insecure update redirect")
+                    when {
+                        r.code == 206 && r.header("Content-Range").orEmpty().startsWith("bytes $have-") -> Unit
+                        // A server that sends everything again: start over.
+                        r.code == 200 -> { have = 0; digest = MessageDigest.getInstance("SHA-256") }
+                        r.code == 206 || r.code == 416 -> { part.delete(); throw IOException("The download has to start again") }
+                        r.code == 408 || r.code == 429 || r.code >= 500 -> throw IOException("GitHub is busy (HTTP ${r.code})")
+                        else -> error("The download failed (HTTP ${r.code})")
+                    }
+                    FileOutputStream(part, have > 0).use { out ->
+                        r.body.byteStream().use { input ->
+                            val buf = ByteArray(128 * 1024)
+                            while (true) {
+                                if (stopped()) throw CancellationException("stopped")
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                if (n > size - have) { part.delete(); error("Update exceeds its expected size") }
+                                out.write(buf, 0, n)
+                                digest.update(buf, 0, n)
+                                have += n
+                                onProgress(have)
+                            }
+                        }
+                    }
+                }
+            }
+            if (have < size) throw IOException("The connection was lost")
+            if (hex(digest) != sha) { part.delete(); error("The download is damaged: its checksum doesn't match") }
+        }
+
         private val json = Json { ignoreUnknownKeys = true }
 
         /** "owner/name" from that or from a github.com link; null when it is neither. */
@@ -325,6 +494,49 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     }
 }
 
+/** Fetches an app update as a visible job of Android's, which leaving the app doesn't stop. */
+class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    private val updater = (context.applicationContext as StreamTubeApp).container.updater
+
+    override suspend fun doWork(): Result {
+        val d = inputData
+        val release = AppRelease(d.getString("version") ?: return Result.failure(), "", d.getString("name").orEmpty(), d.getString("url") ?: return Result.failure(), d.getLong("size", 0), d.getString("sha") ?: return Result.failure())
+        Notices.channels(applicationContext)
+        show(release, 0f)
+        var last = 0L
+        return try {
+            updater.bring(release, { isStopped }) { p ->
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - last > 700) { last = now; show(release, p) }
+            }
+            Result.success()
+        } catch (e: CancellationException) {
+            updater.cutOff()
+            throw e
+        } catch (e: IOException) {
+            if (runAttemptCount < 20) { updater.held(); Result.retry() } else { updater.failed(e, release); Result.failure() }
+        } catch (e: Exception) {
+            updater.failed(e, release)
+            Result.failure()
+        }
+    }
+
+    private suspend fun show(r: AppRelease, p: Float) {
+        val pct = (p * 100).toInt()
+        val open = PendingIntent.getActivity(applicationContext, 78, Intent(Intent.ACTION_VIEW, Uri.parse(Notices.CENTRE), applicationContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = NotificationCompat.Builder(applicationContext, Notices.PROGRESS).setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Getting BBM-Tube ${r.version}").setContentText("$pct% of ${r.apkSize / 1_048_576} MB")
+            .setStyle(NotificationCompat.ProgressStyle().setProgress(pct).setProgressIndeterminate(pct == 0))
+            .setShortCriticalText("$pct%").setRequestPromotedOngoing(true).setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setContentIntent(open)
+            .addAction(0, "Stop", WorkManager.getInstance(applicationContext).createCancelPendingIntent(id)).build()
+        // Android may refuse a visible job that starts from the background; the download then runs without one.
+        runCatching {
+            setForeground(if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(4321, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else ForegroundInfo(4321, n))
+        }.onFailure { if (it is CancellationException) throw it }
+    }
+}
+
 /** Gets Android's answer to an install, and opens its question when it has one. */
 class InstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -332,7 +544,7 @@ class InstallReceiver : BroadcastReceiver() {
         when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION ->
                 IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
-                    ?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    ?.let(updater::ask)
             PackageInstaller.STATUS_SUCCESS -> Unit
             else -> updater.installFailed(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE), status == PackageInstaller.STATUS_FAILURE_ABORTED)
         }

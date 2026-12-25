@@ -12,6 +12,9 @@ import com.streamtube.app.data.model.PlaylistDetails
 import com.streamtube.app.data.model.VideoItem
 import com.streamtube.app.data.prefs.SettingsRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /** Local, account-free library: history, subscriptions, playlists, search history, blocks. */
@@ -19,6 +22,20 @@ class LibraryRepository(private val db: AppDatabase, private val settings: Setti
 
     // History
     val history: Flow<List<HistoryEntry>> = db.history().all()
+
+    /** Videos stopped part of the way, the latest first. */
+    val unfinished: Flow<List<VideoItem>> = db.history().unfinished().map { rows -> rows.map { it.toVideo() } }.distinctUntilChanged()
+
+    /**
+     * The videos a feed leaves out because they were watched; none unless Settings say so. The place in a
+     * video is saved every few seconds, and that must not filter every feed again.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun hiddenWatched(settings: Flow<com.streamtube.app.data.prefs.AppSettings>): Flow<Set<String>> =
+        settings.map { it.hideWatched }.distinctUntilChanged()
+            .flatMapLatest { on -> if (on) db.history().ids().map { it.toHashSet() as Set<String> } else kotlinx.coroutines.flow.flowOf(emptySet()) }
+            .distinctUntilChanged().flowOn(kotlinx.coroutines.Dispatchers.Default)
+
     val progress: Flow<Map<String, Float>> = db.history().progress().map { rows ->
         rows.filter { it.durationSec > 0 && it.positionMs > 0 }
             .associate { it.videoId to (it.positionMs / 1000f / it.durationSec).coerceIn(0f, 1f) }

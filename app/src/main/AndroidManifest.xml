@@ -60,7 +60,7 @@
             android:taskAffinity=""
             android:supportsPictureInPicture="true"
             android:resizeableActivity="true"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -94,6 +94,7 @@
         </activity>
 
         <receiver android:name=".data.update.InstallReceiver" android:exported="false" />
+        <receiver android:name=".data.notices.NoticeReceiver" android:exported="false" />
 
         <service
             android:name=".player.PlaybackService"

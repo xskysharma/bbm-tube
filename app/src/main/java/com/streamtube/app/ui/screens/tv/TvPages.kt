@@ -114,7 +114,7 @@ fun TvSubscriptions(
         TvEmpty(R.drawable.woven_subscriptions, "No subscriptions yet", "Open a channel and press Subscribe, or bring your list from YouTube, NewPipe or FreeTube.", "Import subscriptions") { actions.openSettings("backup") }
     }
     val list = videos.orEmpty()
-    LazyVerticalGrid(videoColumns(s), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
+    LazyVerticalGrid(videoColumns(s), Modifier.fillMaxSize().focusRestorer().focusGroup(), contentPadding = PaddingValues(bottom = 48.dp)) {
         item(key = "head", span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 TvHeader("Subscriptions", if (refreshing) "Checking your channels, ${(done * 100).toInt()}%" else subs?.let { "${it.size} channels" }) {
@@ -154,7 +154,7 @@ fun TvHistoryScreen() {
         TvHeader("History")
         TvEmpty(R.drawable.woven_history, "No watch history", if (s.saveWatchHistory) "Videos you watch show up here." else "Watch history is paused.", if (s.saveWatchHistory) null else "Turn it on") { c.scope.launch { c.settings.set(K.saveWatchHistory, true) } }
     }
-    LazyVerticalGrid(videoColumns(s), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
+    LazyVerticalGrid(videoColumns(s), Modifier.fillMaxSize().focusRestorer().focusGroup(), contentPadding = PaddingValues(bottom = 48.dp)) {
         item(key = "head", span = { GridItemSpan(maxLineSpan) }) {
             TvHeader("History", if (s.saveWatchHistory) "Hold OK on a video for more" else "Paused: new videos aren't added") {
                 TvPill(if (s.saveWatchHistory) "Pause history" else "Turn on", icon = if (s.saveWatchHistory) Icons.Outlined.Pause else Icons.Outlined.PlayArrow) { c.scope.launch { c.settings.set(K.saveWatchHistory, !s.saveWatchHistory) } }

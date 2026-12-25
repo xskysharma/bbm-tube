@@ -237,9 +237,11 @@ fun PlayerControls(
                                 val before = manager.player.playbackParameters.speed
                                 manager.player.setPlaybackSpeed(s.holdSpeed)
                                 visible = false
-                                waitForUpOrCancellation()
-                                holding = false
-                                manager.player.setPlaybackSpeed(before)
+                                // Also when the player goes small under the finger.
+                                try { waitForUpOrCancellation() } finally {
+                                    holding = false
+                                    manager.player.setPlaybackSpeed(before)
+                                }
                             }
                             return@awaitEachGesture
                         }
@@ -363,7 +365,8 @@ fun PlayerControls(
         }
 
         // Seeking ahead: offer the part most people came for, when it is still to come.
-        val peakMs = remember(state.heatmap, progress.durationMs) { com.streamtube.app.data.innertube.Heatmap.peak(state.heatmap)?.let { (it * progress.durationMs).toLong() } }
+        val length by remember { androidx.compose.runtime.derivedStateOf { progress.durationMs } }
+        val peakMs = remember(state.heatmap, length) { com.streamtube.app.data.innertube.Heatmap.peak(state.heatmap)?.let { (it * length).toLong() } }
         var offerJump by remember { mutableStateOf(false) }
         LaunchedEffect(seekTick) {
             if (seekSide == SeekSide.Forward) { offerJump = true; delay(3500); offerJump = false }
@@ -392,11 +395,16 @@ fun PlayerControls(
         }
 
         // Main controls.
-        val live = state.current?.isLive == true || progress.live
-        val railEnd = progress.railEndMs
-        val railPosition = if (live && progress.atLiveEdge) railEnd else progress.positionMs
-        LaunchedEffect(live, progress.canRewindLive) { if (live && !progress.canRewindLive) scrubMs = null }
-        val canSeek = !live || progress.canRewindLive
+        // The time moves five times a second. Only what shows it reads it; the rest reads what seldom changes.
+        val liveNow by remember { androidx.compose.runtime.derivedStateOf { progress.live } }
+        val live = state.current?.isLive == true || liveNow
+        val canRewind by remember { androidx.compose.runtime.derivedStateOf { progress.canRewindLive } }
+        val atEdgeNow by remember { androidx.compose.runtime.derivedStateOf { progress.atLiveEdge } }
+        val started by remember { androidx.compose.runtime.derivedStateOf { !progress.live && progress.positionMs > 3000 } }
+        val railEnd = { progress.railEndMs }
+        val railPosition = { if (live && progress.atLiveEdge) progress.railEndMs else progress.positionMs }
+        LaunchedEffect(live, canRewind) { if (live && !canRewind) scrubMs = null }
+        val canSeek = !live || canRewind
         var showTotal by remember { mutableStateOf(false) }
         // On a big player the controls grow a little, so that they are as easy to see and hit as on a phone.
         val base = androidx.compose.ui.platform.LocalDensity.current
@@ -413,8 +421,10 @@ fun PlayerControls(
             val roomy = controlWidth >= 330.dp && this@BoxWithConstraints.maxHeight >= 184.dp
             // An upright phone's player has no room for a second row over the time line: what belongs there goes up beside the arrow.
             val low = this@BoxWithConstraints.maxHeight < 300.dp
-            val chapter = state.details?.chapters.orEmpty().lastOrNull { it.startSec * 1000 <= (scrubMs ?: progress.positionMs) }.takeIf { !settings.hideChapters && scrubMs == null }
-            val behind = live && !progress.atLiveEdge && progress.canRewindLive
+            val chapters = state.details?.chapters.orEmpty()
+            val inChapter by remember(chapters) { androidx.compose.runtime.derivedStateOf { chapters.lastOrNull { it.startSec * 1000 <= progress.positionMs } } }
+            val chapter = inChapter.takeIf { !settings.hideChapters && scrubMs == null }
+            val behind = live && !atEdgeNow && canRewind
             val glide = androidx.compose.animation.core.spring<IntOffset>(dampingRatio = 0.82f, stiffness = 500f)
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.58f), 0.3f to Color.Black.copy(alpha = 0.12f), 0.62f to Color.Black.copy(alpha = 0.12f), 0.84f to Color.Black.copy(alpha = 0.5f), 1f to Color.Black.copy(alpha = 0.8f))))
@@ -431,7 +441,7 @@ fun PlayerControls(
                             Text(state.current?.channelName.orEmpty(), color = Color.White.copy(alpha = 0.86f), style = MaterialTheme.typography.bodySmall.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 8f)), maxLines = 1)
                         }
                     } else Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                        if (low && behind) CatchUpChip(state.catchingUp, progress.catchUpMs) { interaction++; manager.catchUp(!state.catchingUp) }
+                        if (low && behind) CatchUpChip(state.catchingUp, { progress.catchUpMs }) { interaction++; manager.catchUp(!state.catchingUp) }
                         else if (low && chapter != null && controlWidth >= 330.dp) ChapterChip(chapter.title) { onOpenChapters() }
                     }
                     Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -470,14 +480,14 @@ fun PlayerControls(
                     Modifier.align(Alignment.Center).animateEnterExit(scaleIn(initialScale = 0.86f), scaleOut(targetScale = 0.92f)),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (fullscreen && controlWidth >= 480.dp && roomy) 30.dp else if (roomy) 14.dp else 10.dp),
                 ) {
-                    if ((!live || (roomy && controlWidth >= 460.dp)) && controlWidth >= 230.dp) GlassButton(Icons.Rounded.SkipPrevious, "Previous", 46.dp, glass = false, enabled = state.hasPrevious || (!progress.live && progress.positionMs > 3000)) { manager.previous(); interaction++ }
+                    if ((!live || (roomy && controlWidth >= 460.dp)) && controlWidth >= 230.dp) GlassButton(Icons.Rounded.SkipPrevious, "Previous", 46.dp, glass = false, enabled = state.hasPrevious || started) { manager.previous(); interaction++ }
                     if (roomy || (live && canSeek && controlWidth >= 215.dp)) GlassButton(seekIcon(step, forward = false), "Back $step seconds", 50.dp, glass = false, enabled = canSeek) { manager.seekBy(-step * 1000L); interaction++ }
                     Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
                         if (state.buffering || state.loading) {
                             CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, modifier = Modifier.size(50.dp))
                         } else {
                             val playSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                            Box(Modifier.size(64.dp).pressScale(playSource, 0.86f).playRing { if (live) 1f else railPosition.toFloat() / railEnd.coerceAtLeast(1) }.clip(CircleShape).clickable(interactionSource = playSource, indication = androidx.compose.material3.ripple(color = Color.White)) { manager.togglePlay(); interaction++ }, contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(64.dp).pressScale(playSource, 0.86f).playRing { if (live) 1f else railPosition().toFloat() / railEnd().coerceAtLeast(1) }.clip(CircleShape).clickable(interactionSource = playSource, indication = androidx.compose.material3.ripple(color = Color.White)) { manager.togglePlay(); interaction++ }, contentAlignment = Alignment.Center) {
                                 AnimatedContent(
                                     targetState = when { state.ended -> 2; state.isPlaying -> 1; else -> 0 },
                                     transitionSpec = { (scaleIn(initialScale = 0.5f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.5f) + fadeOut()) },
@@ -507,12 +517,12 @@ fun PlayerControls(
                     )
                 }
                 val passed: @Composable () -> Unit = {
-                    if (live) LiveBadge(scrubMs?.let { (railEnd - it).coerceAtLeast(0) } ?: progress.behindMs, atEdge = !canSeek || (scrubMs == null && progress.atLiveEdge)) { interaction++; manager.goLive() }
+                    if (live) LiveBadge(scrubMs?.let { (railEnd() - it).coerceAtLeast(0) } ?: progress.behindMs, atEdge = !canSeek || (scrubMs == null && progress.atLiveEdge)) { interaction++; manager.goLive() }
                     else Text(Format.position(scrubMs ?: progress.positionMs), color = Color.White, style = clock, maxLines = 1)
                 }
                 val line: @Composable (Modifier) -> Unit = { m ->
                     if (canSeek) Seekbar(
-                        positionMs = railPosition, bufferedMs = progress.bufferedMs, durationMs = railEnd, liveRail = live,
+                        positionMs = railPosition(), bufferedMs = progress.bufferedMs, durationMs = railEnd(), liveRail = live,
                         segments = if (settings.sbEnabled) state.segments else emptyList(),
                         chapters = if (settings.seekbarChapters) state.details?.chapters.orEmpty() else emptyList(),
                         heat = state.heatmap, scrubMs = scrubMs,
@@ -525,7 +535,7 @@ fun PlayerControls(
                         .animateEnterExit(androidx.compose.animation.slideInVertically(glide) { it / 2 }, androidx.compose.animation.slideOutVertically(glide) { it / 2 }),
                 ) {
                     if (roomy && !low && chapter != null) ChapterChip(chapter.title, Modifier.padding(bottom = 4.dp)) { onOpenChapters() }
-                    if (!low && behind) CatchUpChip(state.catchingUp, progress.catchUpMs, Modifier.padding(bottom = 4.dp)) { interaction++; manager.catchUp(!state.catchingUp) }
+                    if (!low && behind) CatchUpChip(state.catchingUp, { progress.catchUpMs }, Modifier.padding(bottom = 4.dp)) { interaction++; manager.catchUp(!state.catchingUp) }
                     if (wide) line(Modifier.fillMaxWidth())
                     else Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
                         passed()
@@ -545,7 +555,7 @@ fun PlayerControls(
                             interaction++
                             saveScreenshot(container.scope, context, manager, state.current?.title.orEmpty(), appActions)
                         }
-                        GlassButton(Icons.Rounded.FullscreenExit, "Fullscreen", 38.dp, glass = false) { interaction++; onToggleFullscreen() }
+                        GlassButton(Icons.Rounded.FullscreenExit, "Exit full screen", 38.dp, glass = false) { interaction++; onToggleFullscreen() }
                     }
                 }
             }
@@ -558,7 +568,7 @@ fun PlayerControls(
             Modifier.align(Alignment.BottomStart), enter = fadeIn(), exit = fadeOut(tween(90)),
         ) {
             Seekbar(
-                positionMs = railPosition, bufferedMs = progress.bufferedMs, durationMs = railEnd, liveRail = live,
+                positionMs = railPosition(), bufferedMs = progress.bufferedMs, durationMs = railEnd(), liveRail = live,
                 segments = if (settings.sbEnabled) state.segments else emptyList(),
                 chapters = if (settings.seekbarChapters) state.details?.chapters.orEmpty() else emptyList(),
                 resting = true, onScrub = {}, onSeek = {},
@@ -567,12 +577,12 @@ fun PlayerControls(
 
         // Scrub preview.
         scrubMs?.let { ms ->
-            val frac = (ms.toFloat() / railEnd.coerceAtLeast(1)).coerceIn(0f, 1f)
+            val frac = (ms.toFloat() / railEnd().coerceAtLeast(1)).coerceIn(0f, 1f)
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val previewW = 170.dp
                 val x = (maxWidth * frac - previewW / 2).coerceIn(8.dp, (maxWidth - previewW - 8.dp).coerceAtLeast(8.dp))
                 ScrubPreview(
-                    ms, railEnd, state.details?.storyboards.orEmpty(), state.details?.chapters.orEmpty(), live = progress.live,
+                    ms, railEnd(), state.details?.storyboards.orEmpty(), state.details?.chapters.orEmpty(), live = live,
                     showThumbnail = settings.seekbarThumbnails,
                     modifier = Modifier.align(Alignment.BottomStart).offset(x = x, y = (if (fullscreen) (-84).dp else (-48).dp) - (if (state.heatmap.isEmpty()) 0.dp else 16.dp)).width(previewW),
                 )
@@ -700,8 +710,8 @@ private fun ChapterChip(title: String, modifier: Modifier = Modifier, onClick: (
 
 /** Plays what was missed at one and a half times the speed, until it is live again. */
 @Composable
-private fun CatchUpChip(on: Boolean, leftMs: Long, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val minutes = (leftMs + 59_999) / 60_000
+private fun CatchUpChip(on: Boolean, leftMs: () -> Long, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val minutes = (leftMs() + 59_999) / 60_000
     Text(
         if (on) "1.5x  •  " + (if (minutes < 60) "live in $minutes min" else "live in ${minutes / 60} h ${minutes % 60} min") else "Catch up",
         color = if (on) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,

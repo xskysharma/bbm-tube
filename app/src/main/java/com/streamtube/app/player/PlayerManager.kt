@@ -299,18 +299,21 @@ class PlayerManager(
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 keepInBackground = false
-                if (!_state.value.audioOnly) {
-                    trackSelector.parameters = trackSelector.buildUponParameters()
-                        .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
-                        .build()
-                }
+                heldAway = false
+                // Also while only the sound plays: whatever comes next may have a picture.
+                trackSelector.parameters = trackSelector.buildUponParameters()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+                    .build()
             }
 
             override fun onStop(owner: LifecycleOwner) {
                 savePosition()
                 // A TV keeps playing only in its small window: nothing on it would show the sound's controls.
                 val background = !television && (settings.current.backgroundPlay || keepInBackground)
-                if (!inPictureInPicture && !background && player.isPlaying) {
+                if (!inPictureInPicture && !background) {
+                    // What is still loading must not start once nobody is there.
+                    heldAway = true
+                    cancelAutoplay()
                     player.pause()
                 } else if (!inPictureInPicture && background) {
                     dropPicture()
@@ -323,6 +326,16 @@ class PlayerManager(
     }
 
     /** Skip silence, the equaliser and the extra loudness, from Settings. */
+    /** Set while a video that is still loading must not start: the app was left, or Shorts are on screen. */
+    private var heldAway = false
+    private var heldByShorts = false
+
+    /** Shorts take over: the video stops, and one that is still loading waits. */
+    fun holdForShorts(on: Boolean) {
+        heldByShorts = on
+        if (on) { cancelAutoplay(); player.pause() }
+    }
+
     /** Drops video decoding while playing in the background, so the sound stays smooth and the battery lasts. */
     fun dropPicture() {
         trackSelector.parameters = trackSelector.buildUponParameters().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
@@ -389,6 +402,8 @@ class PlayerManager(
     /** Plays a downloaded file. Details (comments, related) still load from YouTube when online. */
     fun playOffline(video: VideoItem, uri: android.net.Uri) {
         cancelAutoplay()
+        stopCatchingUp()
+        heldByShorts = false
         savePosition()
         finishReport()
         loadJob?.cancel()
@@ -427,7 +442,8 @@ class PlayerManager(
         player.prepare()
         player.playWhenReady = true
         loadJob = scope.launch {
-            val start = library.resumePosition(video.id).takeIf { it > 5_000 }
+            val length = video.durationSec * 1000
+            val start = if (!settings.current.resumePlayback) null else library.resumePosition(video.id).takeIf { it > 5_000 && (length <= 0 || it < length - 15_000) }
             if (start != null) player.seekTo(start)
             // Fill in description, chapters and comments when the network allows it.
             runCatching { yt.video(video.id) }.onSuccess { d ->
@@ -440,6 +456,7 @@ class PlayerManager(
 
     private fun load(video: VideoItem, startMs: Long?) {
         cancelAutoplay()
+        heldByShorts = false
         stopCatchingUp()
         savePosition()
         // A retry of the same video goes on with the same report.
@@ -555,13 +572,13 @@ class PlayerManager(
         channelAvatar = d.channelAvatar ?: v.channelAvatar,
     )
 
-    private fun prepare(details: VideoDetails, startMs: Long) {
+    private fun prepare(details: VideoDetails, startMs: Long, play: Boolean = true) {
         val source = MediaSources.build(details, _state.value.audioOnly, liveHls)
         // A live stream starts at its newest moment, not hours back at the start of what is kept.
         if (details.isLive && startMs <= 0) player.setMediaSource(source) else player.setMediaSource(source, startMs)
         applyRepeat()
         player.prepare()
-        player.playWhenReady = true
+        player.playWhenReady = play && !heldAway && !heldByShorts
         _state.update { it.copy(loading = false, error = null) }
     }
 
@@ -614,7 +631,7 @@ class PlayerManager(
         if (d != null && onDash && !liveDashPlayed && error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
             dashRefused = true
             liveHls = true
-            prepare(d, 0)
+            prepare(d, 0, player.playWhenReady)
             return
         }
         // Second live failure: the other kind of playlist, before asking yt-dlp.
@@ -634,7 +651,8 @@ class PlayerManager(
                         ?: throw java.io.IOException(error.localizedMessage)
                     if (loadId != id) return@launch
                     _state.update { it.copy(details = fresh) }
-                    prepare(fresh, pos)
+                    // Someone who paused doesn't want it to start by itself once the stream is back.
+                    prepare(fresh, pos, player.playWhenReady)
                 } catch (e: Exception) {
                     if (loadId == id) _state.update { it.copy(error = friendlyError(e)) }
                 }
@@ -714,7 +732,7 @@ class PlayerManager(
     }
 
     private fun onEnded() {
-        savePosition(finished = true)
+        savePosition(ended = true)
         finishReport()
         val s = _state.value
         if (s.sleepAtEnd) {
@@ -1082,7 +1100,8 @@ class PlayerManager(
         if (_state.value.current != null) reporter?.finish(seconds(player.currentPosition))
     }
 
-    private fun savePosition(finished: Boolean = false) {
+    private fun savePosition(ended: Boolean = false) {
+        val finished = ended || player.playbackState == Player.STATE_ENDED
         val d = _state.value.details ?: return
         if (d.isLive) return
         val pos = if (finished) 0L else player.currentPosition

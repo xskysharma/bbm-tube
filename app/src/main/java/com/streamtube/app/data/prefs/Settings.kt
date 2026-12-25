@@ -224,6 +224,21 @@ data class AppSettings(
     /** The GitHub repository updates come from, as "owner/name". */
     val updateRepo: String = "",
     val updateCheckedAt: Long = 0,
+    /** "ask", "wifi" (new versions are fetched by themselves on Wi-Fi) or "any". */
+    val updateFetch: String = "ask",
+    /** The version put off with "Later", and until when. */
+    val updateLater: String = "",
+    // Notifications
+    val noticeVideos: Boolean = true,
+    val noticeDownloads: Boolean = true,
+    val noticeUpdates: Boolean = true,
+    val noticePictures: Boolean = true,
+    val noticeShorts: Boolean = true,
+    /** Minutes between two looks at the channels whose bell is on. */
+    val noticeEvery: Int = 60,
+    val quietHours: Boolean = false,
+    val quietFrom: Int = 22,
+    val quietTo: Int = 7,
 ) {
     /** Whether watches and searches may be kept: the setting, unless incognito is on. */
     val recordsWatches: Boolean get() = saveWatchHistory && !incognito
@@ -367,6 +382,17 @@ object K {
     val checkUpdates = booleanPreferencesKey("check_updates")
     val updateRepo = stringPreferencesKey("update_repo")
     val updateCheckedAt = longPreferencesKey("update_checked_at")
+    val updateFetch = stringPreferencesKey("update_fetch")
+    val updateLater = stringPreferencesKey("update_later")
+    val noticeVideos = booleanPreferencesKey("notice_videos")
+    val noticeDownloads = booleanPreferencesKey("notice_downloads")
+    val noticeUpdates = booleanPreferencesKey("notice_updates")
+    val noticePictures = booleanPreferencesKey("notice_pictures")
+    val noticeShorts = booleanPreferencesKey("notice_shorts")
+    val noticeEvery = intPreferencesKey("notice_every")
+    val quietHours = booleanPreferencesKey("quiet_hours")
+    val quietFrom = intPreferencesKey("quiet_from")
+    val quietTo = intPreferencesKey("quiet_to")
     fun speedFor(channelUrl: String) = floatPreferencesKey("speed:" + channelUrl.substringAfterLast('/'))
 }
 
@@ -519,6 +545,17 @@ fun Preferences.toSettings(): AppSettings {
         checkUpdates = this[K.checkUpdates] ?: d.checkUpdates,
         updateRepo = this[K.updateRepo] ?: d.updateRepo,
         updateCheckedAt = this[K.updateCheckedAt] ?: d.updateCheckedAt,
+        updateFetch = this[K.updateFetch] ?: d.updateFetch,
+        updateLater = this[K.updateLater] ?: d.updateLater,
+        noticeVideos = this[K.noticeVideos] ?: d.noticeVideos,
+        noticeDownloads = this[K.noticeDownloads] ?: d.noticeDownloads,
+        noticeUpdates = this[K.noticeUpdates] ?: d.noticeUpdates,
+        noticePictures = this[K.noticePictures] ?: d.noticePictures,
+        noticeShorts = this[K.noticeShorts] ?: d.noticeShorts,
+        noticeEvery = (this[K.noticeEvery] ?: d.noticeEvery).coerceIn(15, 1440),
+        quietHours = this[K.quietHours] ?: d.quietHours,
+        quietFrom = (this[K.quietFrom] ?: d.quietFrom).coerceIn(0, 23),
+        quietTo = (this[K.quietTo] ?: d.quietTo).coerceIn(0, 23),
     )
 }
 

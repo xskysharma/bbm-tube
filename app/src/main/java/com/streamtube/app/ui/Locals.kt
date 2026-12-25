@@ -31,6 +31,7 @@ interface AppActions {
     fun openHistory()
     fun openAccount()
     fun openDownloads()
+    fun openNotices()
     fun openSubscriptionsManager()
     fun showVideoMenu(video: VideoItem, playlistId: Long? = null, fromHistory: Boolean = false)
     /** Downloads with the usual choices, or asks first (Settings › Downloads). */

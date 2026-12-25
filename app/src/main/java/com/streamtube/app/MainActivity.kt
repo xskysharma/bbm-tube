@@ -130,6 +130,7 @@ class MainActivity : ComponentActivity(), ActivityHooks {
             else -> null
         }
         if (!link.isNullOrBlank()) lifecycleScope.launch { links.emit(link) }
+        intent.getStringExtra(EXTRA_NOTICE)?.let { id -> container.scope.launch { container.notices.read(id) } }
         if (intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) openPlayer.trySend(Unit)
         if (intent.getBooleanExtra(EXTRA_OPEN_DOWNLOADS, false)) openDownloads.trySend(Unit)
     }
@@ -426,6 +427,7 @@ class MainActivity : ComponentActivity(), ActivityHooks {
             return uri.scheme?.lowercase() in setOf("https", "http") && uri.host?.let(YOUTUBE::matches) == true
         }
 
+        const val EXTRA_NOTICE = "notice"
         const val EXTRA_OPEN_PLAYER = "open_player"
         const val EXTRA_OPEN_DOWNLOADS = "open_downloads"
         private const val ACTION_PIP = "com.streamtube.app.PIP_CONTROL"

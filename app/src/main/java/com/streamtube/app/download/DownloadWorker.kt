@@ -1,7 +1,5 @@
 package com.streamtube.app.download
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ContentValues
 import android.content.Context
@@ -46,7 +44,6 @@ import kotlin.coroutines.coroutineContext
 class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private val container = (context.applicationContext as StreamTubeApp).container
     private val dao = container.db.downloads()
-    private val notifications = context.getSystemService(NotificationManager::class.java)
 
     override suspend fun doWork(): Result {
         val id = inputData.getLong(KEY_ID, -1)
@@ -347,11 +344,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     /** Whether the file went to the usual place because the chosen folder couldn't take it. */
     private var misplaced = false
 
-    private fun ensureChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && notifications.getNotificationChannel(CHANNEL) == null) {
-            notifications.createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW))
-        }
-    }
+    private fun ensureChannel() = com.streamtube.app.data.notices.Notices.channels(applicationContext)
 
     private fun openApp(): PendingIntent = PendingIntent.getActivity(
         applicationContext, 1,
@@ -371,6 +364,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openApp())
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .apply { if (p < 0.97f) addAction(0, "Pause", com.streamtube.app.data.notices.Notices.answer(applicationContext, com.streamtube.app.data.notices.Notices.PAUSE, "d:${e.id}")) }
             .build()
         runCatching {
             val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ForegroundInfo(e.id.toInt() + 1000, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -379,20 +375,15 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         }
     }
 
-    private fun notifyDone(e: DownloadEntity, ok: Boolean, error: String?) {
-        val n = NotificationCompat.Builder(applicationContext, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(e.title)
-            .setContentText(if (ok) (if (misplaced) "Saved to Download/BBM-Tube: the chosen folder couldn't be used" else "Download complete") else "Download failed${error?.let { ": $it" } ?: ""}")
-            .setAutoCancel(true)
-            .setContentIntent(openApp())
-            .build()
-        runCatching { notifications.notify(e.id.toInt() + 5000, n) }
+    /** Telling about it must never turn a saved file into a failed one. */
+    private suspend fun notifyDone(e: DownloadEntity, ok: Boolean, error: String?) {
+        try { container.notices.download(e, ok, if (ok) "Saved to Download/BBM-Tube: the chosen folder couldn't be used".takeIf { misplaced } else error) }
+        catch (c: CancellationException) { throw c } catch (x: Exception) { android.util.Log.w("DownloadWorker", "couldn't tell about a download", x) }
     }
 
     companion object {
         const val KEY_ID = "id"
-        const val CHANNEL = "downloads"
+        const val CHANNEL = com.streamtube.app.data.notices.Notices.PROGRESS
         private val SIDE_FILES = setOf("jpg", "jpeg", "png", "webp", "vtt", "srt", "part", "ytdl", "json", "temp")
         private val MIMES = mapOf(
             "mp4" to "video/mp4", "mkv" to "video/x-matroska", "webm" to "video/webm", "mov" to "video/quicktime",

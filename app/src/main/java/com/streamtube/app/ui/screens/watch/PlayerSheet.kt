@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.watch
 
+import com.streamtube.app.data.innertube.EndScreenElement
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -412,6 +413,10 @@ fun PlayerSheet(
             scope.launch { androidx.compose.animation.core.animate(from, to, animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) { v, _ -> sheet.floatX = v } }
             manager.player.play()
         }
+        // The gestures live as long as the window; the screen around it turns and changes meanwhile.
+        val room by rememberUpdatedState(FloatRoom(fullW, fullWPx, marginPx, minYPx, maxYPx, floatHPx))
+        val settleNow by rememberUpdatedState({ settleFloat() })
+        val dismissNow by rememberUpdatedState({ v: Float -> dismissFloat(v) })
         val floatGestures = Modifier
             .pointerInput(Unit) {
                 detectTapGestures(
@@ -438,6 +443,7 @@ fun PlayerSheet(
                             if (travel.getDistance() > viewConfiguration.touchSlop || zoom != 1f) moved = true
                         }
                         if (moved) {
+                            val (fullW, fullWPx, marginPx, minYPx, maxYPx, floatHPx) = room
                             val oldW = with(density) { (fullW * sheet.floatScale).coerceIn(150.dp, (fullW - floatMargin * 2).coerceAtLeast(150.dp)).toPx() }
                             if (zoom != 1f) sheet.floatScale = (sheet.floatScale * zoom).coerceIn(sheet.minFloatScale, 0.9f)
                             val newW = with(density) { (fullW * sheet.floatScale).coerceIn(150.dp, (fullW - floatMargin * 2).coerceAtLeast(150.dp)).toPx() }
@@ -454,11 +460,11 @@ fun PlayerSheet(
                         val v = velocity.calculateVelocity()
                         // As in YouTube's app: pulled out past the bottom, or flung down, it closes.
                         val flungDown = !pinched && v.y > 1800f && v.y > kotlin.math.abs(v.x) * 1.4f
-                        if (sheet.dismiss > 0.5f || flungDown) dismissFloat(v.y) else {
+                        if (sheet.dismiss > 0.5f || flungDown) dismissNow(v.y) else {
                             if (sheet.dismiss > 0f) scope.launch {
                                 androidx.compose.animation.core.animate(sheet.dismiss, 0f, animationSpec = spring(stiffness = Spring.StiffnessMedium)) { d, _ -> sheet.dismiss = d }
                             }
-                            settleFloat()
+                            settleNow()
                         }
                     }
                 }
@@ -625,18 +631,14 @@ fun PlayerSheet(
                     }
                     val appActions = com.streamtube.app.ui.LocalActions.current
                     val cards by vm.endScreen.collectAsState()
-                    val pos by manager.progress.collectAsState()
-                    if (p > 0.6f && cards.isNotEmpty() && !moreVideos) EndScreenOverlay(
-                        cards, pos.positionMs, state.aspectRatio,
-                        onOpen = { card -> card.open(manager, appActions) { sheet.fullscreen = false } },
-                    )
+                    if (p > 0.6f && cards.isNotEmpty() && !moreVideos) EndScreen(manager, cards, state.aspectRatio) { card -> card.open(manager, appActions) { sheet.fullscreen = false } }
                     if (p > 0.6f) UpNextOverlay(state, manager, fs)
                     androidx.compose.animation.AnimatedVisibility(
                         fs && moreVideos, Modifier.align(Alignment.BottomCenter),
                         enter = androidx.compose.animation.slideInVertically { it } + fadeIn(),
                         exit = androidx.compose.animation.slideOutVertically { it } + fadeOut(),
                     ) {
-                        val related = state.details?.related.orEmpty().filterIsInstance<com.streamtube.app.data.model.VideoItem>().filter { !it.isShort }
+                        val related = state.details?.related.orEmpty().filterIsInstance<com.streamtube.app.data.model.VideoItem>().filter { !it.isShort }.distinctBy { it.id }
                         MoreVideosShelf(related, onPlay = { v -> moreVideos = false; manager.play(v) }, onClose = { moreVideos = false })
                     }
                 }
@@ -687,7 +689,8 @@ fun PlayerSheet(
             // Mini player row.
             if (!floating && (miniAlpha > 0f || isDragging)) {
                 val branding = rememberBranding(current)
-                val progress by manager.progress.collectAsState()
+                val progress = manager.progress.collectAsState()
+                val line = MaterialTheme.colorScheme.primary
                 Box(Modifier.fillMaxWidth().height(miniH).alpha(miniAlpha)) {
                     Row(
                         Modifier.fillMaxSize().padding(start = miniW).then(dragModifier).clickable(enabled = p < 0.1f) { scope.launch { sheet.expand() } },
@@ -706,8 +709,11 @@ fun PlayerSheet(
                         }
                         IconButton(onClick = { manager.stop(); onClosed() }) { Icon(Icons.Filled.Close, "Close") }
                     }
-                    val frac = if (progress.durationMs > 0) progress.positionMs.toFloat() / progress.durationMs else 0f
-                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(frac.coerceIn(0f, 1f)).height(2.dp).background(MaterialTheme.colorScheme.primary))
+                    // Only drawn again as the time moves, not laid out.
+                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).drawBehind {
+                        val now = progress.value
+                        if (now.durationMs > 0) drawRect(line, size = androidx.compose.ui.geometry.Size(size.width * (now.positionMs.toFloat() / now.durationMs).coerceIn(0f, 1f), size.height))
+                    })
                 }
             }
         }
@@ -717,6 +723,9 @@ fun PlayerSheet(
         PlayerSettingsSheet(manager, state, zoom, { zoom = it }, stats, { stats = it }) { showSettings = false }
     }
 }
+
+/** Where the floating player may go, as the screen is now. */
+private data class FloatRoom(val fullW: androidx.compose.ui.unit.Dp, val fullWPx: Float, val marginPx: Float, val minYPx: Float, val maxYPx: Float, val floatHPx: Float)
 
 @Composable
 private fun PanelContent(
@@ -742,6 +751,13 @@ private fun PanelContent(
     }
 }
 
+/** Reads the time for the cards at the end, so that nothing around them has to. */
+@Composable
+private fun EndScreen(manager: PlayerManager, cards: List<EndScreenElement>, aspect: Float, onOpen: (EndScreenElement) -> Unit) {
+    val now by manager.progress.collectAsState()
+    EndScreenOverlay(cards, now.positionMs, aspect, onOpen = onOpen)
+}
+
 /** The colour of the picture, spilling softly onto the page under it. */
 @Composable
 private fun AmbientGlow(playing: Boolean, videoId: String) {
@@ -754,7 +770,7 @@ private fun AmbientGlow(playing: Boolean, videoId: String) {
                 color = com.streamtube.app.ui.components.mainColor(px)?.copy(alpha = 0.32f) ?: Color.Transparent
             }
             if (!playing) break
-            delay(1500)
+            delay(4000)
         }
     }
     val shown by androidx.compose.animation.animateColorAsState(color, androidx.compose.animation.core.tween(1400), label = "ambient")

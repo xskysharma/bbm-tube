@@ -19,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -225,7 +224,10 @@ fun ScrubPreview(
     }
 }
 
-private val sheetCache = mutableStateMapOf<String, ImageBitmap>()
+/** The last few preview sheets: at some megabytes each, keeping them all would fill the memory. */
+private val sheetCache = object : android.util.LruCache<String, ImageBitmap>(24 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+}
 
 @Composable
 private fun StoryboardFrame(board: StoryboardSet, positionMs: Long, modifier: Modifier) {
@@ -241,7 +243,7 @@ private fun StoryboardFrame(board: StoryboardSet, positionMs: Long, modifier: Mo
         val r = SingletonImageLoader.get(context).execute(req)
         if (r is SuccessResult) {
             val bmp = r.image.toBitmap().asImageBitmap()
-            sheetCache[url] = bmp
+            sheetCache.put(url, bmp)
             value = bmp
         }
     }

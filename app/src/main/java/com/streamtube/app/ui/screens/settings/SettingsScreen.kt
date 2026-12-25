@@ -58,6 +58,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.BatteryAlert
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.DarkMode
@@ -135,6 +142,7 @@ import com.streamtube.app.data.KeywordFilter
 import com.streamtube.app.data.prefs.AppSettings
 import com.streamtube.app.player.SoundPreset
 import com.streamtube.app.data.prefs.K
+import com.streamtube.app.data.update.about
 import com.streamtube.app.data.prefs.SbCategory
 import com.streamtube.app.data.prefs.SegmentAction
 import com.streamtube.app.data.services.SponsorBlock
@@ -174,7 +182,7 @@ private fun phoneCategories(context: Context) = listOf(
     SettingsCategory("dearrow", context.getString(R.string.settings_category_dearrow), context.getString(R.string.settings_category_dearrow_summary), Icons.Outlined.Title),
     SettingsCategory("downloads", context.getString(R.string.settings_category_downloads), context.getString(R.string.settings_category_downloads_summary), Icons.Outlined.Download),
     SettingsCategory("engine", "yt-dlp", "Version, updates, rescuing hard videos", Icons.Outlined.Build),
-    SettingsCategory("bells", "Notifications", "Channels you are told about", Icons.Outlined.Notifications),
+    SettingsCategory("bells", "Notifications", "Bells, sounds, quiet hours and what you are told", Icons.Outlined.Notifications),
     SettingsCategory("privacy", context.getString(R.string.settings_category_privacy), context.getString(R.string.settings_category_privacy_summary), Icons.Outlined.PrivacyTip),
     SettingsCategory("backup", context.getString(R.string.settings_category_backup), context.getString(R.string.settings_category_backup_summary), Icons.Outlined.FileUpload),
     SettingsCategory("network", context.getString(R.string.settings_category_network), context.getString(R.string.settings_category_network_summary), Icons.Outlined.Lan),
@@ -254,7 +262,7 @@ fun categoryItems(key: String, s: AppSettings, env: SettingsEnv): List<PrefItem>
     "backup" -> backupItems(s, env)
     "network" -> networkItems(s, env)
     "engine" -> engineItems(s, env)
-    "bells" -> listOf(PrefItem.Custom("Channel bells", "notifications uploads") { BellList(env) })
+    "bells" -> noticeItems(s, env)
     "about" -> aboutItems(s, env)
     else -> emptyList()
 }
@@ -595,7 +603,7 @@ private fun downloadItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = list
     PrefItem.Custom("Download folder", "sd card storage save usb location") { com.streamtube.app.ui.components.FolderRow(Modifier.padding(horizontal = 20.dp)) },
     PrefItem.Toggle("Download buttons", "Videos and Shorts have their own download button", "Download is in the ⋮ menu and under the player", s.dlButtons) { e.set(K.dlButtons, it) },
     PrefItem.Toggle("One-tap downloads", "The button starts at once, with the choices on this page", "The button asks for format and quality first", s.dlOneTap) { e.set(K.dlOneTap, it) },
-    PrefItem.Toggle("Save new uploads by itself", "New videos from channels whose bell is on are downloaded, about once an hour", "New uploads only bring a notification", s.dlNewUploads) { e.set(K.dlNewUploads, it) },
+    PrefItem.Toggle("Save new uploads by itself", "New videos from channels whose bell is on are downloaded as they are found", "New uploads only bring a notification", s.dlNewUploads) { e.set(K.dlNewUploads, it) },
     PrefItem.Toggle("Download on Wi-Fi only", "Downloads wait for an unmetered network", "Downloads use any network", s.dlWifiOnly) { e.set(K.dlWifiOnly, it) },
     PrefItem.Toggle(
         "Save to Downloads folder", "Files go to Download/BBM-Tube, visible to other apps", "Files stay private to BBM-Tube",
@@ -707,7 +715,11 @@ private fun ConnectionRow(s: AppSettings) {
 private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
     PrefItem.Custom("BBM-Tube", "version") { AboutHeader() },
     PrefItem.Custom("App updates", "version new check") { UpdateRow(e) },
-    PrefItem.Toggle("Check for app updates", "Looks each time you open the app, and asks before installing", "Only when you check by hand", s.checkUpdates) { e.set(K.checkUpdates, it) },
+    PrefItem.Toggle("Check for app updates", "Looks when you open the app and twice a day, and asks before installing", "Only when you check by hand", s.checkUpdates) { e.set(K.checkUpdates, it) },
+    PrefItem.Choice(
+        "Download new versions", listOf("Ask me first", "By themselves on Wi-Fi", "By themselves on any network"), listOf("ask", "wifi", "any").indexOf(s.updateFetch).coerceAtLeast(0),
+        description = "The download runs in the background. Installing always waits for your tap.", enabled = s.checkUpdates, icon = Icons.Outlined.Download,
+    ) { e.set(K.updateFetch, listOf("ask", "wifi", "any")[it]) },
     PrefItem.Input("Update source", s.updateRepo, e.c.updater.repo.ifEmpty { "Not set. The GitHub repository your new versions are published in" }, "owner/name") { typed ->
         val repo = com.streamtube.app.data.update.AppUpdater.cleanRepo(typed)
         if (typed.isBlank() || repo != null) e.set(K.updateRepo, repo.orEmpty()) else e.actions.toast("Type it as owner/name")
@@ -781,24 +793,53 @@ private fun EngineRow(e: SettingsEnv) {
 @Composable
 private fun UpdateRow(e: SettingsEnv) {
     val state by e.c.updater.state.collectAsState()
-    val text = when (val u = state) {
-        com.streamtube.app.data.update.UpdateState.Idle -> "Version ${com.streamtube.app.BuildConfig.VERSION_NAME}"
-        com.streamtube.app.data.update.UpdateState.Checking -> "Checking…"
-        com.streamtube.app.data.update.UpdateState.UpToDate -> "You have the newest version"
-        is com.streamtube.app.data.update.UpdateState.Available -> "Version ${u.release.version} is ready to download"
-        is com.streamtube.app.data.update.UpdateState.Downloading -> "Downloading version ${u.release.version}"
-        is com.streamtube.app.data.update.UpdateState.Installing -> "Installing version ${u.release.version}"
-        is com.streamtube.app.data.update.UpdateState.Error -> u.message
-    }
+    val text = com.streamtube.app.ui.screens.notices.updateLine(state)
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("App updates", style = MaterialTheme.typography.bodyLarge)
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
-        if (state is com.streamtube.app.data.update.UpdateState.Available) TextButton(onClick = { e.c.updater.showDialog(true) }) { Text("View") }
+        if (state.about != null) TextButton(onClick = { e.c.updater.showDialog(true) }) { Text("View") }
         else TextButton(onClick = { e.c.scope.launch { e.c.updater.check(manual = true) } }, enabled = state != com.streamtube.app.data.update.UpdateState.Checking) { Text("Check") }
     }
+}
+
+private val EVERY = listOf(15 to "Every 15 minutes", 30 to "Every 30 minutes", 60 to "Every hour", 180 to "Every 3 hours", 360 to "Every 6 hours", 1440 to "Once a day")
+
+private fun noticeItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = buildList {
+    val tv = e.context.isTelevision()
+    val hours = (0..23).map { h -> android.text.format.DateFormat.getTimeFormat(e.context).format(java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, h); set(java.util.Calendar.MINUTE, 0) }.time) }
+    add(PrefItem.Custom("Notifications on this device", "permission allow blocked") { com.streamtube.app.ui.screens.notices.PermissionRow() })
+    add(PrefItem.Action("Open the notification centre", "Everything BBM-Tube told you, in one list", Icons.AutoMirrored.Outlined.ArrowForward) { e.actions.openNotices() })
+    add(PrefItem.Group("Tell me about"))
+    add(PrefItem.Toggle("New videos", "Uploads from channels whose bell is on", "Only listed in the notification centre", s.noticeVideos, icon = Icons.Outlined.PlayCircle) { e.set(K.noticeVideos, it) })
+    add(PrefItem.Toggle("Shorts among them", "Shorts count as new videos", "Shorts are left out", s.noticeShorts, icon = com.streamtube.app.ui.icons.AppIcons.ShortsOutlined) { e.set(K.noticeShorts, it) })
+    add(PrefItem.Toggle("Finished downloads", "When a file is ready, or couldn't be saved", "Only listed in the notification centre", s.noticeDownloads, icon = Icons.Outlined.Download) { e.set(K.noticeDownloads, it) })
+    add(PrefItem.Toggle("New versions of BBM-Tube", "When an update is out, and when it is ready to install", "Only shown inside the app", s.noticeUpdates, icon = Icons.Outlined.Info) { e.set(K.noticeUpdates, it) })
+    add(PrefItem.Group("How"))
+    add(PrefItem.Choice("Look for new videos", EVERY.map { it.second }, EVERY.indexOfFirst { it.first == s.noticeEvery }.coerceAtLeast(0), description = "More often uses a little more battery. Android may wait longer to save power.", icon = Icons.Outlined.Schedule) { e.set(K.noticeEvery, EVERY[it].first) })
+    add(PrefItem.Toggle("Show the picture", "New videos come with their thumbnail", "Text only, which uses less data", s.noticePictures, icon = Icons.Outlined.Image) { e.set(K.noticePictures, it) })
+    add(PrefItem.Toggle("Quiet hours", "Notifications arrive without a sound from ${hours[s.quietFrom]} to ${hours[s.quietTo]}", "Notifications may sound at any time", s.quietHours, icon = Icons.Outlined.Bedtime) { e.set(K.quietHours, it) })
+    if (s.quietHours) {
+        add(PrefItem.Choice("Quiet from", hours, s.quietFrom, icon = Icons.Outlined.Bedtime) { e.set(K.quietFrom, it) })
+        add(PrefItem.Choice("Quiet until", hours, s.quietTo, icon = Icons.Outlined.LightMode) { e.set(K.quietTo, it) })
+    }
+    if (!tv) {
+        add(PrefItem.Action("Sound, vibration and look", "Android's own page, with a switch for each kind", Icons.Outlined.Tune) {
+            com.streamtube.app.data.notices.Notices.channels(e.context)
+            com.streamtube.app.ui.screens.notices.openNoticeSettings(e.context)
+        })
+        add(PrefItem.Action("Late or missing notifications", "Let BBM-Tube run in the background: choose Unrestricted or Allow background activity", Icons.Outlined.BatteryAlert) {
+            val app = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + e.context.packageName))
+            runCatching { e.context.startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        })
+    }
+    add(PrefItem.Action("Send a test", "Shows a notification now", Icons.Outlined.NotificationsActive) { if (!e.c.notices.test()) e.actions.toast("Android holds BBM-Tube's notifications back. Allow them at the top of this page") })
+    add(PrefItem.Group("Channels"))
+    add(PrefItem.Action("Turn on every bell", "Hear about uploads from all channels in Subscriptions", Icons.Outlined.NotificationsActive) { e.scope.launch { val n = e.c.bells.setAll(true); e.actions.toast(if (n == 0) "Subscribe to a channel first" else "Bells are on for all your channels") } })
+    add(PrefItem.Action("Turn off every bell", null, Icons.Outlined.NotificationsOff, confirm = "No channel will bring notifications until you turn its bell on again.") { e.scope.launch { e.c.bells.setAll(false); e.actions.toast("All bells are off") } })
+    add(PrefItem.Custom("Channel bells", "notifications uploads") { BellList(e) })
 }
 
 @Composable
@@ -807,7 +848,7 @@ private fun BellList(e: SettingsEnv) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Text("Channel bells", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 20.dp))
         Text(
-            if (bells.isEmpty()) "Tap the bell on a channel or under a video to be told about new uploads." else "Checked about once an hour from this phone.",
+            if (bells.isEmpty()) "Tap the bell on a channel or under a video to be told about new uploads." else "Checked from this device, without a Google account.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp),
         )
         bells.forEach { b ->

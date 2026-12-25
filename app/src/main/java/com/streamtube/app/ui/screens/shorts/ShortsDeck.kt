@@ -188,7 +188,7 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
                 val at = player.currentPosition
                 c.scope.launch(Dispatchers.Main) {
                     runCatching { c.youtube.video(id, forceRefresh = true) }
-                        .mapCatching { if (!released) { load(it, at); player.play() } }
+                        .mapCatching { if (!released) { val go = player.playWhenReady; load(it, at); if (go) player.play() } }
                         .onFailure { _error.value = com.streamtube.app.ui.describe(it) }
                 }
             }

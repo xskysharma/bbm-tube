@@ -107,8 +107,8 @@ class DownloadRepository(
     }
 
     suspend fun retry(d: DownloadEntity) {
-        db.downloads().update(d.copy(status = DownloadEntity.QUEUED, progress = 0f, error = null))
-        start(d.id)
+        db.downloads().update(d.copy(status = DownloadEntity.WAITING, progress = 0f, error = null))
+        pump()
     }
 
     suspend fun delete(d: DownloadEntity) = withContext(Dispatchers.IO) {

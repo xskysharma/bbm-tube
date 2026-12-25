@@ -225,7 +225,7 @@ fun ShortsScreen(session: ShortsSession?) {
     val c = LocalContainer.current
     val actions = LocalActions.current
     val settings = LocalSettings.current
-    val vm: ShortsViewModel = viewModel(key = "shorts-${session?.hashCode() ?: 0}") { ShortsViewModel(c, session) }
+    val vm: ShortsViewModel = viewModel(key = "shorts") { ShortsViewModel(c, session) }
     val items by vm.items.collectAsState()
     val loading by vm.loading.collectAsState()
     val error by vm.error.collectAsState()
@@ -252,8 +252,8 @@ fun ShortsScreen(session: ShortsSession?) {
     }
 
     DisposableEffect(Unit) {
-        if (c.player.player.isPlaying) c.player.player.pause()
-        onDispose { deck.close() }
+        c.player.holdForShorts(true)
+        onDispose { deck.close(); c.player.holdForShorts(false) }
     }
     LifecycleStartEffect(deck) {
         deck.backOnScreen()
@@ -475,7 +475,7 @@ private fun ShortPage(video: VideoItem, active: Boolean, deck: ShortsDeck, onCom
             if (!settings.hideComments) RailButton(Icons.AutoMirrored.Filled.Comment, "Comments") { onComments(video) }
             RailButton(Icons.Filled.Share, "Share") { actions.share(video.title, "https://youtube.com/shorts/${video.id}") }
             if (settings.dlButtons) RailButton(Icons.Filled.Download, "Download") { actions.download(details?.toVideoItem()?.copy(isShort = true) ?: video) }
-            RailButton(Icons.Filled.MoreVert, "") { actions.showVideoMenu(details?.toVideoItem()?.copy(isShort = true) ?: video) }
+            RailButton(Icons.Filled.MoreVert, "More") { actions.showVideoMenu(details?.toVideoItem()?.copy(isShort = true) ?: video) }
         }
 
         // Channel and title.

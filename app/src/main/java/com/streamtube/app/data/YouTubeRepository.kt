@@ -293,7 +293,7 @@ class YouTubeRepository {
             storyboards = info.previewFrames.map {
                 StoryboardSet(it.urls, it.frameWidth, it.frameHeight, it.totalCount, it.durationPerFrame, it.framesPerPageX, it.framesPerPageY)
             },
-            related = info.relatedItems.mapNotNull(::mapItem),
+            related = info.relatedItems.mapNotNull(::mapItem).distinctBy { it.key },
             tags = info.tags.orEmpty(),
             category = info.category?.takeIf { it.isNotBlank() },
             license = info.licence?.takeIf { it.isNotBlank() },

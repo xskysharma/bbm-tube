@@ -50,6 +50,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +79,7 @@ import com.streamtube.app.R
 import com.streamtube.app.data.update.AppRelease
 import com.streamtube.app.data.update.AppUpdater
 import com.streamtube.app.data.update.UpdateState
+import com.streamtube.app.data.update.about
 import com.streamtube.app.ui.LocalTelevision
 import com.streamtube.app.ui.theme.StreamTubeTheme
 
@@ -87,16 +89,10 @@ fun UpdateDialog(updater: AppUpdater, free: Boolean = true) {
     val shown by updater.dialog.collectAsState()
     val state by updater.state.collectAsState()
     if (!shown || !free) return
-    val release = when (val s = state) {
-        is UpdateState.Available -> s.release
-        is UpdateState.Downloading -> s.release
-        is UpdateState.Installing -> s.release
-        is UpdateState.Error -> s.release ?: return
-        else -> return
-    }
-    Dialog({ updater.showDialog(false) }, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
+    val release = state.about ?: return
+    Dialog({ updater.later() }, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         Box(Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
-            UpdateCard(release, state, onUpdate = { updater.install(release) }, onLater = { updater.showDialog(false) })
+            UpdateCard(release, state, onUpdate = { if (state is UpdateState.Ready) updater.install(release) else updater.fetch(release) }, onLater = { if (state is UpdateState.Available || state is UpdateState.Ready) updater.later() else updater.showDialog(false) })
         }
     }
 }
@@ -223,8 +219,9 @@ private fun Foot(state: UpdateState, onUpdate: () -> Unit, onLater: () -> Unit) 
     val note = when (state) {
         is UpdateState.Error -> state.message
         is UpdateState.Installing -> "Android asks you to confirm, then BBM-Tube opens again."
-        is UpdateState.Downloading -> "You can go on watching. The download continues."
-        else -> "Your subscriptions, history and settings stay."
+        is UpdateState.Downloading -> if (state.waiting) "Waiting for a connection. It goes on by itself." else "Go on with anything you like. The download continues in the background."
+        is UpdateState.Ready -> "Downloaded and checked. Your library and settings stay."
+        else -> "It downloads in the background while you go on. Your library and settings stay."
     }
     Text(note, Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp), color = if (state is UpdateState.Error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     if (state is UpdateState.Downloading || state is UpdateState.Installing) {
@@ -233,7 +230,8 @@ private fun Foot(state: UpdateState, onUpdate: () -> Unit, onLater: () -> Unit) 
     } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Pill("Later", null, Modifier.weight(0.38f), main = false, onClick = onLater)
         val failed = state is UpdateState.Error
-        Pill(if (failed) "Try again" else "Update now", if (failed) Icons.Rounded.Refresh else Icons.Rounded.Download, Modifier.weight(0.62f).remoteLands(), main = true, onClick = onUpdate)
+        val ready = state is UpdateState.Ready
+        Pill(if (failed) "Try again" else if (ready) "Install now" else "Update now", if (failed) Icons.Rounded.Refresh else if (ready) Icons.Rounded.InstallMobile else Icons.Rounded.Download, Modifier.weight(0.62f).remoteLands(), main = true, onClick = onUpdate)
     }
 }
 

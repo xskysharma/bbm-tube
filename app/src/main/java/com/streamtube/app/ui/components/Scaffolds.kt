@@ -1,7 +1,6 @@
 package com.streamtube.app.ui.components
 
 import androidx.compose.ui.res.stringResource
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,6 +26,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
@@ -36,11 +37,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,35 +84,39 @@ fun HideOnScrollScaffold(
     content: @Composable BoxScope.(PaddingValues) -> Unit,
 ) {
     var headerHeight by remember { mutableIntStateOf(0) }
-    val offset = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
+    // Written straight from the scroll: a coroutine for each of its steps came a frame late and cost one.
+    var offset by remember { mutableFloatStateOf(0f) }
+    // A finger that takes over ends the settling: whoever came last moves the header.
+    val turn = remember { intArrayOf(0) }
+    suspend fun settle(to: Float) {
+        val mine = ++turn[0]
+        androidx.compose.animation.core.animate(offset, to, animationSpec = tween(180)) { v, _ -> if (turn[0] == mine) offset = v }
+    }
     val connection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val target = (offset.value + available.y).coerceIn(-headerHeight.toFloat(), 0f)
-                scope.launch { offset.snapTo(target) }
+                turn[0]++
+                offset = (offset + available.y).coerceIn(-headerHeight.toFloat(), 0f)
                 return Offset.Zero
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 val h = headerHeight.toFloat()
-                if (offset.value != 0f && offset.value != -h) {
-                    offset.animateTo(if (offset.value < -h / 2) -h else 0f, tween(180))
-                }
+                if (offset != 0f && offset != -h) settle(if (offset < -h / 2) -h else 0f)
                 return Velocity.Zero
             }
         }
     }
     // Tapping the current tab again scrolls to the top: bring the header back too.
     val reselect = com.streamtube.app.ui.LocalTabReselect.current
-    androidx.compose.runtime.LaunchedEffect(reselect) { reselect.collect { offset.animateTo(0f, tween(180)) } }
+    androidx.compose.runtime.LaunchedEffect(reselect) { reselect.collect { settle(0f) } }
     val density = LocalDensity.current
     Box(modifier.fillMaxSize().nestedScroll(connection)) {
         val top = with(density) { headerHeight.toDp() }
         content(PaddingValues(top = top))
         Box(
             Modifier.fillMaxWidth()
-                .offset { IntOffset(0, offset.value.roundToInt()) }
+                .offset { IntOffset(0, offset.roundToInt()) }
                 .onSizeChanged { headerHeight = it.height }
                 .background(MaterialTheme.colorScheme.background).pageLight()
         ) { header() }
@@ -152,9 +160,41 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
         }
         IconButton(onClick = { actions.openSearch() }) { Icon(Icons.Outlined.Search, stringResource(R.string.action_search), Modifier.size(22.dp)) }
         IconButton(onClick = { actions.moveChannels() }) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.size(22.dp)) }
-        // With Incognito's button the row is full on a phone; the microphone is in the bottom bar too.
-        if (!com.streamtube.app.ui.LocalSettings.current.incognito) IconButton(onClick = { actions.listen() }) { Icon(Icons.Outlined.Mic, "Search by voice", Modifier.size(22.dp)) }
+        // The row is full on a phone; there the microphone is in the bottom bar.
+        if (!com.streamtube.app.ui.LocalSettings.current.incognito && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 480) IconButton(onClick = { actions.listen() }) { Icon(Icons.Outlined.Mic, "Search by voice", Modifier.size(22.dp)) }
+        NoticeBell()
         IconButton(onClick = { actions.openSettings() }) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings), Modifier.size(22.dp)) }
+    }
+}
+
+/** The way to the notification centre: how many are new, and a ring that fills while an update is fetched. */
+@Composable
+private fun NoticeBell() {
+    val c = com.streamtube.app.ui.LocalContainer.current
+    val actions = LocalActions.current
+    val news by androidx.compose.runtime.remember { c.notices.unread }.collectAsState(0)
+    val update by c.updater.state.collectAsState()
+    val getting = update as? com.streamtube.app.data.update.UpdateState.Downloading
+    val accent = MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    IconButton(onClick = { actions.openNotices() }) {
+        Box(
+            Modifier.size(34.dp).drawBehind {
+                if (getting == null) return@drawBehind
+                val line = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                val at = Offset(1.dp.toPx(), 1.dp.toPx()); val room = androidx.compose.ui.geometry.Size(size.width - at.x * 2, size.height - at.y * 2)
+                drawArc(track, 0f, 360f, false, at, room, style = line)
+                drawArc(accent, -90f, 360f * getting.progress.coerceAtLeast(0.02f), false, at, room, style = line)
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(if (news > 0) Icons.Filled.Notifications else Icons.Outlined.Notifications, if (news > 0) "Notifications, $news new" else "Notifications", Modifier.size(if (getting != null) 18.dp else 22.dp))
+            if (news > 0) Box(
+                Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-1).dp).defaultMinSize(16.dp, 16.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(accent).padding(horizontal = 4.dp).clearAndSetSemantics { },
+                contentAlignment = Alignment.Center,
+            ) { Text(if (news > 99) "99+" else "$news", color = MaterialTheme.colorScheme.onPrimary, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold) }
+        }
     }
 }
 

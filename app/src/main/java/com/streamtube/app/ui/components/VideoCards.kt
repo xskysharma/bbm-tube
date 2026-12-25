@@ -179,7 +179,7 @@ fun VideoCard(
                 Box(
                     Modifier.offset(x = (-4).dp).size(44.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
-                        .clickable(onClick = openChannel),
+                        .clickable(onClickLabel = "Open ${video.channelName}", onClick = openChannel),
                     contentAlignment = Alignment.Center,
                 ) {
                     // Some feeds send no avatar for a few channels: look it up instead of leaving a blank circle.

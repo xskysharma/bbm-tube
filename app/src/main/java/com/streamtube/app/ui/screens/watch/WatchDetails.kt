@@ -168,16 +168,16 @@ fun WatchDetails(
     val votes by vm.votes.collectAsState()
     val subscribed by vm.subscribed.collectAsState()
     val rating by vm.rating.collectAsState()
-    val progress by manager.progress.collectAsState()
+    val progress = manager.progress.collectAsState()
     val cues by vm.callsToAction.collectAsState()
     // Light up like / subscribe while the creator asks for it (and a moment after).
-    val cue = remember(cues, progress.positionMs / 500) { cues.firstOrNull { progress.positionMs in it.startMs..(it.endMs + 1500) } }
+    val cue by remember(cues) { androidx.compose.runtime.derivedStateOf { cues.firstOrNull { progress.value.positionMs in it.startMs..(it.endMs + 1500) } } }
     LaunchedEffect(vm) { vm.messages.collect { actions.toast(it) } }
     val watchLater by vm.inWatchLater.collectAsState()
     val commentsCtrl by vm.comments.collectAsState()
     val branding = rememberBranding(v)
     val listState = rememberLazyListState()
-    val related = remember(d) { d?.related?.filterIsInstance<VideoItem>().orEmpty().distinctBy { it.id }.distinctBy { it.id } }
+    val related = remember(d) { d?.related?.filterIsInstance<VideoItem>().orEmpty().distinctBy { it.id } }
 
     LazyColumn(modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "title") {
@@ -316,7 +316,7 @@ fun WatchDetails(
 fun RelatedColumn(manager: PlayerManager, state: PlayerState) {
     val settings = LocalSettings.current
     val d = state.details
-    val related = remember(d) { d?.related?.filterIsInstance<VideoItem>().orEmpty() }
+    val related = remember(d) { d?.related?.filterIsInstance<VideoItem>().orEmpty().distinctBy { it.id } }
     val hasQueue = state.queue.size > 1
     var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val haze = dev.chrisbanes.haze.rememberHazeState()

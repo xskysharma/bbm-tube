@@ -1,5 +1,7 @@
 package com.streamtube.app.ui
 
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.HourglassTop
@@ -107,6 +109,7 @@ import androidx.navigation.toRoute
 import com.streamtube.app.AppContainer
 import com.streamtube.app.data.ResolvedLink
 import com.streamtube.app.data.model.VideoItem
+import com.streamtube.app.data.update.about
 import com.streamtube.app.player.PlayerEvent
 import com.streamtube.app.ui.components.DownloadDialog
 import com.streamtube.app.ui.components.LocalGlass
@@ -235,6 +238,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 override fun openHistory() { go(HistoryRoute) }
                 override fun openAccount() { collapsePlayer(); go(AccountRoute) { launchSingleTop = true } }
                 override fun openDownloads() { collapsePlayer(); go(DownloadsRoute) }
+                override fun openNotices() { collapsePlayer(); go(NoticesRoute) }
                 override fun openSubscriptionsManager() { go(ChannelsRoute) }
                 override fun showVideoMenu(video: VideoItem, playlistId: Long?, fromHistory: Boolean) { menuFor = MenuTarget(video, playlistId, fromHistory) }
                 override fun download(video: VideoItem) {
@@ -306,6 +310,11 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     it == "streamtube://open/transfer" -> actions.moveChannels()
                     it.startsWith(com.streamtube.app.data.transfer.TransferCode.LINK, ignoreCase = true) -> actions.moveChannels(it)
                     it == "streamtube://open/downloads" -> actions.openDownloads()
+                    it == com.streamtube.app.data.notices.Notices.CENTRE -> actions.openNotices()
+                    it == com.streamtube.app.data.notices.Notices.UPDATE -> {
+                        if (container.updater.state.value.about != null) container.updater.showDialog(true)
+                        else container.scope.launch { container.updater.check(manual = true) }
+                    }
                     it == "streamtube://open/history" -> actions.openHistory()
                     it == "streamtube://open/incognito" -> {
                         container.settings.set(com.streamtube.app.data.prefs.K.incognito, true)
@@ -320,6 +329,15 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         }
         LaunchedEffect(Unit) { openPlayer.collect { if (manager.state.value.current != null) { if (television) sheet.fullscreen = true; sheet.expand() } } }
         LaunchedEffect(Unit) { openDownloads.collect { actions.openDownloads() } }
+        // An update that came in the background says so once, and waits: it never covers what is being watched.
+        LaunchedEffect(Unit) {
+            var getting = false
+            container.updater.state.collect { s ->
+                if (s is com.streamtube.app.data.update.UpdateState.Ready && getting) actions.toast("BBM-Tube ${s.release.version} is ready", "Install") { container.updater.install(s.release) }
+                if (s is com.streamtube.app.data.update.UpdateState.Error && getting) actions.toast("The update stopped", "View") { actions.openNotices() }
+                getting = s is com.streamtube.app.data.update.UpdateState.Downloading
+            }
+        }
         LaunchedEffect(Unit) { container.accountSync.results.collect { actions.toast(it.summary()) } }
         LaunchedEffect(Unit) {
             manager.events.collect { e ->
@@ -357,6 +375,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             }
         }
 
+        val pages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
         CompositionLocalProvider(LocalContainer provides container, LocalSettings provides settings, LocalActions provides actions, LocalMediaActionOpen provides (sharing || downloadFor != null), LocalTabReselect provides reselect) {
             if (hooks.isInPictureInPicture && hasPlayer) {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -365,6 +384,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 }
                 return@CompositionLocalProvider
             }
+            // The pages leave while only the small window shows: their places and what was typed come back with them.
+            pages.SaveableStateProvider("pages") {
             val backStack by nav.currentBackStackEntryAsState()
             val dest = backStack?.destination
             val showBottomBar = dest != null && !(dest.hasRoute<SearchRoute>() || dest.hasRoute<SettingsRoute>() || dest.hasRoute<ShortsViewerRoute>() || (settings.shortsFullscreen && dest.hasRoute<ShortsRoute>()) || dest.hasRoute<WebSignInRoute>() || dest.hasRoute<AccountRoute>())
@@ -507,6 +528,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     page<LocalPlaylistRoute> { LocalPlaylistScreen(it.toRoute<LocalPlaylistRoute>().id) }
                     page<HistoryRoute> { HistoryScreen() }
                     page<DownloadsRoute> { DownloadsScreen() }
+                    page<NoticesRoute> { com.streamtube.app.ui.screens.notices.NoticesScreen() }
                     page<ChannelsRoute> { ChannelsScreen() }
                     page<SettingsRoute> { Above(navInset) { SettingsScreen(it.toRoute<SettingsRoute>().category) } }
                     page<ShortsViewerRoute> { Above(if (settings.shortsFullscreen) 0.dp else navInset, Color.Black) { ShortsScreen(session = shortsSession) } }
@@ -524,6 +546,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
 
                 // Bottom navigation slides away as the player opens.
                 if (television && !sheet.fullscreen && !overHalf && dest?.hasRoute<WebSignInRoute>() != true) {
+                    val news by container.notices.unread.collectAsState(0)
                     fun go(route: Any) { if (dest?.hasRoute(route::class) == true) enter++ else nav.navigate(route) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true } }
                     if (barOnTop) {
                         fun place(key: String, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, open: () -> Unit) = com.streamtube.app.ui.screens.tv.TvPlace(key, label, icon, open)
@@ -542,7 +565,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                                 add(place("history", "History", Icons.Rounded.History) { nav.navigate(HistoryRoute) { launchSingleTop = true } })
                                 add(place("downloads", "Downloads", Icons.Rounded.Download) { nav.navigate(DownloadsRoute) { launchSingleTop = true } })
                             },
-                            after = listOf(place("settings", "Settings", Icons.Rounded.Settings) { nav.navigate(SettingsRoute(null)) { launchSingleTop = true } }),
+                            after = listOf(place("notices", if (news > 0) "Notifications, $news new" else "Notifications", if (news > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications) { nav.navigate(NoticesRoute) { launchSingleTop = true } }, place("settings", "Settings", Icons.Rounded.Settings) { nav.navigate(SettingsRoute(null)) { launchSingleTop = true } }),
                             current = when {
                                 dest == null -> null
                                 dest.hasRoute<SearchRoute>() -> "search"
@@ -551,6 +574,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                                 dest.hasRoute<SubscriptionsRoute>() || dest.hasRoute<ChannelsRoute>() -> "subs"
                                 dest.hasRoute<HistoryRoute>() -> "history"
                                 dest.hasRoute<DownloadsRoute>() -> "downloads"
+                                dest.hasRoute<NoticesRoute>() -> "notices"
                                 dest.hasRoute<SettingsRoute>() -> "settings"
                                 dest.hasRoute<LibraryRoute>() -> "library"
                                 else -> null
@@ -571,6 +595,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                             add("library", "Library", R.drawable.woven_library) { go(LibraryRoute) }
                             add("history", "History", R.drawable.woven_history) { nav.navigate(HistoryRoute) { launchSingleTop = true } }
                             add("downloads", "Downloads", R.drawable.woven_downloads) { nav.navigate(DownloadsRoute) { launchSingleTop = true } }
+                            add("notices", if (news > 0) "Notifications ($news)" else "Notifications", R.drawable.woven_bells) { nav.navigate(NoticesRoute) { launchSingleTop = true } }
                             add("settings", "Settings", R.drawable.woven_settings) { nav.navigate(SettingsRoute(null)) { launchSingleTop = true } }
                         },
                         when {
@@ -581,6 +606,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                             dest.hasRoute<SubscriptionsRoute>() -> "subs"
                             dest.hasRoute<HistoryRoute>() -> "history"
                             dest.hasRoute<DownloadsRoute>() -> "downloads"
+                            dest.hasRoute<NoticesRoute>() -> "notices"
                             dest.hasRoute<SettingsRoute>() -> "settings"
                             dest.hasRoute<LibraryRoute>() -> "library"
                             else -> null
@@ -725,6 +751,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         if (first == null) { resume(); search(ask.words) } else { container.library.addSearch(ask.words); actions.playVideo(first) }
                     }
                 }
+            }
             }
             }
         }

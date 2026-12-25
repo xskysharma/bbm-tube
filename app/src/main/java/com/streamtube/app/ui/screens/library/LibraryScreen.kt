@@ -168,6 +168,7 @@ fun LibraryScreen() {
                     { LibraryLink(R.drawable.woven_later, "Watch later", playlists.firstOrNull { it.id == AppDatabase.WATCH_LATER }?.count?.let { Format.videos(LocalResources.current, it.toLong()) }) { actions.openLocalPlaylist(AppDatabase.WATCH_LATER) } },
                     { LibraryLink(R.drawable.woven_liked, "Liked videos", playlists.firstOrNull { it.id == AppDatabase.LIKED }?.count?.let { Format.videos(LocalResources.current, it.toLong()) }) { actions.openLocalPlaylist(AppDatabase.LIKED) } },
                     { LibraryLink(R.drawable.woven_downloads, "Downloads", downloads.size.takeIf { it > 0 }?.let { "$it ${if (it == 1) "file" else "files"}" }) { actions.openDownloads() } },
+                    { val news by c.notices.unread.collectAsState(0); LibraryLink(R.drawable.woven_bells, "Notifications", if (news > 0) "$news new" else null) { actions.openNotices() } },
                     { LibraryLink(R.drawable.woven_subscriptions, "Subscriptions", subs.size.takeIf { it > 0 }?.let { "$it channels" }) { actions.openSubscriptionsManager() } },
                     { LibraryLink(R.drawable.woven_privacy, if (settings.incognito) "Turn off Incognito" else "Turn on Incognito", if (settings.incognito) "On" else null) {
                         c.scope.launch { c.settings.set(com.streamtube.app.data.prefs.K.incognito, !settings.incognito) }

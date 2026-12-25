@@ -81,8 +81,8 @@ class SubscriptionsViewModel(private val c: AppContainer) : ViewModel() {
     val subscriptions = c.library.subscriptions.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val feed = c.feed.feed.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val progress = c.library.progress.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
-    val filter = combine(c.settings.settings, c.library.blocked, c.library.history) { s, blocked, history ->
-        ContentFilter(s, blocked.map { it.url }.toSet(), history.map { it.videoId }.toSet())
+    val filter = combine(c.settings.settings, c.library.blocked, c.library.hiddenWatched(c.settings.settings)) { s, blocked, watched ->
+        ContentFilter(s, blocked.map { it.url }.toSet(), watched)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val grid = androidx.compose.foundation.lazy.grid.LazyGridState()
@@ -90,6 +90,10 @@ class SubscriptionsViewModel(private val c: AppContainer) : ViewModel() {
     private val _refresh = MutableStateFlow(RefreshState())
     val refresh: StateFlow<RefreshState> = _refresh.asStateFlow()
     private var refreshedOnce = false
+    private var told: RefreshState? = null
+
+    /** True once for each refresh: coming back to the page isn't news. */
+    fun tellFailed(): Boolean = (told !== _refresh.value).also { told = _refresh.value }
 
     fun refreshIfStale(subs: List<Subscription>) {
         if (refreshedOnce || subs.isEmpty()) return
@@ -136,9 +140,10 @@ fun SubscriptionsScreen() {
         else if (g.firstVisibleItemIndex > 12) g.scrollToItem(0) else g.animateScrollToItem(0)
     }
     // A new chip starts from the top.
-    LaunchedEffect(chip, groupName) { if (vm.grid.firstVisibleItemIndex > 0) vm.grid.scrollToItem(0) }
+    var onTop by rememberSaveable { mutableStateOf("$chip $groupName") }
+    LaunchedEffect(chip, groupName) { if (onTop != "$chip $groupName") { onTop = "$chip $groupName"; vm.grid.scrollToItem(0) } }
     LaunchedEffect(refresh.failed, refresh.running) {
-        if (!refresh.running && refresh.failed > 0) actions.toast("${refresh.failed} channel${if (refresh.failed == 1) "" else "s"} couldn't be refreshed")
+        if (!refresh.running && refresh.failed > 0 && vm.tellFailed()) actions.toast("${refresh.failed} channel${if (refresh.failed == 1) "" else "s"} couldn't be refreshed")
     }
 
     if (editing) GroupsSheet(groups, subs.orEmpty(), { g -> c.scope.launch { c.settings.set(K.subGroups, SubscriptionGroups.encode(g)) } }) { editing = false }
@@ -170,7 +175,8 @@ fun SubscriptionsScreen() {
                     TextButton(onClick = { actions.openSubscriptionsManager() }) { Text("See all") }
                 }
                 val strip = androidx.compose.foundation.lazy.rememberLazyListState()
-                LaunchedEffect(settings.subOrder, groupName) { strip.scrollToItem(0) }
+                var stripFor by rememberSaveable { mutableStateOf("${settings.subOrder} $groupName") }
+                LaunchedEffect(settings.subOrder, groupName) { val now = "${settings.subOrder} $groupName"; if (stripFor != now) { stripFor = now; strip.scrollToItem(0) } }
                 LazyRow(Modifier.fillMaxWidth().padding(top = 4.dp), state = strip, contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(list, key = { it.channelUrl }) { s -> ChannelBubble(s, isFresh(newest[s.channelUrl])) { actions.openChannel(s.channelUrl, s.name) } }
                 }

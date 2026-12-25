@@ -154,6 +154,69 @@ data class Bell(
     val lastUploadAt: Long = System.currentTimeMillis(),
 )
 
+/**
+ * Something the app told the user, kept in the notification centre. [id] is "v:", "d:" or "u:" and what it is
+ * about, so that nothing is told twice. [text] is a video's channel, or a line about the rest.
+ */
+@Entity(tableName = "notices", indices = [Index("at")])
+data class Notice(
+    @PrimaryKey val id: String,
+    val kind: String,
+    val title: String,
+    val text: String,
+    val image: String,
+    val link: String,
+    val channelUrl: String,
+    val at: Long,
+    val seen: Boolean = false,
+) {
+    fun toVideo() = VideoItem(id = id.removePrefix("v:"), title = title, channelName = text, channelUrl = channelUrl, thumbnail = image, uploadedAt = at)
+
+    companion object {
+        const val VIDEO = "video"
+        const val DOWNLOAD = "download"
+        const val FAILED = "failed"
+        const val UPDATE = "update"
+    }
+}
+
+@Dao
+interface NoticeDao {
+    @Query("SELECT * FROM notices ORDER BY at DESC, id LIMIT 200")
+    fun all(): Flow<List<Notice>>
+
+    @Query("SELECT COUNT(*) FROM notices WHERE seen = 0")
+    fun unread(): Flow<Int>
+
+    @Query("SELECT * FROM notices WHERE id = :id")
+    suspend fun get(id: String): Notice?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(n: Notice): Long
+
+    /** False when this was told before. */
+    suspend fun add(n: Notice): Boolean = insert(n) != -1L
+
+    @Upsert suspend fun upsertAll(list: List<Notice>)
+
+    @Query("UPDATE notices SET seen = 1 WHERE id = :id")
+    suspend fun read(id: String)
+
+    @Query("UPDATE notices SET seen = 1 WHERE seen = 0")
+    suspend fun readAll()
+
+    @Query("DELETE FROM notices WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("SELECT id FROM notices WHERE kind = 'update'")
+    suspend fun updates(): List<String>
+
+    @Query("DELETE FROM notices")
+    suspend fun clear()
+
+    @Query("DELETE FROM notices WHERE id NOT IN (SELECT id FROM notices ORDER BY at DESC LIMIT :keep)")
+    suspend fun trim(keep: Int)
+}
+
 @Dao
 interface BellDao {
     @Query("SELECT * FROM bells ORDER BY name COLLATE NOCASE")
@@ -166,6 +229,12 @@ interface BellDao {
     fun isOn(url: String): Flow<Boolean>
 
     @Upsert suspend fun upsert(b: Bell)
+
+    /** A bell that is on already keeps the last upload it told about. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun addAll(list: List<Bell>)
+
+    @Query("DELETE FROM bells")
+    suspend fun clear()
 
     @Query("UPDATE bells SET lastUploadAt = :at WHERE channelUrl = :url")
     suspend fun setLast(url: String, at: Long)
@@ -184,6 +253,12 @@ interface HistoryDao {
 
     @Query("SELECT * FROM history WHERE videoId = :id")
     suspend fun get(id: String): HistoryEntry?
+
+    @Query("SELECT videoId FROM history")
+    fun ids(): Flow<List<String>>
+
+    @Query("SELECT * FROM history WHERE durationSec > 0 AND positionMs BETWEEN durationSec * 40 AND durationSec * 930 ORDER BY watchedAt DESC LIMIT 12")
+    fun unfinished(): Flow<List<HistoryEntry>>
 
     @Query("SELECT videoId, positionMs, durationSec FROM history")
     fun progress(): Flow<List<ProgressRow>>
@@ -382,8 +457,8 @@ interface DownloadDao {
 
 @Database(
     entities = [HistoryEntry::class, Subscription::class, PlaylistEntity::class, PlaylistVideo::class,
-        SavedPlaylist::class, SearchQuery::class, BlockedChannel::class, FeedVideo::class, DownloadEntity::class, Bell::class],
-    version = 1,
+        SavedPlaylist::class, SearchQuery::class, BlockedChannel::class, FeedVideo::class, DownloadEntity::class, Bell::class, Notice::class],
+    version = 2,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -394,6 +469,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun feed(): FeedDao
     abstract fun downloads(): DownloadDao
     abstract fun bells(): BellDao
+    abstract fun notices(): NoticeDao
 
     companion object {
         const val WATCH_LATER = 1L
@@ -409,10 +485,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        fun build(context: Context, inMemory: Boolean = false): AppDatabase {
+        /** 2.0.5 keeps what it told the user. Everything already in the library stays as it is. */
+        internal val NOTICES = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `notices` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `title` TEXT NOT NULL, `text` TEXT NOT NULL, `image` TEXT NOT NULL, `link` TEXT NOT NULL, `channelUrl` TEXT NOT NULL, `at` INTEGER NOT NULL, `seen` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_notices_at` ON `notices` (`at`)")
+            }
+        }
+
+        fun build(context: Context, inMemory: Boolean = false, name: String = "bbm.db"): AppDatabase {
             val b = if (inMemory) Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            else Room.databaseBuilder(context, AppDatabase::class.java, "bbm.db")
-            return b.addCallback(seed).build()
+            else Room.databaseBuilder(context, AppDatabase::class.java, name)
+            return b.addCallback(seed).addMigrations(NOTICES).build()
         }
     }
 }

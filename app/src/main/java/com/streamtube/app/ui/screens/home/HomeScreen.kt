@@ -102,14 +102,12 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     /** Kept here so each chip keeps its scroll position while other tabs are open. */
     val gridStates = HashMap<HomeTab, androidx.compose.foundation.lazy.grid.LazyGridState>()
 
-    val filter = combine(c.settings.settings, c.library.blocked, c.library.history) { s, blocked, history ->
-        ContentFilter(s, blocked.map { it.url }.toSet(), history.map { it.videoId }.toSet())
+    val filter = combine(c.settings.settings, c.library.blocked, c.library.hiddenWatched(c.settings.settings)) { s, blocked, watched ->
+        ContentFilter(s, blocked.map { it.url }.toSet(), watched)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Videos stopped part of the way, the latest first. */
-    val unfinished = combine(c.library.history, c.library.progress, c.settings.settings) { history, progress, s ->
-        if (!s.resumePlayback) emptyList() else history.filter { (progress[it.videoId] ?: 0f) in 0.04f..0.93f }.take(12).map { it.toVideo() }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val unfinished = combine(c.library.unfinished, c.settings.settings) { videos, s -> if (s.resumePlayback) videos else emptyList() }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val progress = c.library.progress.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
@@ -168,7 +166,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         if (!st.loaded || st.loading || st.refreshing) return
         val g = gridStates[HomeTab.ForYou]
         val reading = g != null && g.firstVisibleItemIndex > 2
-        viewModelScope.launch {
+        if (looking?.isActive == true) return
+        looking = viewModelScope.launch {
             val latest = c.db.history().recent(1).firstOrNull()?.videoId
             val channels = c.db.subscriptions().list().map { it.channelUrl }.toHashSet()
             val watched = latest != null && latest != personal.builtFrom && c.settings.current.homeFeed != "subscriptions"
@@ -178,6 +177,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             } else if (watched || channels != builtWith) pager.load(refresh = true)
         }
     }
+
+    private var looking: kotlinx.coroutines.Job? = null
 
     private fun morePage(): org.schabi.newpipe.extractor.Page? =
         if (personal.hasMore) org.schabi.newpipe.extractor.Page("streamtube:home") else null
@@ -385,7 +386,7 @@ private fun ContinueShelf(videos: List<VideoItem>, progress: Map<String, Float>)
 
 @Composable
 fun ShortsShelf(shorts: List<VideoItem>) {
-    Column(Modifier.padding(bottom = 16.dp + LocalBarInset.current)) {
+    Column(Modifier.padding(bottom = 16.dp)) {
         ThickDivider()
         ShortsShelfHeader()
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -192,4 +192,32 @@ class ScreenSizesTest {
         org.junit.Assume.assumeFalse(here.isLoopbackAddress)
         com.streamtube.app.data.transfer.TransferHost(here, "Living room TV", true, { (9..60).map(::ch) }, { it.size }) {}.use { h -> show("transfer_choices", h.code.link, tap = "Connect") }
     }
+
+    // The notification centre
+    @Suppress("UNCHECKED_CAST")
+    private fun update(state: com.streamtube.app.data.update.UpdateState) {
+        (c.updater.javaClass.getDeclaredField("_state").apply { isAccessible = true }.get(c.updater) as MutableStateFlow<com.streamtube.app.data.update.UpdateState>).value = state
+    }
+    private val release = com.streamtube.app.data.update.AppRelease("2.1.0", "New things", "y.apk", "https://github.com/x/y.apk", 90_000_000, "ab")
+    private fun notices(theme: String = "dark") {
+        runBlocking {
+            c.settings.set(com.streamtube.app.data.prefs.K.theme, theme)
+            val now = System.currentTimeMillis(); val h = 3_600_000L
+            fun n(i: Int, kind: String, title: String, text: String, hours: Long, seen: Boolean) = com.streamtube.app.data.db.Notice("${kind.first()}:$i", kind, title, text, if (kind == "update") "" else videos[i % videos.size].thumbnail, "", if (kind == "video") "https://www.youtube.com/channel/UC$i" else "", now - hours * h, seen)
+            c.db.notices().clear()
+            c.db.notices().upsertAll(listOf(
+                n(0, "video", videos[0].title, "Rick Astley", 0, false), n(1, "video", videos[1].title, "officialpsy", 1, false), n(2, "download", videos[2].title, "Downloaded, 214 MB", 2, false),
+                n(3, "failed", videos[3].title, "This video is private", 26, true), n(4, "video", videos[4].title, "Ed Sheeran", 30, true), n(5, "update", "BBM-Tube 2.0.5 is ready", "Open to install it", 200, true),
+            ))
+        }
+        update(com.streamtube.app.data.update.UpdateState.Downloading(release, 0.62f, false))
+    }
+    @Test @Config(qualifiers = PHONE) fun noticesPhone() { notices(); show("notices_phone", "streamtube://open/notifications"); compose.onNodeWithText("Downloads").performClick(); settle(800); compose.onNodeWithText(videos[0].title).assertDoesNotExist(); update(com.streamtube.app.data.update.UpdateState.Idle) }
+    @Test @Config(qualifiers = PHONE) fun noticesLight() { notices("light"); update(com.streamtube.app.data.update.UpdateState.Ready(release)); show("notices_light", "streamtube://open/notifications"); update(com.streamtube.app.data.update.UpdateState.Idle) }
+    @Test @Config(qualifiers = TABLET) fun noticesTablet() { notices(); show("notices_tablet", "streamtube://open/notifications"); update(com.streamtube.app.data.update.UpdateState.Idle) }
+    @Test @Config(qualifiers = PHONE) fun noticesNone() { runBlocking { c.db.notices().clear() }; show("notices_none", "streamtube://open/notifications") }
+    @Test @Config(qualifiers = PHONE) fun homeBell() { notices(); show("home_bell"); compose.onNode(androidx.compose.ui.test.hasContentDescription("Notifications", substring = true)).performClick(); settle(2_000); compose.onNodeWithText("Today").assertExists(); update(com.streamtube.app.data.update.UpdateState.Idle) }
+    @Test @Config(qualifiers = PHONE) fun settingsNotices() = show("settings_notices", "streamtube://open/notifications", tap = null).also {
+        compose.onNode(androidx.compose.ui.test.hasContentDescription("Notification settings")).performClick(); settle(2_000); compose.onRoot().captureRoboImage("screenshots/size_settings_notices.png")
+    }
 }

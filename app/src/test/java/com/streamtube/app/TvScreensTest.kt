@@ -310,6 +310,13 @@ class TvScreensTest {
 
     @Test fun settingsOnTheTv() { show("streamtube://open/downloads"); shot("downloads") }
 
+    @Test fun noticesOnTheTv() {
+        runBlocking { c.db.notices().upsertAll(videos.take(4).mapIndexed { i, v -> com.streamtube.app.data.db.Notice("v:${v.id}", "video", v.title, v.channelName, v.thumbnail, "", "https://www.youtube.com/channel/UC$i", System.currentTimeMillis() - i * 20 * 3_600_000L, i > 1) }) }
+        show("streamtube://open/notifications"); settle(1_500); shot("notices")
+        repeat(4) { press(KeyEvent.KEYCODE_DPAD_DOWN) }; shot("notices_down")
+        assertTrue("the remote is lost", compose.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty())
+    }
+
     @Test fun speedsAndUpNext() {
         assertEquals(1.25f, nextSpeed(1f)); assertEquals(1f, nextSpeed(0.75f)); assertEquals(1f, nextSpeed(3f))
         val s = PlayerState(videos[1], queue = videos, queueIndex = 1)

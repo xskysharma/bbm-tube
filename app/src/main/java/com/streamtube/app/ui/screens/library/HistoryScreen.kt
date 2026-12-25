@@ -41,7 +41,6 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -199,7 +198,8 @@ fun HistoryScreen() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HistoryItem(e: HistoryEntry, progress: Float, modifier: Modifier, onRemove: () -> Unit) {
-    val state = rememberSwipeToDismissBoxState()
+    // Not saved with the list: a row that is brought back must not come back swiped away.
+    val state = remember { androidx.compose.material3.SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, { it * 0.5f }) }
     SwipeToDismissBox(
         state = state,
         modifier = modifier,
