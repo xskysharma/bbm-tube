@@ -773,7 +773,7 @@ private val Settle = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.7
 private typealias Pages = AnimatedContentTransitionScope<NavBackStackEntry>
 
 private fun NavBackStackEntry.isTab() = destination.let { it.hasRoute<HomeRoute>() || it.hasRoute<ShortsRoute>() || it.hasRoute<SubscriptionsRoute>() || it.hasRoute<LibraryRoute>() }
-private fun NavBackStackEntry.isSignIn() = destination.hasRoute<WebSignInRoute>()
+private fun NavBackStackEntry.isSignIn() = destination.hasRoute<WebSignInRoute>() || destination.hasRoute<AccountRoute>()
 private fun Pages.betweenTabs() = initialState.isTab() && targetState.isTab()
 
 /*
