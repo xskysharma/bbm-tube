@@ -46,7 +46,7 @@ fn playback_error_message(error: &str) -> String {
 /// YouTube won't play the video where this connection comes out.
 fn blocked_here(error: &str) -> bool {
     let e = error.to_ascii_lowercase();
-    e.contains("in your country") || e.contains("from your location")
+    ["in your country", "in your region", "from your location", "geo-restricted", "geographically restricted"].iter().any(|m| e.contains(m))
 }
 
 /// Captions are text: past roughly 1080p the extra pixels are invisible but
@@ -1038,7 +1038,12 @@ impl Render for PlayerView {
 
         // loading / error overlays
         if let Some(e) = error {
+            let regional = blocked_here(&e);
+            let query = video.as_ref().map(|v| v.title.trim().to_owned()).filter(|q| !q.is_empty());
+            let find = regional && query.is_some() && !self.pip;
+            let route = regional && !self.pip;
             let retry_player = self.player.clone();
+            let again = find.then(|| self.player.clone());
             root = root.child(
                 div()
                     .absolute()
@@ -1052,7 +1057,9 @@ impl Render for PlayerView {
                     .when(mini, |d| d.rounded_t(radius))
                     .bg(hsla(0., 0., 0., 0.85))
                     .child(icon("circle-alert").size_10().text_color(white()))
-                    .child(div().text_color(white()).text_center().max_w(px(560.)).text_sm().child(playback_error_message(&e)))
+                    .when(regional && !mini, |d| d.child(div().text_color(white()).text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).child("Unavailable in your region")))
+                    .child(div().text_color(hsla(0., 0., 1., 0.88)).text_center().max_w(px(520.)).text_sm()
+                        .child(playback_error_message(&e)))
                     .when(!mini, |d| {
                         d.child(
                             div().flex().flex_wrap().justify_center().gap_2().child(
@@ -1065,9 +1072,14 @@ impl Render for PlayerView {
                                     .text_color(black())
                                     .text_sm()
                                     .cursor_pointer()
-                                    .child(translate("Retry"))
-                                    .on_click(move |_, _, cx| {
+                                    .child(if find { translate("Find other uploads") } else { translate("Retry") })
+                                    .on_click(move |_, window, cx| {
                                         cx.stop_propagation();
+                                        if find {
+                                            crate::ui::app::exit_fullscreen(window, cx);
+                                            navigate(Route::Search(query.clone().unwrap_or_default()), window, cx);
+                                            return;
+                                        }
                                         retry_player.update(cx, |p, cx| {
                                             if let Some(v) = p.video.clone() {
                                                 let t = p.time;
@@ -1075,7 +1087,29 @@ impl Render for PlayerView {
                                             }
                                         });
                                     }),
-                            ).when(blocked_here(&e), |buttons| {
+                            ).when_some(again, |buttons, player| {
+                                buttons.child(
+                                    div()
+                                        .id("playback-again")
+                                        .px_4()
+                                        .py_2()
+                                        .rounded_full()
+                                        .bg(hsla(0., 0., 1., 0.15))
+                                        .text_color(white())
+                                        .text_sm()
+                                        .cursor_pointer()
+                                        .child(translate("Retry"))
+                                        .on_click(move |_, _, cx| {
+                                            cx.stop_propagation();
+                                            player.update(cx, |p, cx| {
+                                                if let Some(v) = p.video.clone() {
+                                                    let t = p.time;
+                                                    p.play(v, Some(t), cx);
+                                                }
+                                            });
+                                        }),
+                                )
+                            }).when(route, |buttons| {
                                 buttons.child(
                                     div()
                                         .id("playback-network")
@@ -1089,6 +1123,7 @@ impl Render for PlayerView {
                                         .child(translate("Set up another route"))
                                         .on_click(|_, window, cx| {
                                             cx.stop_propagation();
+                                            crate::ui::app::exit_fullscreen(window, cx);
                                             crate::ui::pages::settings::open_network(window, cx);
                                         }),
                                 )
@@ -2649,13 +2684,12 @@ impl PlayerView {
                 cx.notify();
             })))
             .when(!self.pip && !narrow, |d| {
-                d.child(ctl_btn("c-pip", "picture-in-picture").tooltip(control_tip("Miniplayer", "i")).on_click(|_, window, cx| {
-                    if store::settings_snapshot().pip_always_on_top {
+                d.child(ctl_btn("c-pip", "picture-in-picture")
+                    .tooltip(|window, cx| component::tooltip::Tooltip::new("Picture-in-picture above other apps").build(window, cx))
+                    .on_click(|_, window, cx| {
+                        cx.stop_propagation();
                         crate::ui::app::exit_fullscreen(window, cx);
                         crate::ui::pip::open(cx);
-                    } else {
-                        crate::ui::app::go_back_keep_playing(window, cx);
-                    }
                 }))
             })
             .when(!ui.fullscreen && !self.pip && !narrow, |d| {

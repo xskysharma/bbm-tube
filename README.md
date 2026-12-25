@@ -25,7 +25,7 @@ BBM-Tube is an independent YouTube client without adverts, and you don't need a 
 - **Picture-in-picture outside the app** on Windows and Linux. The small window stays over your other apps: minimise the app, press the button on the mini player, or drag it out of the window.
 - **Calm Shorts.** Opening Share or Download no longer moves the page behind it.
 - **A voice button within reach**, at the foot of the screen on phones and tablets, and in the side menu on TVs, Windows and Linux.
-- **Videos blocked in your country.** Android can keep a proxy for those videos alone and use it by itself. Every version says plainly when a country block is the reason.
+- **Videos blocked in your country.** Android can keep a proxy for those videos alone and use it by itself. Windows and Linux say plainly when a country block is the reason, and offer other uploads of the video.
 - **Quicker start on Android.** The app no longer prepares every icon before its first page.
 - **Clearer details.** Clean cards in the light theme, chapter times that are no longer cut off, an icon of its own for every setting, and the first letter of the name where a channel has no picture.
 
