@@ -47,6 +47,7 @@ import dev.chrisbanes.haze.hazeEffect
 val LocalVideoGlass = compositionLocalOf<HazeState?> { null }
 
 private val Rim = Brush.linearGradient(0f to Color(0xB3FFFFFF), 0.35f to Color(0x1FFFFFFF), 0.7f to Color(0x17FFFFFF), 1f to Color(0x66FFFFFF))
+private val ControlDepth = Brush.verticalGradient(listOf(Color(0x76232A39), Color(0x98090C14)))
 private val Sheen = Brush.verticalGradient(0f to Color(0x24FFFFFF), 0.5f to Color(0x0AFFFFFF), 1f to Color.Transparent)
 
 /** Clear dark glass over the video. The tint alone keeps white icons readable over a white picture. */
@@ -72,7 +73,9 @@ internal fun Modifier.videoGlass(shape: Shape): Modifier {
 internal fun GlassButton(icon: ImageVector, desc: String, size: Dp, enabled: Boolean = true, glass: Boolean = true, tint: Color = Color.White, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Box(
-        Modifier.size(size).pressScale(source, 0.86f).then(if (glass) Modifier.videoGlass(CircleShape) else Modifier.clip(CircleShape))
+        Modifier.size(size).pressScale(source, 0.94f).then(if (glass) Modifier.videoGlass(CircleShape) else Modifier.clip(CircleShape)
+            .background(ControlDepth)
+            .border(0.75.dp, Rim, CircleShape))
             .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(color = Color.White), enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

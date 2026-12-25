@@ -194,8 +194,8 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                 }
                 if (seek && p.railEndMs > 0) {
                     val swell by animateFloatAsState(if (onRail) 1f else 0f, label = "rail")
-                    Box(Modifier.padding(horizontal = gutter - 6.dp, vertical = 4.dp).focusRequester(timeline).onFocusChanged { onRail = it.isFocused; if (it.isFocused) lower = false }
-                        .focusable().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.13f * swell)).padding(horizontal = 6.dp)) {
+                    Box(Modifier.padding(horizontal = gutter - 6.dp, vertical = 1.dp).focusRequester(timeline).onFocusChanged { onRail = it.isFocused; if (it.isFocused) lower = false }
+                        .focusable().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.085f * swell)).padding(horizontal = 6.dp)) {
                         Seekbar(
                             positionMs = if (live && p.atLiveEdge) p.railEndMs else p.positionMs, bufferedMs = p.bufferedMs, durationMs = p.railEndMs,
                             segments = if (prefs.sbEnabled) state.segments else emptyList(), chapters = if (prefs.seekbarChapters) state.details?.chapters.orEmpty() else emptyList(),

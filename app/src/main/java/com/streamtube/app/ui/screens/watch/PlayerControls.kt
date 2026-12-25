@@ -599,7 +599,15 @@ fun PlayerControls(
         // Error overlay.
         state.error?.let { err ->
             Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f)).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text(err, color = Color.White, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                val regional = listOf("available in your country", "available in your region", "blocked in your country", "blocked in your region", "geo-restricted").any { err.contains(it, ignoreCase = true) }
+                val title = state.current?.title.orEmpty().trim()
+                if (regional && title.isNotBlank()) {
+                    val recovery = com.streamtube.app.ui.LocalActions.current
+                    Text("Unavailable in your region", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    androidx.compose.material3.FilledTonalButton(onClick = { recovery.openSearch(title) }) {
+                        Text("Find other uploads")
+                    }
+                } else Text(err, color = Color.White, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Spacer(Modifier.height(12.dp))
                 TextButton(onClick = { manager.retry() }) { Text("Retry", color = Color.White, fontWeight = FontWeight.SemiBold) }
                 if (com.streamtube.app.player.BLOCKED_HERE in err) {
