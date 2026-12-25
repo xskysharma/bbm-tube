@@ -3379,7 +3379,7 @@ impl AppView {
             Phase::Found(_, peer) => {
                 let here = store::subscriptions();
                 let (come, go) = (missing(&peer.subs, &here).len(), missing(&here, &peer.subs).len());
-                side.child(div().flex().items_center().gap_2().child(icon(if peer.tv { "tv" } else { "globe" }).size_5().text_color(p.accent)).child(title(peer.name.clone())))
+                side.child(div().flex().items_center().gap_2().child(icon(if peer.tv { "tv" } else { "check" }).size_5().text_color(p.accent)).child(title(peer.name.clone())))
                     .child(note(tf!("{0} there, {1} here", channels_text(peer.subs.len()), channels_text(here.len()))))
                     .when(come == 0 && go == 0, |d| d.child(note(t("Both already follow the same channels.").into())).child(button("transfer-back", t("Done").into(), true).on_click(again)))
                     .when(come > 0 && go > 0, |d| d.child(button("transfer-both", t("Both ways: the same list on both").into(), true).on_click(cx.listener(|this, _, _, cx| this.move_channels(true, true, cx)))))
@@ -3418,7 +3418,7 @@ impl AppView {
 
         div().id("transfer-body").min_h_0().flex().flex_col().gap_5().p_6().overflow_y_scroll()
             .child(head)
-            .child(div().flex().flex_wrap().gap_6().items_center().justify_center().child(code).child(side))
+            .child(div().flex().flex_wrap().gap_6().items_center().justify_center().children(matches!(self.transfer.phase, Phase::Waiting).then_some(code)).child(side))
             .children(foot)
             .into_any_element()
     }
@@ -5200,8 +5200,6 @@ impl AppView {
         let has_installer = crate::updater::Install::current().updates_itself() && rel.asset.is_some();
         let size = rel.asset.as_ref().map(|a| a.size).filter(|s| *s > 0).map(|s| format!("{:.0} MB", s as f64 / 1_048_576.0));
         let version = rel.name.trim_start_matches("BBM-Tube").trim().trim_start_matches('v').to_string();
-        let accent = crate::ui::app_icon::icon_accent(store::settings_snapshot().accent);
-        let [c0, _, c2] = crate::ui::app_icon::accent_stops(accent);
         // the badge in its light, the way from one version to the next
         let hero = div()
             .flex_none()
@@ -5291,7 +5289,7 @@ impl AppView {
                                 .h_full()
                                 .rounded_full()
                                 .w(relative(f.max(0.02)))
-                                .bg(linear_gradient(90., linear_color_stop(rgb(c0), 0.), linear_color_stop(rgb(c2), 1.)))
+                                .bg(p.sheen())
                                 .overflow_hidden()
                                 // moving shine
                                 .child(
@@ -5345,13 +5343,13 @@ impl AppView {
                         .px_6()
                         .rounded_full()
                         .cursor_pointer()
-                        .bg(linear_gradient(90., linear_color_stop(rgb(c0), 0.), linear_color_stop(rgb(c2), 1.)))
+                        .bg(p.sheen())
                         .shadow_lg()
                         .hover(|s| s.opacity(0.92))
                         .active(|s| s.opacity(0.8))
-                        .text_color(white())
+                        .text_color(p.on_accent)
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(icon(if has_installer { "download" } else { "external-link" }).size_4().text_color(white()))
+                        .child(icon(if has_installer { "download" } else { "external-link" }).size_4().text_color(p.on_accent))
                         .child(if has_installer { t("Update now") } else { t("Download") })
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if !has_installer {
@@ -6065,7 +6063,8 @@ pub fn toggle_maximize(window: &mut Window) {
 /// Release notes without their "Download" section (the app installs the update itself).
 /// A picture for a change in the update window, by what it is about.
 fn picture_for(title: &str, text: &str) -> &'static str {
-    let all = format!("{title} {text}").to_lowercase();
+    // Its title says more than the line under it.
+    let all = title.to_lowercase();
     let words: Vec<&str> = all.split(|c: char| !c.is_alphanumeric()).collect();
     let has = |starts: &[&str]| starts.iter().any(|s| words.iter().any(|w| w.starts_with(s)));
     if has(&["qr", "scan"]) {
@@ -6082,6 +6081,8 @@ fn picture_for(title: &str, text: &str) -> &'static str {
         "zap"
     } else if has(&["fix", "bug", "error", "repair"]) {
         "check"
+    } else if !text.is_empty() {
+        picture_for(text, "")
     } else {
         "sparkles"
     }

@@ -154,9 +154,11 @@ private fun Hero(release: AppRelease, low: Boolean, modifier: Modifier) {
     }
 }
 
-/** A picture for a change, by what it is about. */
-private fun pictureFor(c: Change): ImageVector {
-    val t = (c.title + " " + c.text).lowercase()
+/** A picture for a change, by what it is about: its title says more than the line under it. */
+private fun pictureFor(c: Change): ImageVector = pictureFor(c.title) ?: pictureFor(c.text) ?: Icons.Rounded.AutoAwesome
+
+private fun pictureFor(words: String): ImageVector? {
+    val t = words.lowercase()
     fun has(vararg w: String) = w.any { Regex("\\b$it").containsMatchIn(t) }
     return when {
         has("qr", "scan") -> Icons.Rounded.QrCode2
@@ -170,7 +172,7 @@ private fun pictureFor(c: Change): ImageVector {
         has("fix", "bug", "error", "repair") -> Icons.Rounded.Build
         has("design", "look", "panel", "theme", "colour", "screen") -> Icons.Rounded.Palette
         has("play", "video", "live") -> Icons.Rounded.PlayArrow
-        else -> Icons.Rounded.AutoAwesome
+        else -> null
     }
 }
 
