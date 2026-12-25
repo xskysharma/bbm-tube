@@ -403,7 +403,11 @@ fun PlayerControls(
         ) {
             val fsPad = if (fullscreen) Modifier.displayCutoutPadding().navigationBarsPadding() else Modifier
             val controlWidth = this@BoxWithConstraints.maxWidth
-            val roomy = controlWidth >= 380.dp && this@BoxWithConstraints.maxHeight >= 215.dp
+            val roomy = controlWidth >= 330.dp && this@BoxWithConstraints.maxHeight >= 184.dp
+            // An upright phone's player has no room for a second row over the time line: what belongs there goes up beside the arrow.
+            val low = this@BoxWithConstraints.maxHeight < 300.dp
+            val chapter = state.details?.chapters.orEmpty().lastOrNull { it.startSec * 1000 <= (scrubMs ?: progress.positionMs) }.takeIf { !settings.hideChapters && scrubMs == null }
+            val behind = live && !progress.atLiveEdge && progress.canRewindLive
             val glide = androidx.compose.animation.core.spring<IntOffset>(dampingRatio = 0.82f, stiffness = 500f)
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.5f), 0.35f to Color.Black.copy(alpha = 0.16f), 0.65f to Color.Black.copy(alpha = 0.16f), 1f to Color.Black.copy(alpha = 0.55f))))
@@ -419,9 +423,12 @@ fun PlayerControls(
                             Text(state.current?.title.orEmpty(), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(state.current?.channelName.orEmpty(), color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                         }
-                    } else Spacer(Modifier.weight(1f))
+                    } else Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                        if (low && behind) CatchUpChip(state.catchingUp, progress.catchUpMs) { interaction++; manager.catchUp(!state.catchingUp) }
+                        else if (low && chapter != null && controlWidth >= 330.dp) ChapterChip(chapter.title) { onOpenChapters() }
+                    }
                     Row(Modifier.height(40.dp).videoGlass(RoundedCornerShape(20.dp)).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (!live && controlWidth >= 340.dp) GlassButton(
+                        if (!live && controlWidth >= 480.dp) GlassButton(
                             Icons.Rounded.AllInclusive, "Autoplay", 38.dp, glass = false,
                             tint = Color.White.copy(alpha = if (settings.autoplayNext) 1f else 0.4f),
                         ) {
@@ -487,15 +494,8 @@ fun PlayerControls(
                         .padding(start = if (fullscreen) 16.dp else 10.dp, end = if (fullscreen) 16.dp else 10.dp, bottom = if (fullscreen) 14.dp else 10.dp)
                         .animateEnterExit(androidx.compose.animation.slideInVertically(glide) { it / 2 }, androidx.compose.animation.slideOutVertically(glide) { it / 2 }),
                 ) {
-                    val chapter = state.details?.chapters.orEmpty().lastOrNull { it.startSec * 1000 <= (scrubMs ?: progress.positionMs) }
-                    if (roomy && this@BoxWithConstraints.maxHeight >= 300.dp && chapter != null && !settings.hideChapters && scrubMs == null) Row(
-                        Modifier.padding(start = 4.dp, bottom = 8.dp).widthIn(max = 320.dp).videoGlass(RoundedCornerShape(15.dp)).clickable { onOpenChapters() }.padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(chapter.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
-                        Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
-                    }
-                    if (roomy && this@BoxWithConstraints.maxHeight >= 300.dp && live && !progress.atLiveEdge && progress.canRewindLive) CatchUpChip(state.catchingUp, progress.catchUpMs, Modifier.padding(bottom = 8.dp)) { interaction++; manager.catchUp(!state.catchingUp) }
+                    if (roomy && !low && chapter != null) ChapterChip(chapter.title, Modifier.padding(start = 4.dp, bottom = 8.dp)) { onOpenChapters() }
+                    if (!low && behind) CatchUpChip(state.catchingUp, progress.catchUpMs, Modifier.padding(bottom = 8.dp)) { interaction++; manager.catchUp(!state.catchingUp) }
                     Column(Modifier.fillMaxWidth().videoGlass(RoundedCornerShape(if (fullscreen) 26.dp else 22.dp))) {
                         Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 14.dp, end = if (fullscreen) 14.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             val clock = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
@@ -656,6 +656,16 @@ private fun setBrightness(context: Context, value: Float) {
     activity.window.attributes = lp
 }
 
+
+/** The chapter playing now; a tap opens the list of them. */
+@Composable
+private fun ChapterChip(title: String, modifier: Modifier = Modifier, onClick: () -> Unit) = Row(
+    modifier.widthIn(max = 320.dp).videoGlass(RoundedCornerShape(15.dp)).clickable(onClickLabel = "Chapters", onClick = onClick).padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
+    Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
+}
 
 /** Plays what was missed at one and a half times the speed, until it is live again. */
 @Composable

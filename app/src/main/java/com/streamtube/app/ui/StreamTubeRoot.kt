@@ -1,5 +1,6 @@
 package com.streamtube.app.ui
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.res.stringResource
 import com.streamtube.app.R
 import android.Manifest
@@ -409,7 +410,19 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                             .background(page)
                     ) {
                         if (!glass) Box(Modifier.fillMaxWidth().height(1.dp).background(StreamTubeTheme.extra.divider))
-                        Row(Modifier.fillMaxWidth().height(56.dp)) {
+                        val chosen = tabs.indexOfFirst { it.route::class.qualifiedName == currentTab }.coerceAtLeast(0)
+                        val spot by androidx.compose.animation.core.animateFloatAsState(chosen.toFloat(), androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 420f), label = "navSpot")
+                        val glow = StreamTubeTheme.extra.glow
+                        Row(Modifier.fillMaxWidth().height(56.dp).drawBehind {
+                            val each = size.width / tabs.size
+                            val w = minOf(each - 12.dp.toPx(), 74.dp.toPx())
+                            val h = size.height - 12.dp.toPx()
+                            val x = each * ((if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) tabs.size - 1 - spot else spot) + 0.5f) - w / 2
+                            drawRoundRect(
+                                androidx.compose.ui.graphics.Brush.linearGradient(glow.map { it.copy(alpha = 0.30f) }, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x + w, size.height)),
+                                androidx.compose.ui.geometry.Offset(x, 6.dp.toPx()), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(h / 2),
+                            )
+                        }) {
                             tabs.forEach { t ->
                                 val name = t.route::class.qualifiedName
                                 val selected = currentTab == name

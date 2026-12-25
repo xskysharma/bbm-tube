@@ -43,6 +43,26 @@ internal fun mainColor(pixels: IntArray): Color? {
     return Color(c.first.toInt().coerceIn(0, 255), c.second.toInt().coerceIn(0, 255), c.third.toInt().coerceIn(0, 255))
 }
 
+private val pictureColors = android.util.LruCache<String, Color>(400)
+
+/** The main colour of [image], kept once found; transparent until then, or when cards stay plain. */
+@Composable
+fun rememberPictureColor(image: String?): Color {
+    if (image == null || !LocalSettings.current.pageTint) return Color.Transparent
+    val context = LocalContext.current
+    val color by produceState(pictureColors.get(image) ?: Color.Transparent, image) {
+        value = pictureColors.get(image) ?: run {
+            // The smallest picture is plenty for one colour; it costs a few kilobytes at most.
+            val small = Posters.videoId(image)?.let { "https://i.ytimg.com/vi/$it/default.jpg" } ?: image
+            val r = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(small).allowHardware(false).size(32).build())
+            val found = (r as? SuccessResult)?.let { withContext(Dispatchers.Default) { mainColor(it.image.toBitmap()) ?: Color.Transparent } } ?: return@produceState
+            pictureColors.put(image, found)
+            found
+        }
+    }
+    return color
+}
+
 /** Washes the top of a page in the main colour of [image] (Settings › General). */
 @Composable
 fun Modifier.pageTint(image: String?): Modifier {

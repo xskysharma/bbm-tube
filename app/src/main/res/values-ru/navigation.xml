@@ -8,6 +8,7 @@
     <string name="action_settings">Настройки</string>
     <string name="action_back">Назад</string>
     <string name="home_all">Все</string>
+    <string name="home_continue">Продолжить просмотр</string>
     <string name="home_recent">Недавние загрузки</string>
     <string name="home_gaming">Игры</string>
     <string name="home_music">Музыка</string>

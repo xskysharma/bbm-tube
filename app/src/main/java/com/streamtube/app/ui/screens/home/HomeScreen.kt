@@ -1,5 +1,8 @@
 package com.streamtube.app.ui.screens.home
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import com.streamtube.app.ui.components.pressable
 import androidx.compose.ui.res.stringResource
 import com.streamtube.app.R
 import androidx.compose.animation.AnimatedContent
@@ -76,20 +79,20 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /** One Home chip and where its videos come from. */
-sealed class HomeTab(val label: Int) {
+sealed class HomeTab(val label: Int, val icon: Int? = null) {
     data object ForYou : HomeTab(R.string.home_all)
     data object Recent : HomeTab(R.string.home_recent)
-    data class Topic(val kiosk: Kiosk, val fallbackQuery: String, val labelRes: Int) : HomeTab(labelRes)
+    data class Topic(val kiosk: Kiosk, val fallbackQuery: String, val labelRes: Int, val woven: Int) : HomeTab(labelRes, woven)
 }
 
 class HomeViewModel(private val c: AppContainer) : ViewModel() {
     val tabs: List<HomeTab> = listOf(
         HomeTab.ForYou, HomeTab.Recent,
-        HomeTab.Topic(Kiosk.Gaming, "gaming", R.string.home_gaming),
-        HomeTab.Topic(Kiosk.Music, "music", R.string.home_music),
-        HomeTab.Topic(Kiosk.Podcasts, "podcast", R.string.home_podcasts),
-        HomeTab.Topic(Kiosk.Live, "live now", R.string.home_live),
-        HomeTab.Topic(Kiosk.Movies, "official trailer", R.string.home_movies),
+        HomeTab.Topic(Kiosk.Gaming, "gaming", R.string.home_gaming, R.drawable.woven_gaming),
+        HomeTab.Topic(Kiosk.Music, "music", R.string.home_music, R.drawable.woven_music),
+        HomeTab.Topic(Kiosk.Podcasts, "podcast", R.string.home_podcasts, R.drawable.woven_podcasts),
+        HomeTab.Topic(Kiosk.Live, "live now", R.string.home_live, R.drawable.woven_live),
+        HomeTab.Topic(Kiosk.Movies, "official trailer", R.string.home_movies, R.drawable.woven_movies),
     )
 
     private val pagers = HashMap<HomeTab, Pager<ContentItem>>()
@@ -100,6 +103,11 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     val filter = combine(c.settings.settings, c.library.blocked, c.library.history) { s, blocked, history ->
         ContentFilter(s, blocked.map { it.url }.toSet(), history.map { it.videoId }.toSet())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Videos stopped part of the way, the latest first. */
+    val unfinished = combine(c.library.history, c.library.progress, c.settings.settings) { history, progress, s ->
+        if (!s.resumePlayback) emptyList() else history.filter { (progress[it.videoId] ?: 0f) in 0.04f..0.93f }.take(12).map { it.toVideo() }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val progress = c.library.progress.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
@@ -223,7 +231,7 @@ fun HomeScreen() {
     HideOnScrollScaffold(header = {
         Column {
             MainTopBar()
-            ChipRow(tabs.map { stringResource(it.label) }, selected, { selected = it }, Modifier.padding(bottom = 8.dp))
+            ChipRow(tabs.map { stringResource(it.label) }, selected, { selected = it }, Modifier.padding(bottom = 8.dp), icons = tabs.map { it.icon })
         }
     }) { padding ->
         AnimatedContent(
@@ -236,6 +244,7 @@ fun HomeScreen() {
             val state by pager.state.collectAsState()
             val filter by vm.filter.collectAsState()
             val progress by vm.progress.collectAsState()
+            val unfinished by vm.unfinished.collectAsState()
             FeedGrid(
                 gridState = gridStates.getOrPut(t) { androidx.compose.foundation.lazy.grid.LazyGridState() },
                 state = state,
@@ -248,6 +257,7 @@ fun HomeScreen() {
                 emptyTitle = if (t == HomeTab.Recent) stringResource(R.string.home_no_recent) else stringResource(R.string.home_empty),
                 emptyMessage = if (t == HomeTab.Recent) stringResource(R.string.home_subscribe) else stringResource(R.string.home_refresh),
                 shelfShorts = t == HomeTab.ForYou,
+                unfinished = if (t == HomeTab.ForYou) unfinished else emptyList(),
             )
         }
     }
@@ -267,6 +277,7 @@ fun FeedGrid(
     emptyTitle: String,
     emptyMessage: String,
     shelfShorts: Boolean,
+    unfinished: List<VideoItem> = emptyList(),
 ) {
     val settings = LocalSettings.current
     gridState.OnNearEnd { onMore() }
@@ -301,6 +312,7 @@ fun FeedGrid(
                 contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 16.dp + LocalBarInset.current),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                if (unfinished.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "unfinished") { ContinueShelf(unfinished, progress) }
                 val head = if (shelfShorts && shorts.isNotEmpty()) regular.take(2) else regular
                 videoItems(head, progress)
                 if (shorts.isNotEmpty()) {
@@ -321,6 +333,24 @@ private fun LazyGridScope.videoItems(items: List<ContentItem>, progress: Map<Str
         when (val item = items[i]) {
             is VideoItem -> VideoCard(item, Modifier.animateItem(), progress = progress[item.id] ?: 0f)
             else -> ContentItemRow(item, progress)
+        }
+    }
+}
+
+/** Continue watching: a row of the videos left part of the way, each going on where it stopped. */
+@Composable
+private fun ContinueShelf(videos: List<VideoItem>, progress: Map<String, Float>) = Column(Modifier.padding(bottom = 16.dp)) {
+    val actions = com.streamtube.app.ui.LocalActions.current
+    com.streamtube.app.ui.components.SectionHeader(stringResource(R.string.home_continue))
+    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(videos.size, key = { videos[it].id }) { i ->
+            val v = videos[i]
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+            Column(Modifier.width(214.dp).pressable(onClick = { actions.playVideo(v) }, onLongClick = { actions.showVideoMenu(v) }, sink = 0.97f, corner = 18.dp)) {
+                com.streamtube.app.ui.components.VideoThumbnail(v, Modifier.fillMaxWidth(), shape = shape, progress = progress[v.id] ?: 0f)
+                Text(v.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp))
+                Text(v.channelName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+            }
         }
     }
 }

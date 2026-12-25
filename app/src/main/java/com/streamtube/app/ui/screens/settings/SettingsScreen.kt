@@ -367,6 +367,15 @@ private fun contentItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
     )
 }
 
+/** Opens Android's page where the user lets BBM-Tube show its window over other apps. */
+private fun allowOverlay(e: SettingsEnv) {
+    val page = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", e.context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    e.actions.toast("Allow BBM-Tube to display over other apps")
+    runCatching { e.context.startActivity(page) }.onFailure { e.actions.toast("Open Android's settings and allow BBM-Tube to display over other apps") }
+}
+
+private val WINDOW_SIZES = listOf("system" to "Android's own") + com.streamtube.app.player.WindowSize.entries.map { it.key to it.label }
+
 private fun playerItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
     val codecs = listOf("auto" to "Automatic", "av1" to "AV1", "vp9" to "VP9", "h264" to "H.264 (AVC)")
     val timeouts = listOf(2, 3, 4, 5, 8)
@@ -400,6 +409,17 @@ private fun playerItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Group(e.context.getString(R.string.settings_group_background_pip)),
         PrefItem.Toggle("Background play", "Keeps playing with the screen off or in other apps", "Pauses when you leave the app", s.backgroundPlay) { e.set(K.backgroundPlay, it) },
         PrefItem.Toggle("Picture-in-picture", "Leaving the app during playback opens a small window", "Leaving the app doesn't open a window", s.autoPip) { e.set(K.autoPip, it) },
+        PrefItem.Choice(
+            "Small window size", WINDOW_SIZES.map { it.second }, idx(WINDOW_SIZES, s.pipSize),
+            description = "The window that stays over other apps. Double-tap it for the next size.",
+            optionDescriptions = listOf("Android's own window. Pinch it to resize", "About half the screen's width", "About two thirds of the width", "Almost the whole width"),
+        ) { i ->
+            e.set(K.pipSize, WINDOW_SIZES[i].first)
+            if (i > 0 && !e.c.floating.allowed) allowOverlay(e)
+        },
+        *(if (s.pipSize == "system" || e.c.floating.allowed) emptyArray() else arrayOf<PrefItem>(PrefItem.Action(
+            "Allow the small window", "Until then Android's own window opens. If Android greys the switch out, open the app's info page, tap the three dots and choose Allow restricted settings.", Icons.Outlined.ErrorOutline,
+        ) { allowOverlay(e) })),
         PrefItem.Group(e.context.getString(R.string.settings_group_player_layout)),
         PrefItem.Choice(
             "Mini player style", miniPlayers.map { it.second }, idx(miniPlayers, s.miniPlayerStyle),
@@ -958,21 +978,9 @@ private val CATEGORY_CARDS = listOf(
     listOf("privacy", "backup", "network", "about"),
 )
 
-private val CATEGORY_COLORS = mapOf(
-    "general" to 0xFF8E5BF0, "content" to 0xFF2F80ED, "player" to 0xFFE5343D, "gestures" to 0xFF1C9AA0, "captions" to 0xFF5B6472, "shorts" to 0xFFE0457B,
-    "downloads" to 0xFF1E9E57, "engine" to 0xFFB8651B, "bells" to 0xFFD9480F, "sponsorblock" to 0xFF1D8A6B, "ryd" to 0xFF4C6EF5, "dearrow" to 0xFF1579B8,
-    "privacy" to 0xFF3B5BDB, "backup" to 0xFF7048E8, "network" to 0xFF0C8599, "about" to 0xFF6B7280,
-)
-
-/** A category's icon, white on its own colour. */
+/** A category's icon, stitched like the app's badge. */
 @Composable
-private fun IconTile(cat: SettingsCategory) {
-    val color = Color(CATEGORY_COLORS[cat.key] ?: 0xFF6B7280)
-    Box(
-        Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(color, Color.White, 0.14f), color))),
-        contentAlignment = Alignment.Center,
-    ) { Icon(cat.icon, null, tint = Color.White, modifier = Modifier.size(21.dp)) }
-}
+private fun IconTile(cat: SettingsCategory) = com.streamtube.app.ui.components.WovenIcon(com.streamtube.app.ui.components.Woven.settings(cat.key), 46.dp)
 
 @Composable
 private fun BusyBanner(text: String, modifier: Modifier) {
@@ -1014,7 +1022,7 @@ private fun RootSettings(s: AppSettings, env: SettingsEnv, categories: List<Sett
                 val cards = keys.mapNotNull { k -> categories.firstOrNull { it.key == k } }
                 item(key = "gap:${keys.first()}") { Spacer(Modifier.height(16.dp)) }
                 items(cards, key = { it.key }) { cat ->
-                    CardRow(first = cat == cards.first(), last = cat == cards.last(), picked = cat.key == open, inset = 76.dp) {
+                    CardRow(first = cat == cards.first(), last = cat == cards.last(), picked = cat.key == open, inset = 82.dp) {
                         BaseRow(cat.title, cat.summary, onClick = { onOpen(cat.key) }, leading = { IconTile(cat) })
                     }
                 }

@@ -95,6 +95,8 @@ data class AppSettings(
     val resumePlayback: Boolean = true,
     val backgroundPlay: Boolean = true,
     val autoPip: Boolean = true,
+    /** The small window over other apps: "system" is Android's own; small, medium and large are the app's. */
+    val pipSize: String = "system",
     val doubleTapSeekSec: Int = 10,
     val holdForSpeed: Boolean = true,
     val holdSpeed: Float = 2f,
@@ -245,6 +247,7 @@ object K {
     val resumePlayback = booleanPreferencesKey("resume_playback")
     val backgroundPlay = booleanPreferencesKey("background_play")
     val autoPip = booleanPreferencesKey("auto_pip")
+    val pipSize = stringPreferencesKey("pip_size")
     val doubleTapSeekSec = intPreferencesKey("double_tap_seek")
     val holdForSpeed = booleanPreferencesKey("hold_for_speed")
     val holdSpeed = floatPreferencesKey("hold_speed")
@@ -381,6 +384,7 @@ fun Preferences.toSettings(): AppSettings {
         resumePlayback = this[K.resumePlayback] ?: d.resumePlayback,
         backgroundPlay = this[K.backgroundPlay] ?: d.backgroundPlay,
         autoPip = this[K.autoPip] ?: d.autoPip,
+        pipSize = this[K.pipSize] ?: d.pipSize,
         doubleTapSeekSec = this[K.doubleTapSeekSec] ?: d.doubleTapSeekSec,
         holdForSpeed = this[K.holdForSpeed] ?: d.holdForSpeed,
         holdSpeed = this[K.holdSpeed] ?: d.holdSpeed,

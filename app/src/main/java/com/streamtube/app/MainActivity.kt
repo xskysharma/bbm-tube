@@ -221,16 +221,20 @@ class MainActivity : ComponentActivity(), ActivityHooks {
 
     private val hasPip by lazy { packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE) }
 
-    override val enterPip: (() -> Unit)? get() = if (!hasPip) null else ({
+    override val enterPip: (() -> Unit)? get() = if (!hasPip && !container.floating.ready) null else ({
         ensureMediaSession()
+        if (container.floating.show()) moveTaskToBack(true) else enterSystemPip()
+    })
+
+    private fun enterSystemPip() {
         val opened = runCatching { enterPictureInPictureMode(pipParams()) }.getOrDefault(false)
         if (!opened) android.widget.Toast.makeText(this, "Allow picture-in-picture for BBM-Tube in Android's settings", android.widget.Toast.LENGTH_LONG).show()
-    })
+    }
 
     private fun pipAllowed(): Boolean {
         val s = container.settings.current
         val st = container.player.state.value
-        return !container.player.keepInBackground && s.autoPip && st.current != null && !st.audioOnly && container.player.player.isPlaying  && hasPip
+        return !container.player.keepInBackground && s.autoPip && st.current != null && !st.audioOnly && container.player.player.isPlaying && (hasPip || container.floating.ready)
     }
 
     override fun setPipSourceRect(rect: android.graphics.Rect?) {
@@ -256,7 +260,7 @@ class MainActivity : ComponentActivity(), ActivityHooks {
             )
         pipSourceRect?.takeIf { !it.isEmpty }?.let { b.setSourceRectHint(it) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            b.setAutoEnterEnabled(pipAllowed())
+            b.setAutoEnterEnabled(pipAllowed() && !container.floating.ready)
             b.setSeamlessResizeEnabled(true)
         }
         return b.build()
@@ -283,7 +287,9 @@ class MainActivity : ComponentActivity(), ActivityHooks {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && pipAllowed()) {
+        if (container.floating.ready) {
+            if (pipAllowed()) { ensureMediaSession(); container.floating.show() }
+        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && pipAllowed()) {
             runCatching { enterPictureInPictureMode(pipParams()) }
         }
     }
@@ -345,6 +351,7 @@ class MainActivity : ComponentActivity(), ActivityHooks {
     override fun onResume() {
         super.onResume()
         if (!isInPictureInPictureMode) {
+            container.floating.hide()
             container.player.keepInBackground = false
             updatePipParams()
         }

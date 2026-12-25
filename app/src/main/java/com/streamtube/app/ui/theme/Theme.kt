@@ -50,6 +50,8 @@ data class ExtraColors(
     val live: Color,
     val subscribe: Color,
     val onSubscribe: Color,
+    /** From the accent to its companion: progress, chosen things and graphs. */
+    val glow: List<Color> = listOf(Color.Red, Color.Magenta),
 )
 
 val LocalExtraColors = staticCompositionLocalOf {
@@ -60,10 +62,40 @@ object StreamTubeTheme {
     val extra: ExtraColors @Composable get() = LocalExtraColors.current
 }
 
-private fun onColorFor(c: Color) = if (c.luminance() > 0.55f) Color(0xFF0A0E19) else Color.White
+internal fun contrast(a: Color, b: Color): Float {
+    val (x, y) = a.luminance() to b.luminance()
+    return (maxOf(x, y) + 0.05f) / (minOf(x, y) + 0.05f)
+}
+
+private val Ink = Color(0xFF0A0E19)
+
+/** White on the accent where that reads well enough, else dark. */
+internal fun onColorFor(c: Color) = if (contrast(Color.White, c) >= 3f) Color.White else Ink
+
+/** The accent, moved towards white or black just until text in it is easy to read on [bg]. */
+internal fun readable(accent: Color, bg: Color): Color {
+    val towards = if (bg.luminance() < 0.5f) Color.White else Color.Black
+    var c = accent
+    var step = 0
+    while (contrast(c, bg) < 4.5f && step++ < 20) c = androidx.compose.ui.graphics.lerp(c, towards, 0.06f)
+    return c
+}
+
+/** The colour that goes with the accent in gradients: the same strength, a little further round the wheel. */
+internal fun companion(accent: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(android.graphics.Color.rgb((accent.red * 255).toInt(), (accent.green * 255).toInt(), (accent.blue * 255).toInt()), hsv)
+    // Reds go towards rose and the others to their cooler neighbour; both keep their glow.
+    hsv[0] = (hsv[0] + (if (hsv[0] < 70f || hsv[0] > 330f) -22f else 28f) + 360f) % 360f
+    hsv[1] = (hsv[1] * 0.80f).coerceAtLeast(0.40f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
 
 private fun darkScheme(accent: Color, amoled: Boolean): ColorScheme {
-    val bg = if (amoled) Color.Black else Color(0xFF0A0E19)
+    val bg = if (amoled) Color.Black else accent.copy(alpha = 0.03f).compositeOver(Color(0xFF0A0C13))
+    // Raised surfaces carry a breath of the accent, so the whole app belongs to one colour.
+    fun raised(plain: Long) = accent.copy(alpha = 0.045f).compositeOver(Color(plain))
+    val accent = readable(accent, bg)
     return darkColorScheme(
         primary = accent,
         onPrimary = onColorFor(accent),
@@ -81,10 +113,10 @@ private fun darkScheme(accent: Color, amoled: Boolean): ColorScheme {
         surfaceVariant = Color(0xFF202839),
         onSurfaceVariant = Color(0xFFB5C0D8),
         surfaceContainerLowest = bg,
-        surfaceContainerLow = if (amoled) Color(0xFF0A0A0A) else Color(0xFF131928),
-        surfaceContainer = if (amoled) Color(0xFF121212) else Color(0xFF192133),
-        surfaceContainerHigh = if (amoled) Color(0xFF1A1A1A) else Color(0xFF212A3E),
-        surfaceContainerHighest = if (amoled) Color(0xFF222222) else Color(0xFF29344A),
+        surfaceContainerLow = if (amoled) Color(0xFF0A0A0A) else raised(0xFF11141E),
+        surfaceContainer = if (amoled) Color(0xFF121212) else raised(0xFF171B27),
+        surfaceContainerHigh = if (amoled) Color(0xFF1A1A1A) else raised(0xFF1F2432),
+        surfaceContainerHighest = if (amoled) Color(0xFF222222) else raised(0xFF282E3F),
         inverseSurface = Color(0xFFF3F6FF),
         inverseOnSurface = Color(0xFF0A0E19),
         outline = Color(0xFF465774),
@@ -94,7 +126,7 @@ private fun darkScheme(accent: Color, amoled: Boolean): ColorScheme {
     )
 }
 
-private fun lightScheme(accent: Color): ColorScheme = lightColorScheme(
+private fun lightScheme(plain: Color, accent: Color = readable(plain, Color(0xFFF7F9FF))): ColorScheme = lightColorScheme(
     primary = accent,
     onPrimary = onColorFor(accent),
     primaryContainer = accent.copy(alpha = 0.14f).compositeOver(Color.White),
@@ -247,7 +279,7 @@ private fun AppColors(settings: AppSettings, dark: Boolean, content: @Composable
     val extra = ExtraColors(
         isDark = dark,
         textSecondary = scheme.onSurfaceVariant,
-        chip = if (dark) Color(0xFF202A40) else Color(0xFFEAF0FC),
+        chip = if (dark) scheme.surfaceContainerHigh else Color(0xFFE9EDF7),
         chipSelected = if (dark) Color(0xFFF3F6FF) else Color(0xFF0A0E19),
         onChipSelected = if (dark) Color(0xFF0A0E19) else Color.White,
         divider = if (dark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.1f),
@@ -256,6 +288,7 @@ private fun AppColors(settings: AppSettings, dark: Boolean, content: @Composable
         live = Color(0xFFCC0000),
         subscribe = if (dark) Color(0xFFF3F6FF) else Color(0xFF0A0E19),
         onSubscribe = if (dark) Color(0xFF0A0E19) else Color.White,
+        glow = scheme.primary.let { listOf(it, companion(it)) },
     )
     CompositionLocalProvider(LocalExtraColors provides extra) {
         MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes) {

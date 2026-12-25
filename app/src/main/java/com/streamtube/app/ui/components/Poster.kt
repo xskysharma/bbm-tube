@@ -38,6 +38,8 @@ object Posters {
     /** A Short's cover: a frame in the video's own upright shape, else the ordinary picture. */
     fun shortCandidates(id: String): List<String> = listOf("oar2", "maxresdefault", "hq720", "hqdefault").map { "https://i.ytimg.com/vi/$id/$it.jpg" }.let { all -> all.filter { it !in missing }.ifEmpty { all.takeLast(1) } }
 
+    fun videoId(url: String): String? = VIDEO.find(url)?.groupValues?.get(1)
+
     fun gone(url: String) { if (missing.size < 5_000) missing += url }
 }
 

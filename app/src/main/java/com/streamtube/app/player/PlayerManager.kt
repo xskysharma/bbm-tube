@@ -287,10 +287,7 @@ class PlayerManager(
                 if (!inPictureInPicture && !background && player.isPlaying) {
                     player.pause()
                 } else if (!inPictureInPicture && background) {
-                    // Drop video decoding while playing in the background so audio stays smooth and saves battery.
-                    trackSelector.parameters = trackSelector.buildUponParameters()
-                        .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
-                        .build()
+                    dropPicture()
                 }
             }
         })
@@ -299,6 +296,11 @@ class PlayerManager(
     }
 
     /** Skip silence, the equaliser and the extra loudness, from Settings. */
+    /** Drops video decoding while playing in the background, so the sound stays smooth and the battery lasts. */
+    fun dropPicture() {
+        trackSelector.parameters = trackSelector.buildUponParameters().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
+    }
+
     fun applySound() {
         val s = settings.current
         player.skipSilenceEnabled = s.skipSilence

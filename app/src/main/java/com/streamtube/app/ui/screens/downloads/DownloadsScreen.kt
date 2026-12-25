@@ -1,5 +1,10 @@
 package com.streamtube.app.ui.screens.downloads
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -144,6 +149,18 @@ fun DownloadsScreen() {
             kotlinx.coroutines.delay(1000)
         }
     }
+    // The last minute of speed, all downloads together: the graph on top.
+    val speeds = remember { androidx.compose.runtime.mutableStateListOf<Long>() }
+    val latestPace by androidx.compose.runtime.rememberUpdatedState(pace)
+    LaunchedEffect(pace.isNotEmpty()) {
+        if (pace.isEmpty()) { speeds.clear(); return@LaunchedEffect }
+        while (true) {
+            val now = System.nanoTime() / 1_000_000L
+            speeds += latestPace.values.sumOf { if (now - it.sampledAt < 5000L) it.bytesPerSec else 0L }
+            if (speeds.size > 60) speeds.removeAt(0)
+            kotlinx.coroutines.delay(1000)
+        }
+    }
     var filter by rememberSaveable { mutableStateOf(DownloadFilter.All) }
     var sort by rememberSaveable { mutableStateOf(DownloadSort.Newest) }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -223,7 +240,7 @@ fun DownloadsScreen() {
             contentPadding = PaddingValues(start = side, end = side, top = 6.dp, bottom = 24.dp + LocalBarInset.current),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            wide("storage") { StorageCard(all) }
+            wide("storage") { StorageCard(all, speeds) }
             if (all.isNotEmpty()) wide("filters") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     DownloadFilter.entries.forEach { f -> Chip(f.label, filter == f) { filter = f } }
@@ -271,7 +288,7 @@ fun DownloadsScreen() {
             }
             if (groups.isEmpty) wide("empty") {
                 Box(Modifier.fillMaxWidth().padding(top = 36.dp), contentAlignment = Alignment.Center) {
-                    if (all.isEmpty()) StateMessage(Icons.Outlined.Download, "Nothing downloaded yet", "Tap the arrow on any video, or paste a link from another site with the button at the top.")
+                    if (all.isEmpty()) StateMessage(Icons.Outlined.Download, "Nothing downloaded yet", "Tap the arrow on any video, or paste a link from another site with the button at the top.", woven = com.streamtube.app.R.drawable.woven_downloads)
                     else StateMessage(Icons.Rounded.Search, "No downloads match", "Try other words, or choose All.")
                 }
             }
@@ -323,7 +340,7 @@ private fun PlainBar(icon: ImageVector, desc: String, onClick: () -> Unit, conte
 
 /** What the downloads take, what is still free, and where they go. */
 @Composable
-private fun StorageCard(all: List<DownloadEntity>) {
+private fun StorageCard(all: List<DownloadEntity>, speeds: List<Long>) {
     val context = LocalContext.current
     val s = LocalSettings.current
     val pickFolder = rememberFolderPicker()
@@ -332,25 +349,41 @@ private fun StorageCard(all: List<DownloadEntity>) {
     val audio = done.filter { it.audioOnly }.sumOf { it.totalBytes }
     val free by produceState<Long?>(null, s.dlFolder, done.size) { value = withContext(Dispatchers.IO) { Folders.freeSpace(context, s.dlFolder) } }
     val accent = MaterialTheme.colorScheme.primary
-    val second = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+    val glow = StreamTubeTheme.extra.glow
+    val second = glow[1]
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
-            .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.22f), MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.surfaceContainer)))
-            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent)), RoundedCornerShape(26.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .background(Brush.linearGradient(listOf(glow[0].copy(alpha = 0.30f), glow[1].copy(alpha = 0.14f), Color.Transparent)))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.Transparent)), RoundedCornerShape(28.dp))
             .padding(20.dp),
     ) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(Format.bytes(video + audio), fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, maxLines = 1)
-            Text("downloaded", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 8.dp, bottom = 5.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            com.streamtube.app.ui.components.WovenIcon(com.streamtube.app.R.drawable.woven_downloads, 62.dp)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(Format.bytes(video + audio), fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, maxLines = 1)
+                Text(if (done.size == 1) "1 file on this device" else "${done.size} files on this device", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
         }
-        Spacer(Modifier.height(14.dp))
+        AnimatedVisibility(speeds.any { it > 0 }) {
+            Column(Modifier.padding(top = 16.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(Format.bytes(speeds.lastOrNull() ?: 0L) + "/s", style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("Fastest " + Format.bytes(speeds.maxOrNull() ?: 0L) + "/s", style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(8.dp))
+                SpeedGraph(speeds, glow, Modifier.fillMaxWidth().height(72.dp))
+            }
+        }
+        Spacer(Modifier.height(16.dp))
         val whole = (video + audio + (free ?: 0L)).coerceAtLeast(1L).toFloat()
         val a by animateFloatAsState(video / whole, spring(stiffness = 120f), label = "videos")
         val b by animateFloatAsState(audio / whole, spring(stiffness = 120f), label = "audio")
         val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
         Canvas(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(track)) {
             val x = size.width * a
-            drawRect(accent, Offset.Zero, Size(x, size.height))
+            drawRect(Brush.horizontalGradient(listOf(accent, accent.copy(alpha = 0.75f)), 0f, x.coerceAtLeast(1f)), Offset.Zero, Size(x, size.height))
             drawRect(second, Offset(x, 0f), Size(size.width * b, size.height))
         }
         Spacer(Modifier.height(12.dp))
@@ -374,6 +407,32 @@ private fun StorageCard(all: List<DownloadEntity>) {
             Text(place, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text("Change", style = MaterialTheme.typography.labelLarge, color = accent)
         }
+    }
+}
+
+/** The speed over the last minute, as a lit line; the newest moment is on the right. */
+@Composable
+private fun SpeedGraph(speeds: List<Long>, glow: List<Color>, modifier: Modifier) {
+    val line = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    Canvas(modifier.semantics { contentDescription = "Download speed over the last minute" }) {
+        repeat(3) { drawLine(line, Offset(0f, size.height * (it + 1) / 4), Offset(size.width, size.height * (it + 1) / 4), 1.dp.toPx()) }
+        if (speeds.size < 2) return@Canvas
+        val top = speeds.max().coerceAtLeast(1L) * 1.12f
+        val step = size.width / 59f
+        val start = size.width - step * (speeds.size - 1)
+        val points = speeds.mapIndexed { i, v -> Offset(start + step * i, size.height * (1f - v / top)) }
+        val path = Path().apply {
+            moveTo(points[0].x, points[0].y)
+            for (i in 1 until points.size) {
+                val (a, b) = points[i - 1] to points[i]
+                cubicTo((a.x + b.x) / 2, a.y, (a.x + b.x) / 2, b.y, b.x, b.y)
+            }
+        }
+        val area = Path().apply { addPath(path); lineTo(points.last().x, size.height); lineTo(points[0].x, size.height); close() }
+        drawPath(area, Brush.verticalGradient(listOf(glow[0].copy(alpha = 0.38f), Color.Transparent)))
+        drawPath(path, Brush.horizontalGradient(glow.reversed(), start, size.width), style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
+        drawCircle(glow[0].copy(alpha = 0.3f), 7.dp.toPx(), points.last())
+        drawCircle(glow[0], 3.5.dp.toPx(), points.last())
     }
 }
 
@@ -436,10 +495,12 @@ private fun Picture(d: DownloadEntity, modifier: Modifier, badge: Boolean = true
 @Composable
 private fun ActiveCard(d: DownloadEntity, pace: Pace?, modifier: Modifier, onPause: () -> Unit, onCancel: () -> Unit) {
     val paused = d.status == DownloadEntity.PAUSED
-    Column(modifier.fillMaxWidth().clip(CardShape).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp)) {
+    val tint = com.streamtube.app.ui.components.rememberPictureColor(d.thumbnail)
+    Column(modifier.fillMaxWidth().clip(CardShape).background(MaterialTheme.colorScheme.surfaceContainer)
+        .background(Brush.horizontalGradient(listOf(tint.copy(alpha = tint.alpha * 0.34f), Color.Transparent))).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 360) {
-                Picture(d, Modifier.width(76.dp), badge = false)
+                Picture(d, Modifier.width(96.dp), badge = false)
                 Spacer(Modifier.width(10.dp))
             }
             Column(Modifier.weight(1f)) {
@@ -484,6 +545,7 @@ private fun FlowBar(d: DownloadEntity) {
     val p by animateFloatAsState(d.progress.coerceIn(0f, 1f), spring(stiffness = 90f), label = "progress")
     val moving = d.status == DownloadEntity.RUNNING || d.status == DownloadEntity.MERGING
     val accent by animateColorAsState(if (d.status == DownloadEntity.PAUSED) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary, label = "progressColour")
+    val glow = StreamTubeTheme.extra.glow
     val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
     val light = if (moving) rememberInfiniteTransition(label = "flow").animateFloat(-0.3f, 1.3f, infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart), label = "light") else null
     Canvas(Modifier.fillMaxWidth().height(8.dp).semantics { progressBarRangeInfo = ProgressBarRangeInfo(d.progress.coerceIn(0f, 1f), 0f..1f) }) {
@@ -492,7 +554,7 @@ private fun FlowBar(d: DownloadEntity) {
         val w = size.width * p
         if (w <= 0f) return@Canvas
         val filled = Size(w.coerceAtLeast(size.height), size.height)
-        drawRoundRect(accent, size = filled, cornerRadius = round)
+        if (moving) drawRoundRect(Brush.horizontalGradient(glow, 0f, filled.width), size = filled, cornerRadius = round) else drawRoundRect(accent, size = filled, cornerRadius = round)
         light?.value?.let { x ->
             drawRoundRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.5f), Color.Transparent), startX = w * (x - 0.25f), endX = w * (x + 0.25f)), size = filled, cornerRadius = round)
         }
