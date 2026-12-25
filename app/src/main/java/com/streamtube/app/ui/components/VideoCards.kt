@@ -396,7 +396,7 @@ fun SubscribeButton(subscribed: Boolean, onClick: () -> Unit, compact: Boolean =
         ),
     ) {
         Row(
-            Modifier.animateContentSize(spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))
+            Modifier.raised(18.dp).animateContentSize(spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))
                 .padding(horizontal = if (compact) 14.dp else 16.dp, vertical = if (compact) 6.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

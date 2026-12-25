@@ -89,7 +89,8 @@ private fun FsButton(icon: ImageVector, label: String, selected: Boolean = false
             .semantics { contentDescription = label }.padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = fg, modifier = Modifier.size(19.dp).graphicsLayer { if (mirrorIcon) scaleX = -1f })
+        if (selected) Icon(icon, null, tint = fg, modifier = Modifier.size(19.dp).graphicsLayer { if (mirrorIcon) scaleX = -1f })
+        else com.streamtube.app.ui.components.LitIcon(icon, null, 20.dp, mirrored = mirrorIcon)
         if (number != null) Text(number, Modifier.padding(start = 6.dp).clearAndSetSemantics { }, color = fg, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
     }
 }

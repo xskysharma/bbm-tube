@@ -112,6 +112,7 @@ import com.streamtube.app.ui.components.OnNearEnd
 import com.streamtube.app.ui.components.SubscribeButton
 import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.components.glass
+import com.streamtube.app.ui.components.raised
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.navigationBars
@@ -321,7 +322,7 @@ fun RelatedColumn(manager: PlayerManager, state: PlayerState) {
     val haze = dev.chrisbanes.haze.rememberHazeState()
     val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize().hazeSource(haze), contentPadding = PaddingValues(bottom = nav + if (hasQueue) 92.dp else 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize().then(if (hasQueue) Modifier.hazeSource(haze) else Modifier), contentPadding = PaddingValues(bottom = nav + if (hasQueue) 92.dp else 24.dp)) {
             if (!settings.hideRelated) {
                 if (d == null && state.error == null) items(4) { VideoCardSkeleton() }
                 items(related, key = { it.id }) { r -> VideoCard(r, Modifier.animateItem()) }
@@ -386,7 +387,7 @@ private fun ActionPill(icon: ImageVector, label: String, selected: Boolean = fal
     val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.primaryContainer else extra.chip, label = "pillBg")
     Row(
         Modifier.height(PillHeight).pressable(onClick = onClick, sink = 0.94f, corner = 12.dp)
-            .clip(RoundedCornerShape(12.dp)).background(bg)
+            .clip(RoundedCornerShape(12.dp)).background(bg).raised(12.dp)
             .padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -423,7 +424,7 @@ private fun LikePill(likes: Long, dislikes: Long, percentage: Boolean, rating: R
         wasDisliked.value = disliked
     }
     val shownLikes = if (likes >= 0) likes + (if (liked) 1 else 0) else -1
-    Row(Modifier.height(PillHeight).clip(RoundedCornerShape(12.dp)).background(extra.chip), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.height(PillHeight).clip(RoundedCornerShape(12.dp)).background(extra.chip).raised(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.fillMaxHeight().pressable(onClick = onLike, sink = 0.92f, corner = 12.dp).padding(start = 14.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, if (liked) "Remove like" else "Like", Modifier.size(20.dp).scale(likeScale.value))
             if (shownLikes >= 0) {
@@ -457,6 +458,8 @@ private fun LikePill(likes: Long, dislikes: Long, percentage: Boolean, rating: R
 @Composable
 private fun GlowBox(active: Boolean, shape: androidx.compose.ui.graphics.Shape, content: @Composable () -> Unit) {
     val strength by animateFloatAsState(if (active) 1f else 0f, tween(if (active) 260 else 600), label = "glow")
+    // It beats only while it shows: an animation nobody sees would redraw the page for the whole video.
+    if (strength <= 0.01f) { Box { content() }; return }
     val pulse = rememberInfiniteTransition(label = "glowPulse")
     val wave by pulse.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "wave")
     val color = MaterialTheme.colorScheme.primary
@@ -472,7 +475,7 @@ private fun CommentsTeaser(count: String?, first: com.streamtube.app.data.innert
         onClick = onClick, enabled = !disabled, shape = RoundedCornerShape(12.dp), color = StreamTubeTheme.extra.chip,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.fillMaxWidth().raised(12.dp).padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Comments", style = MaterialTheme.typography.titleSmall)
                 if (count != null) { Spacer(Modifier.width(6.dp)); Text(count, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }

@@ -52,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -78,20 +79,18 @@ import kotlinx.coroutines.flow.filter
 fun Modifier.shimmer(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(8.dp)): Modifier = composed {
     val base = StreamTubeTheme.extra.skeleton
     val transition = rememberInfiniteTransition(label = "shimmer")
-    val x by transition.animateFloat(
+    // Read while drawing only: a page full of these would otherwise be built anew in every frame.
+    val x = transition.animateFloat(
         initialValue = -1f, targetValue = 2f,
         animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart),
         label = "shimmerX",
     )
     val width = with(LocalDensity.current) { 600.dp.toPx() }
     val highlight = base.copy(alpha = (base.alpha * 2.2f).coerceAtMost(1f))
-    this.clip(shape).background(
-        Brush.linearGradient(
-            colors = listOf(base, highlight, base),
-            start = Offset(x * width - width / 2, 0f),
-            end = Offset(x * width + width / 2, 0f),
-        )
-    )
+    val colors = remember(base, highlight) { listOf(base, highlight, base) }
+    this.clip(shape).drawBehind {
+        drawRect(Brush.linearGradient(colors, start = Offset(x.value * width - width / 2, 0f), end = Offset(x.value * width + width / 2, 0f)))
+    }
 }
 
 @Composable

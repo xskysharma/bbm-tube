@@ -20,6 +20,8 @@ BBM-Tube is an independent YouTube client without adverts, and you don't need a 
 ## New in 1.0.9
 
 - **Move your channels with a QR code.** Press the QR button beside Search: one device shows a code, a phone or tablet scans it, and subscriptions go from the old device to the new one, back, or both ways. It works between phones, tablets, TVs, Windows and Linux on the same Wi-Fi, encrypted, without a Google account or a server. Computers can type the code instead. Channels are only added, never removed.
+- **Pages that move cleanly on Android.** Each page is solid and slides over the last one, and the Back swipe follows your finger. Lists, panels and the watch page also do far less work while they move.
+- **Player controls with depth.** On Android the icons have a double stroke that stays readable over any picture, and the ring around Play fills as the video goes on.
 - **A sleeker Android app.** The player's controls are a fine line and one slim row of icons, with no panel over the picture. Video lists have no boxes around them, details fit on one line, and buttons, chips and the bottom bar are slimmer.
 - **Android TV, redesigned.** The menu runs along the top with every name in view, so pages have the whole width. **Subscribe** and the channel are in the player, and holding OK on a video offers Subscribe too. **Settings → TV screen** has the menu at the side for those who prefer it.
 - **A way back from the TV's small window.** It has a **Back to BBM-Tube** button. Press Home twice to bring its buttons up, or open the app to return to the video.

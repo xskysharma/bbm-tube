@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -84,11 +85,12 @@ fun Seekbar(
     val shapePath = remember { androidx.compose.ui.graphics.Path() }
     val rest = if (resting) 1f else 0f
     val accent = if (liveRail) Color(0xFFFF284F) else MaterialTheme.colorScheme.primary
+    val glow = com.streamtube.app.ui.theme.StreamTubeTheme.extra.glow
     val dur = durationMs.coerceAtLeast(1)
     val seek by rememberUpdatedState(onSeek)
     val drag = remember { longArrayOf(0L) }
     val latestDur by rememberUpdatedState(dur)
-    val trackHeight by animateDpAsState(if (scrubMs != null) 7.dp else if (resting) 2.5.dp else 3.dp, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 600f), label = "track")
+    val trackHeight by animateDpAsState(if (scrubMs != null) 8.dp else if (resting) 2.5.dp else 4.dp, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 600f), label = "track")
 
     Canvas(
         modifier
@@ -125,7 +127,7 @@ fun Seekbar(
         val gap = 2.dp.toPx()
         val chapterStarts = chapters.map { it.startSec * 1000f / dur }.filter { it > 0.002f && it < 0.998f }
 
-        fun bar(from: Float, to: Float, color: Color) {
+        fun bar(from: Float, to: Float, color: androidx.compose.ui.graphics.Brush) {
             var start = from * w
             val end = to * w
             if (end <= start) return
@@ -158,11 +160,13 @@ fun Seekbar(
         val round = CornerRadius(h / 2 * (1f - rest))
         shapePath.reset()
         shapePath.addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, y, w, y + h, round))
+        // The bar is a tube: a dark stroke around it, and light along its upper side.
+        if (!resting) { val o = 1.2.dp.toPx(); drawRoundRect(Color.Black.copy(alpha = 0.38f), Offset(-o, y - o), Size(w + o * 2, h + o * 2), CornerRadius(h / 2 + o)) }
         clipPath(shapePath) {
-        bar(0f, 1f, Color.White.copy(alpha = 0.26f))
-        bar(0f, (bufferedMs.toFloat() / dur).coerceIn(0f, 1f), Color.White.copy(alpha = 0.42f))
-        // White on the glass; the accent colour on the thin line that is left when the controls go.
-        bar(0f, shown.coerceIn(0f, 1f), if (resting || liveRail) accent else Color.White)
+        bar(0f, 1f, SolidColor(Color.White.copy(alpha = 0.26f)))
+        bar(0f, (bufferedMs.toFloat() / dur).coerceIn(0f, 1f), SolidColor(Color.White.copy(alpha = 0.36f)))
+        val done = shown.coerceIn(0f, 1f)
+        bar(0f, done, if (resting || liveRail) SolidColor(accent) else androidx.compose.ui.graphics.Brush.horizontalGradient(glow, 0f, (done * w).coerceAtLeast(1f)))
         for (seg in segments) {
             val c = Color(seg.category.color)
             if (seg.isHighlight) {
@@ -174,13 +178,21 @@ fun Seekbar(
                 drawRect(c.copy(alpha = 0.9f), Offset(x0, y), Size((x1 - x0).coerceAtLeast(2f), h))
             }
         }
+        if (!resting) {
+            drawRect(Color.White.copy(alpha = 0.34f), Offset(0f, y), Size(done * w, h * 0.36f))
+            drawRect(Color.Black.copy(alpha = 0.16f), Offset(0f, y + h * 0.7f), Size(w, h * 0.3f))
+        }
         }
         if (!resting && w > 0f) {
             val point = Offset(shown.coerceIn(0f, 1f) * w, size.height / 2)
-            val radius = if (scrubMs == null) 5.dp.toPx() else 7.5.dp.toPx()
-            drawCircle(accent.copy(alpha = 0.24f), radius * 1.6f, point)
+            // The knob has the double stroke of the other controls: dark, white, dark, and a bead lit from above.
+            val radius = if (scrubMs == null) 6.5.dp.toPx() else 9.dp.toPx()
+            drawCircle(accent.copy(alpha = 0.26f), radius * 1.55f, point)
+            drawCircle(Color.Black.copy(alpha = 0.5f), radius + 1.dp.toPx(), point)
             drawCircle(Color.White, radius, point)
-            drawCircle(accent, radius * 0.73f, point)
+            drawCircle(Color(0xFF14161C), radius * 0.74f, point)
+            drawCircle(accent, radius * 0.54f, point)
+            drawCircle(Color.White.copy(alpha = 0.55f), radius * 0.16f, point + Offset(-radius * 0.17f, -radius * 0.2f))
         }
     }
 }

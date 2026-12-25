@@ -59,6 +59,9 @@ import dev.chrisbanes.haze.hazeEffect
 /** What menus, sheets and dialogs blur behind them; null while the glass theme is off. */
 val LocalGlass = compositionLocalOf<HazeState?> { null }
 
+/** Counts the panels that are open on [LocalGlass]. */
+val LocalGlassUsers = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableIntState?> { null }
+
 /**
  * How frosted glass looks. Whatever lies behind it, the colour of the glass itself is strong enough
  * for text on it to keep the contrast the accessibility guidelines ask for (4.5 : 1); GlassTest
@@ -106,13 +109,17 @@ fun Modifier.glass(state: HazeState, shape: Shape, base: Color = MaterialTheme.c
     val look = LocalSettings.current.glassLook
     // A TV's chip has its hands full with the video: there the glass is drawn without the blur.
     val blurs = !LocalTelevision.current
+    val users = LocalGlassUsers.current
+    if (blurs && users != null && state === LocalGlass.current) androidx.compose.runtime.DisposableEffect(users) { users.intValue++; onDispose { users.intValue-- } }
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val glow = StreamTubeTheme.extra.glow
     val light = Color.White.copy(alpha = GlassLook.sheen(dark))
     val own = if (blurs) GlassLook.tint(look) else 0.94f
     val filled = if (blurs) clip(shape).hazeEffect(state) {
         blurRadius = if (look == "clear") 26.dp else 36.dp
-        noiseFactor = 0.04f
+        noiseFactor = 0f
+        // Blurred at a third of the size: it looks the same, for a ninth of the work in every frame of scrolling.
+        inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(0.33f)
         backgroundColor = base
         tints = listOf(HazeTint(base.copy(alpha = own)), HazeTint(glow.first().copy(alpha = GlassLook.accent(look))))
         // Before Android 12 there is no blur, so the glass is nearly solid.

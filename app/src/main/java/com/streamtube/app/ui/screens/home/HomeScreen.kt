@@ -76,6 +76,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
@@ -237,8 +238,8 @@ fun HomeScreen() {
     LaunchedEffect(lifecycle) {
         lifecycle.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { vm.refreshIfWatchedSince() }
     }
-    val playing by c.player.state.collectAsState()
-    LaunchedEffect(playing.current?.id) { if (playing.current == null) vm.refreshIfWatchedSince() }
+    // Only which video plays matters here, not each time it pauses or loads.
+    LaunchedEffect(Unit) { c.player.state.map { it.current?.id }.distinctUntilChanged().collect { if (it == null) vm.refreshIfWatchedSince() } }
     com.streamtube.app.ui.OnTabReselect(com.streamtube.app.ui.HomeRoute) {
         val g = gridStates[tab]
         if (g == null || (g.firstVisibleItemIndex == 0 && g.firstVisibleItemScrollOffset == 0)) vm.pager(tab).load(refresh = true)

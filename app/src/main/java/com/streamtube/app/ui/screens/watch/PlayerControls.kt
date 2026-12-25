@@ -93,6 +93,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.streamtube.app.ui.components.playRing
 import com.streamtube.app.ui.components.pressScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -476,15 +477,15 @@ fun PlayerControls(
                             CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, modifier = Modifier.size(50.dp))
                         } else {
                             val playSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                            Box(Modifier.size(64.dp).pressScale(playSource, 0.86f).clip(CircleShape).background(Color.Black.copy(alpha = 0.28f)).clickable(interactionSource = playSource, indication = androidx.compose.material3.ripple(color = Color.White)) { manager.togglePlay(); interaction++ }, contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(64.dp).pressScale(playSource, 0.86f).playRing { if (live) 1f else railPosition.toFloat() / railEnd.coerceAtLeast(1) }.clip(CircleShape).clickable(interactionSource = playSource, indication = androidx.compose.material3.ripple(color = Color.White)) { manager.togglePlay(); interaction++ }, contentAlignment = Alignment.Center) {
                                 AnimatedContent(
                                     targetState = when { state.ended -> 2; state.isPlaying -> 1; else -> 0 },
                                     transitionSpec = { (scaleIn(initialScale = 0.5f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.5f) + fadeOut()) },
                                     label = "playIcon",
                                 ) { s ->
-                                    Icon(
+                                    com.streamtube.app.ui.components.LitIcon(
                                         when (s) { 2 -> Icons.Rounded.Replay; 1 -> Icons.Rounded.Pause; else -> Icons.Rounded.PlayArrow },
-                                        if (s == 1) "Pause" else "Play", tint = Color.White, modifier = Modifier.size(42.dp),
+                                        if (s == 1) "Pause" else "Play", 36.dp,
                                     )
                                 }
                             }
