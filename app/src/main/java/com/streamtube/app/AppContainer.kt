@@ -52,6 +52,7 @@ class AppContainer(val context: Context) {
         scope.launch { settings.settings.map { Triple(it.skipSilence, it.volumeBoost, it.equaliser) }.distinctUntilChanged().collect { player.applySound() } }
         scope.launch { bells.schedule(db.bells().list().isNotEmpty()) }
         scope.launch { settings.settings.map { it.autoBackupDays }.distinctUntilChanged().collect { com.streamtube.app.data.backup.AutoBackup.schedule(context, it) } }
+        com.streamtube.app.player.TvWatchNext.follow(this)
         scope.launch { downloads.pump() }
         scope.launch { kotlinx.coroutines.delay(8_000); updater.checkIfDue() }
         // Keeps yt-dlp current, well after start-up so it never slows the first screen.

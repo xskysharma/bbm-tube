@@ -132,7 +132,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             if (!r.isSuccessful) error("GitHub answered with HTTP ${r.code}")
             r.body.string()
         }
-        return pick(body, repo, BuildConfig.VERSION_NAME, Build.SUPPORTED_ABIS.toList())
+        return pick(body, repo, BuildConfig.VERSION_NAME, Build.SUPPORTED_ABIS.toList(), BuildConfig.TELEVISION)
     }
 
     private fun download(release: AppRelease): File {
@@ -223,10 +223,10 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             Regex("^(?:https?://)?(?:www\\.)?(?:github\\.com/)?([A-Za-z0-9-]+/[A-Za-z0-9._-]+?)(?:\\.git)?(?:/.*)?$").find(text.trim())?.groupValues?.get(1)
 
         /** The newest finished release above [current] with an APK for this phone. */
-        internal fun pick(body: String, repo: String, current: String, abis: List<String>): AppRelease? =
+        internal fun pick(body: String, repo: String, current: String, abis: List<String>, television: Boolean = false): AppRelease? =
             json.parseToJsonElement(body).jsonArray.mapNotNull { e ->
                 val o = e.jsonObject
-                if (o.flag("draft") || o.flag("prerelease")) null else apkOf(o, repo, abis)
+                if (o.flag("draft") || o.flag("prerelease")) null else apkOf(o, repo, abis, television)
             }.filter { compareVersions(it.version, current) > 0 }.maxWithOrNull { a, b -> compareVersions(a.version, b.version) }
 
         private fun JsonObject.flag(key: String) = this[key]?.jsonPrimitive?.booleanOrNull == true
@@ -234,12 +234,12 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
 
         private val ABIS = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 
-        private fun apkOf(release: JsonObject, repo: String, abis: List<String>): AppRelease? {
+        private fun apkOf(release: JsonObject, repo: String, abis: List<String>, television: Boolean): AppRelease? {
             val tag = release.text("tag_name") ?: return null
             val apks = (release["assets"] as? JsonArray).orEmpty().map { it.jsonObject }.filter { a ->
                 val name = a.text("name").orEmpty()
                 val made = ABIS.firstOrNull { name.contains(it) }
-                name.endsWith(".apk", true) && (made == null || made in abis) &&
+                name.endsWith(".apk", true) && name.contains("Android-TV", true) == television && (made == null || made in abis) &&
                     a.text("browser_download_url").orEmpty().startsWith("https://github.com/$repo/releases/download/", true)
             }
             val a = apks.minByOrNull { x -> abis.indexOfFirst { x.text("name").orEmpty().contains(it) }.let { if (it < 0) 99 else it } } ?: return null

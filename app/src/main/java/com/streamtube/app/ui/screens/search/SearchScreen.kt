@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.streamtube.app.data.innertube.SearchFilters
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -198,6 +199,7 @@ fun SearchScreen(initial: String?) {
         vm.submit(q)
     }
 
+    val speak = rememberVoiceSearch { go(it) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { actions.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
@@ -223,7 +225,7 @@ fun SearchScreen(initial: String?) {
                 )
                 if (field.text.isNotEmpty()) IconButton(onClick = { field = TextFieldValue(""); vm.input.value = ""; editing = true; focus.requestFocus() }) {
                     Icon(Icons.Filled.Close, "Clear", Modifier.size(20.dp))
-                }
+                } else if (speak != null) IconButton(onClick = speak) { Icon(Icons.Outlined.Mic, "Search by voice", Modifier.size(20.dp)) }
             }
         }
         AnimatedContent(editing || submitted == null, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "search") { showSuggestions ->

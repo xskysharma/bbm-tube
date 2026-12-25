@@ -300,7 +300,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             // Frosted glass: the bar floats over the page, which scrolls on underneath it.
             val glass = settings.glassBar && showBottomBar
             val glassGap = if (glass) 6.dp else 0.dp
-            val barHeight = if (showBottomBar) 56.dp + glassGap + navInset else navInset
+            val barHeight = if (showBottomBar && !television) 56.dp + glassGap + navInset else navInset
             val haze = dev.chrisbanes.haze.rememberHazeState()
             val p = if (hasPlayer) sheet.progress.value else 0f
             // Shorts is dark with its bottom bar in either theme, and the open player has black behind the status bar.
@@ -351,19 +351,19 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 // (LocalBarInset), and pages that aren't lists stop above the bar.
                 @Composable fun Above(height: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) =
                     Box(Modifier.fillMaxSize().padding(bottom = if (settings.glassBar) height else 0.dp)) { content() }
-                CompositionLocalProvider(LocalBarInset provides if (settings.glassBar) 56.dp + 6.dp + navInset + miniRoom else miniRoom) {
+                CompositionLocalProvider(LocalBarInset provides if (settings.glassBar && !television) 56.dp + 6.dp + navInset + miniRoom else miniRoom) {
                 NavHost(
                     navController = nav,
                     startDestination = start,
                     modifier = Modifier.fillMaxSize().then(if (settings.glassBar) Modifier.hazeSource(haze) else Modifier).background(MaterialTheme.colorScheme.background)
-                        .then(if (television) Modifier.padding(horizontal = 30.dp, vertical = 16.dp) else Modifier)
+                        .then(if (television) Modifier.padding(start = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else com.streamtube.app.ui.screens.tv.TvRailWidth + 8.dp, end = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else 30.dp, top = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else 12.dp) else Modifier)
                         .padding(bottom = (if (settings.glassBar) 0.dp else barHeight) + miniSpace),
                     enterTransition = { pushEnter() },
                     exitTransition = { pushExit() },
                     popEnterTransition = { popEnter() },
                     popExitTransition = { popExit() },
                 ) {
-                    composable<HomeRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { HomeScreen() }
+                    composable<HomeRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { if (television) com.streamtube.app.ui.screens.tv.TvHomeScreen(active = !(hasPlayer && playerOpen)) else HomeScreen() }
                     composable<ShortsRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { Above(if (settings.shortsFullscreen) navInset else 62.dp + navInset) { ShortsScreen(session = null) } }
                     composable<SubscriptionsRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { SubscriptionsScreen() }
                     composable<LibraryRoute>(enterTransition = { tabEnter() }, exitTransition = { tabExit() }, popEnterTransition = { tabEnter() }, popExitTransition = { tabExit() }) { LibraryScreen() }
@@ -389,7 +389,38 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 }
 
                 // Bottom navigation slides away as the player opens.
-                if (showBottomBar && !sheet.fullscreen) OverVideoTheme(settings, active = inShorts) {
+                if (television && !sheet.fullscreen && p < 0.5f && dest?.hasRoute<WebSignInRoute>() != true) {
+                    fun go(route: Any) { nav.navigate(route) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true } }
+                    com.streamtube.app.ui.screens.tv.TvRail(
+                        buildList {
+                            fun add(key: String, label: String, icon: Int, open: () -> Unit) = add(com.streamtube.app.ui.screens.tv.TvEntry(key, label, icon, open))
+                            if (hasPlayer) add("playing", "Now playing", R.drawable.woven_player) { sheet.fullscreen = true; scope.launch { sheet.expand() } }
+                            add("search", "Search", R.drawable.woven_search) { if (dest?.hasRoute<SearchRoute>() != true) nav.navigate(SearchRoute(null)) }
+                            add("home", "Home", R.drawable.woven_home) { go(HomeRoute) }
+                            if (!settings.hideShortsNavButton) add("shorts", "Shorts", R.drawable.woven_shorts) { go(ShortsRoute) }
+                            add("subs", "Subscriptions", R.drawable.woven_subscriptions) { go(SubscriptionsRoute) }
+                            add("library", "Library", R.drawable.woven_library) { go(LibraryRoute) }
+                            add("history", "History", R.drawable.woven_history) { nav.navigate(HistoryRoute) { launchSingleTop = true } }
+                            add("downloads", "Downloads", R.drawable.woven_downloads) { nav.navigate(DownloadsRoute) { launchSingleTop = true } }
+                            add("settings", "Settings", R.drawable.woven_settings) { nav.navigate(SettingsRoute(null)) { launchSingleTop = true } }
+                        },
+                        when {
+                            dest == null -> null
+                            dest.hasRoute<SearchRoute>() -> "search"
+                            dest.hasRoute<HomeRoute>() -> "home"
+                            inShorts -> "shorts"
+                            dest.hasRoute<SubscriptionsRoute>() -> "subs"
+                            dest.hasRoute<HistoryRoute>() -> "history"
+                            dest.hasRoute<DownloadsRoute>() -> "downloads"
+                            dest.hasRoute<SettingsRoute>() -> "settings"
+                            dest.hasRoute<LibraryRoute>() -> "library"
+                            else -> null
+                        },
+                        Modifier.align(Alignment.CenterStart),
+                    )
+                }
+
+                if (showBottomBar && !television && !sheet.fullscreen) OverVideoTheme(settings, active = inShorts) {
                     val pill = RoundedCornerShape(28.dp)
                     val page = MaterialTheme.colorScheme.background
                     Column(

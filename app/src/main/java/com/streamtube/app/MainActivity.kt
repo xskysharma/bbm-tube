@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity(), ActivityHooks {
     override val isInPictureInPicture: Boolean get() = pip
 
     private val television by lazy {
-        (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
+        com.streamtube.app.BuildConfig.TELEVISION || (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
             android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
             packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
     }

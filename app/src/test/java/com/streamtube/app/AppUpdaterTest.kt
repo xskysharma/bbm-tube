@@ -25,6 +25,14 @@ class AppUpdaterTest {
         assertEquals("New\n• Faster", r.notes)
     }
 
+    @Test fun phonesAndTelevisionsEachGetTheirOwnFile() {
+        val both = release("v2.0.0", asset("BBM-Tube-2.0.0.apk"), asset("BBM-Tube-Android-TV-2.0.0.apk"))
+        val abis = listOf("arm64-v8a", "armeabi-v7a")
+        assertEquals("BBM-Tube-2.0.0.apk", AppUpdater.pick("[$both]", "me/tube", "1.0.0", abis)!!.apkName)
+        assertEquals("BBM-Tube-Android-TV-2.0.0.apk", AppUpdater.pick("[$both]", "me/tube", "1.0.0", abis, television = true)!!.apkName)
+        assertNull("no TV file", AppUpdater.pick("[${release("v2.0.0", asset("BBM-Tube-2.0.0.apk"))}]", "me/tube", "1.0.0", abis, television = true))
+    }
+
     @Test fun leavesOutWhatMustNotBeInstalled() {
         assertNull("the same version", pick(release("v1.0.0", asset("a-1.0.0.apk"))))
         assertNull("a draft", pick(release("v2.0.0", asset("a-2.0.0.apk"), extra = ",\"draft\":true")))

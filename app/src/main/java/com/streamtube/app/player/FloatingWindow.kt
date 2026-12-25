@@ -50,7 +50,7 @@ enum class WindowSize(val key: String, val label: String, val share: Float) {
         val side = minOf(minOf(screenW, screenH) * share, ceiling)
         var w = if (shape >= 1f) side else side * 0.72f
         var h = w / shape
-        val tallest = screenH * 0.8f
+        val tallest = screenH * when (this) { Small -> 0.5f; Medium -> 0.65f; Large -> 0.8f }
         if (h > tallest) { h = tallest; w = h * shape }
         return w.roundToInt() to h.roundToInt()
     }

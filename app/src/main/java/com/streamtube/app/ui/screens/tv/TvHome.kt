@@ -1,0 +1,242 @@
+package com.streamtube.app.ui.screens.tv
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.streamtube.app.R
+import com.streamtube.app.data.model.VideoItem
+import com.streamtube.app.ui.LocalActions
+import com.streamtube.app.ui.LocalContainer
+import com.streamtube.app.ui.LocalSettings
+import com.streamtube.app.ui.components.Poster
+import com.streamtube.app.ui.components.VideoThumbnail
+import com.streamtube.app.ui.components.WovenIcon
+import com.streamtube.app.ui.components.pressable
+import com.streamtube.app.ui.screens.home.HomeTab
+import com.streamtube.app.ui.screens.home.HomeViewModel
+import com.streamtube.app.ui.theme.StreamTubeTheme
+import com.streamtube.app.util.Format
+import kotlinx.coroutines.delay
+
+/** One line of the TV's side menu. */
+class TvEntry(val key: String, val label: String, val woven: Int, val open: () -> Unit)
+
+val TvRailWidth = 76.dp
+
+/** The side menu: stitched icons, which open out with their names as the remote reaches them. */
+@Composable
+fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    val width by animateDpAsState(if (open) 236.dp else TvRailWidth, spring(dampingRatio = 0.85f, stiffness = 420f), label = "rail")
+    val page = MaterialTheme.colorScheme.background
+    val glow = StreamTubeTheme.extra.glow
+    val here = remember { FocusRequester() }
+    Column(
+        modifier.fillMaxHeight().width(width + if (open) 40.dp else 14.dp)
+            .background(Brush.horizontalGradient(0f to page, 0.8f to page.copy(alpha = if (open) 0.97f else 0.86f), 1f to page.copy(alpha = 0f)))
+            .onFocusChanged { open = it.hasFocus }
+            // Coming from the page, the remote lands on the place it is in.
+            .focusRestorer(here).focusGroup()
+            .padding(start = 12.dp, top = 18.dp, bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+    ) {
+        entries.forEach { e ->
+            val chosen = e.key == current
+            var focused by remember { mutableStateOf(false) }
+            val lift by animateFloatAsState(if (focused) 1.08f else 1f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "railItem")
+            Row(
+                Modifier.width(width - 12.dp).height(46.dp)
+                    .then(if (chosen || (current == null && e === entries.first())) Modifier.focusRequester(here) else Modifier)
+                    .onFocusChanged { focused = it.isFocused }
+                    .clip(RoundedCornerShape(16.dp))
+                    .drawBehind {
+                        if (focused) drawRect(Brush.horizontalGradient(glow))
+                        else if (chosen) drawRect(Brush.horizontalGradient(glow.map { it.copy(alpha = 0.26f) }))
+                    }
+                    .pressable(onClick = e.open, corner = 16.dp, highlight = false)
+                    .semantics { contentDescription = e.label; selected = chosen }
+                    .padding(horizontal = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                WovenIcon(e.woven, 34.dp, Modifier.graphicsLayer { scaleX = lift; scaleY = lift })
+                AnimatedVisibility(open, enter = fadeIn(tween(160, delayMillis = 60)) + expandHorizontally(), exit = fadeOut(tween(60)) + shrinkHorizontally(tween(60))) {
+                    Text(e.label, color = if (focused) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, fontWeight = if (focused || chosen) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 13.dp))
+                }
+            }
+        }
+    }
+}
+
+private class Shelf(val key: String, val title: String, val videos: List<VideoItem>, val loading: Boolean, val more: () -> Unit = {})
+
+/** The TV's Home: the chosen video fills the top of the screen, and every topic has a row of its own. */
+@Composable
+fun TvHomeScreen(active: Boolean = true) {
+    val c = LocalContainer.current
+    val vm: HomeViewModel = viewModel { HomeViewModel(c) }
+    val settings = LocalSettings.current
+    val filter by vm.filter.collectAsState()
+    val progress by vm.progress.collectAsState()
+    val unfinished by vm.unfinished.collectAsState()
+    val tabs = if (settings.hideExplore) vm.tabs.take(2) else vm.tabs
+    val lists = tabs.map { it to vm.pager(it).state.collectAsState().value }
+    // One after another, so that the first row is never held up by the others.
+    LaunchedEffect(tabs.size) { tabs.forEach { vm.pager(it).load(); delay(350) } }
+    val shelves = buildList {
+        if (unfinished.isNotEmpty()) add(Shelf("continue", stringResource(R.string.home_continue), unfinished, false))
+        lists.forEach { (tab, state) ->
+            val videos = (filter?.apply(state.items, allowShorts = false) ?: state.items).filterIsInstance<VideoItem>().filter { !it.isShort }
+            val name = if (tab == HomeTab.ForYou) stringResource(R.string.tv_for_you) else stringResource(tab.label)
+            if (videos.isNotEmpty() || (state.loading && !state.loaded)) add(Shelf(tab.toString(), name, videos, state.loading) { vm.pager(tab).loadMore() })
+        }
+    }
+    val failed = shelves.isEmpty() && lists.all { it.second.loaded || it.second.error != null }
+    if (failed) return Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        com.streamtube.app.ui.components.ErrorState(lists.firstNotNullOfOrNull { it.second.error } ?: stringResource(R.string.home_empty), onRetry = { tabs.forEach { vm.pager(it).load(refresh = true) } })
+    }
+
+    var shown by remember { mutableStateOf<VideoItem?>(null) }
+    var reached by remember { mutableStateOf<VideoItem?>(null) }
+    // The big picture follows once the remote rests, so moving fast stays smooth.
+    LaunchedEffect(reached) { if (reached != null) { delay(220); shown = reached } }
+    val hero = shown ?: shelves.firstNotNullOfOrNull { it.videos.firstOrNull() }
+    val first = remember { FocusRequester() }
+    val ready = shelves.firstOrNull()?.videos?.isNotEmpty() == true
+    // Only while Home is in front: the open player keeps the remote to itself.
+    LaunchedEffect(ready, active) { if (ready && active) { delay(60); runCatching { first.requestFocus() } } }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val top = maxHeight * 0.50f
+        TvHero(hero, Modifier.fillMaxWidth().height(maxHeight * 0.68f), top)
+        // A row the remote reaches moves up until its title is at the top; within a row Android's own TV rule stays.
+        val within = LocalBringIntoViewSpec.current
+        val titleRoom = with(androidx.compose.ui.platform.LocalDensity.current) { 34.dp.toPx() }
+        val byRow = remember(titleRoom) {
+            object : BringIntoViewSpec {
+                override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = offset - titleRoom
+            }
+        }
+        CompositionLocalProvider(LocalBringIntoViewSpec provides byRow) { LazyColumn(
+            Modifier.fillMaxSize().padding(top = top).focusGroup(),
+            contentPadding = PaddingValues(bottom = 60.dp),
+        ) {
+            items(shelves, key = { it.key }) { s ->
+                CompositionLocalProvider(LocalBringIntoViewSpec provides within) {
+                    TvShelf(s, progress, if (s === shelves.first()) first else null) { reached = it }
+                }
+            }
+        } }
+    }
+}
+
+@Composable
+private fun TvHero(video: VideoItem?, modifier: Modifier, textHeight: androidx.compose.ui.unit.Dp) {
+    val page = MaterialTheme.colorScheme.background
+    val glow = StreamTubeTheme.extra.glow
+    Box(modifier) {
+        Crossfade(video, animationSpec = tween(420), label = "hero") { v ->
+            Box(Modifier.fillMaxSize()) {
+                if (v != null) Poster(v.thumbnail, Modifier.align(Alignment.TopEnd).fillMaxHeight().fillMaxWidth(0.72f))
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to page, 0.28f to page, 0.62f to page.copy(alpha = 0.35f), 1f to page.copy(alpha = 0.05f))))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 0.9f to page)))
+                Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(glow.first().copy(alpha = 0.16f), Color.Transparent), center = androidx.compose.ui.geometry.Offset.Zero, radius = 900f)))
+                if (v != null) Column(Modifier.height(textHeight).fillMaxWidth(0.56f).padding(start = TvRailWidth + 22.dp, top = 30.dp, bottom = 16.dp), verticalArrangement = Arrangement.Bottom) {
+                    if (v.isLive) Text(stringResource(R.string.meta_live_badge), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFFE5173F)).padding(horizontal = 8.dp, vertical = 3.dp))
+                    Text(v.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                    val res = androidx.compose.ui.platform.LocalContext.current.resources
+                    Text(
+                        Format.meta(v.channelName, if (v.viewCount < 0) null else if (v.isLive) Format.watching(res, v.viewCount) else Format.views(res, v.viewCount), Format.uploadTime(res, v.uploadedAt, v.uploadedText), Format.duration(v.durationSec)),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvShelf(shelf: Shelf, progress: Map<String, Float>, first: FocusRequester?, onReach: (VideoItem) -> Unit) = Column(Modifier.padding(bottom = 10.dp)) {
+    val actions = LocalActions.current
+    Text(shelf.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = TvRailWidth + 22.dp, bottom = 2.dp))
+    LazyRow(
+        Modifier.focusRestorer(first ?: FocusRequester.Default).focusGroup(),
+        contentPadding = PaddingValues(start = TvRailWidth + 22.dp, end = 48.dp, top = 9.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (shelf.videos.isEmpty() && shelf.loading) items(5) {
+            Box(Modifier.width(196.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(StreamTubeTheme.extra.skeleton))
+        }
+        items(shelf.videos.size, key = { shelf.videos[it].id }) { i ->
+            val v = shelf.videos[i]
+            if (i >= shelf.videos.size - 4) LaunchedEffect(shelf.videos.size) { shelf.more() }
+            TvCard(v, progress[v.id] ?: 0f, Modifier.then(if (i == 0 && first != null) Modifier.focusRequester(first) else Modifier), onReach = { onReach(v) }) {
+                actions.playVideo(v, shelf.videos, shelf.title)
+            }
+        }
+    }
+}
+
+/** A video on the TV: it grows and lights up while the remote is on it. */
+@Composable
+fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, width: androidx.compose.ui.unit.Dp = 196.dp, onReach: () -> Unit = {}, onClick: () -> Unit) {
+    val actions = LocalActions.current
+    var focused by remember { mutableStateOf(false) }
+    val grow by animateFloatAsState(if (focused) 1.09f else 1f, spring(dampingRatio = 0.68f, stiffness = 480f), label = "tvCard")
+    val glow = StreamTubeTheme.extra.glow
+    Column(
+        modifier.zIndex(if (focused) 1f else 0f).width(width)
+            .onFocusChanged { if (it.isFocused && !focused) onReach(); focused = it.isFocused }
+            .graphicsLayer { scaleX = grow; scaleY = grow }
+            .drawBehind {
+                if (focused) drawRoundRect(Brush.linearGradient(glow.map { it.copy(alpha = 0.34f) }), androidx.compose.ui.geometry.Offset(-6.dp.toPx(), -6.dp.toPx()),
+                    androidx.compose.ui.geometry.Size(size.width + 12.dp.toPx(), size.height + 12.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(22.dp.toPx()))
+            }
+            .pressable(onClick = onClick, onLongClick = { actions.showVideoMenu(video) }, corner = 16.dp, sink = 0.96f),
+    ) {
+        VideoThumbnail(video, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), progress = progress)
+        Text(video.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 7.dp))
+        Text(video.channelName, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.5.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 5.dp))
+    }
+}
