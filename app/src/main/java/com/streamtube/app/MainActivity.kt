@@ -71,12 +71,26 @@ class MainActivity : ComponentActivity(), ActivityHooks {
 
     override val isInPictureInPicture: Boolean get() = pip
 
+    private val television by lazy {
+        (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
+            android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
+            packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
-            StreamTubeRoot(container, this, links, playerRequests, downloadRequests)
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val config = androidx.compose.ui.platform.LocalConfiguration.current
+            val scale = if (television) com.streamtube.app.ui.tvScale(config.screenWidthDp, config.screenHeightDp) else 1f
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.streamtube.app.ui.LocalTelevision provides television,
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density * scale, density.fontScale)
+            ) {
+                StreamTubeRoot(container, this, links, playerRequests, downloadRequests)
+            }
         }
         playerListener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -141,6 +155,11 @@ class MainActivity : ComponentActivity(), ActivityHooks {
 
     override fun setFullscreen(on: Boolean, portraitVideo: Boolean) {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (television) {
+            fullscreen = on
+            if (on) controller.hide(WindowInsetsCompat.Type.systemBars()) else controller.show(WindowInsetsCompat.Type.systemBars())
+            return
+        }
         orientationListener?.disable()
         exitListener?.disable()
         exitListener = null
