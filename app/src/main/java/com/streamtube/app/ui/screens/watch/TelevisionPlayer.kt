@@ -215,6 +215,7 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                     Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) lower = true }.focusRestorer(mainButton).focusGroup().padding(horizontal = gutter, vertical = 5.dp),
                     horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    com.streamtube.app.ui.screens.tv.TvPane {
                     TvRound(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", Modifier.focusRequester(mainButton), grows = false, onReach = reach) { manager.togglePlay() }
                     if (seek && !tight) {
                         TvRound(Icons.Rounded.Replay10, "Back 10 seconds", grows = false, onReach = reach) { manager.seekBy(-10_000) }
@@ -226,14 +227,16 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                     }
                     if (state.hasPrevious) TvRound(Icons.Rounded.SkipPrevious, "Previous video", grows = false, onReach = reach) { manager.previous() }
                     if (state.hasNext) TvRound(Icons.Rounded.SkipNext, "Next video", grows = false, onReach = reach) { manager.next() }
-                    if (channel.isNotBlank()) subscribed?.let { on ->
+                    }
+                    if (channel.isNotBlank()) subscribed?.let { on -> com.streamtube.app.ui.screens.tv.TvPane {
                         val name = state.details?.channelName ?: state.current?.channelName.orEmpty()
                         TvRound(if (on) Icons.Rounded.NotificationsActive else Icons.Rounded.AddCircle, if (on) "Subscribed" else "Subscribe", named = !on && !behind && !tight, grows = false, on = on, onReach = reach) {
                             c.scope.launch { actions.toast(c.engagement.subscribe(channel, name, state.details?.channelAvatar ?: state.current?.channelAvatar, !on) ?: if (on) "Unsubscribed from $name" else "Subscribed to $name") }
                         }
                         if (!behind) TvRound(Icons.Rounded.Person, "Open the channel", grows = false, onReach = reach) { actions.openChannel(channel, name) }
-                    }
+                    } }
                     Spacer(Modifier.weight(1f))
+                    com.streamtube.app.ui.screens.tv.TvPane {
                     if (state.captions.isNotEmpty()) TvRound(Icons.Rounded.ClosedCaption, "Captions", grows = false, on = state.selectedCaption != null, onReach = reach) { manager.toggleCaptions(state) }
                     if (!live) {
                         TvRound(Icons.Rounded.Speed, if (state.speed == 1f) "Speed" else Format.speed(state.speed), named = state.speed != 1f, grows = false, on = state.speed != 1f, onReach = reach) { manager.setSpeed(nextSpeed(state.speed)) }
@@ -244,6 +247,7 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                     if (onWindow != null) TvRound(Icons.Rounded.PictureInPictureAlt, "Small window over other apps", grows = false, onReach = reach, onClick = onWindow)
                     TvRound(Icons.Rounded.Tune, "Quality and settings", grows = false, onReach = reach) { settings() }
                     TvRound(Icons.Rounded.Stop, "Stop", grows = false, onReach = reach, onClick = onStop)
+                    }
                 }
                 }
                 val next = remember(state.queue, state.queueIndex, state.details) { upNextList(state) }

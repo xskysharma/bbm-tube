@@ -201,7 +201,7 @@ private val RULES: List<Pair<List<String>, () -> ImageVector>> = listOf(
     listOf("watch history") to { Icons.Outlined.History },
     listOf("restore") to { Icons.Outlined.Restore },
     listOf("equaliser") to { Icons.Outlined.Equalizer },
-    listOf("app updates", "update source") to { Icons.Outlined.SystemUpdate },
+    listOf("app updates") to { Icons.Outlined.SystemUpdate },
     listOf("full backup", "automatic backup") to { Icons.Outlined.Backup },
     listOf("export") to { Icons.Outlined.FileUpload },
     listOf("import") to { Icons.Outlined.FileDownload },

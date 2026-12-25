@@ -236,23 +236,12 @@ class YouTubeRepository {
         runCatching {
             when (yt.getLinkTypeByUrl(url)) {
                 org.schabi.newpipe.extractor.StreamingService.LinkType.STREAM ->
-                    ResolvedLink.Video(YoutubeStreamLinkHandlerFactory.getInstance().getId(url), timestampOf(url))
+                    ResolvedLink.Video(YoutubeStreamLinkHandlerFactory.getInstance().getId(url), com.streamtube.app.ui.VideoLink.startOf(url))
                 org.schabi.newpipe.extractor.StreamingService.LinkType.CHANNEL -> ResolvedLink.Channel(url)
                 org.schabi.newpipe.extractor.StreamingService.LinkType.PLAYLIST -> ResolvedLink.Playlist(url)
                 else -> null
             }
         }.getOrNull()
-    }
-
-    private fun timestampOf(url: String): Long {
-        val t = Regex("[?&#]t=([0-9hms]+)").find(url)?.groupValues?.get(1) ?: return 0
-        t.toLongOrNull()?.let { return it }
-        var total = 0L
-        Regex("(\\d+)([hms])").findAll(t).forEach {
-            val v = it.groupValues[1].toLong()
-            total += when (it.groupValues[2]) { "h" -> v * 3600; "m" -> v * 60; else -> v }
-        }
-        return total
     }
 
     // ---------------------------------------------------------------- mapping

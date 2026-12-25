@@ -315,6 +315,8 @@ class PlayerManager(
                     heldAway = true
                     cancelAutoplay()
                     player.pause()
+                    // Left for longer than a glance: the decoder goes back to the phone.
+                    idle.postDelayed(letGo, 30_000)
                 } else if (!inPictureInPicture && background) {
                     dropPicture()
                 }
@@ -337,6 +339,9 @@ class PlayerManager(
     }
 
     /** Drops video decoding while playing in the background, so the sound stays smooth and the battery lasts. */
+    private val idle = android.os.Handler(android.os.Looper.getMainLooper())
+    private val letGo = Runnable { if (heldAway && !inPictureInPicture) dropPicture() }
+
     fun dropPicture() {
         trackSelector.parameters = trackSelector.buildUponParameters().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
     }
@@ -1044,7 +1049,7 @@ class PlayerManager(
                     checkSegments(player.currentPosition)
                     prefetchNext()
                     reporter?.progress(seconds(player.currentPosition), playing = true)
-                    if (System.currentTimeMillis() - lastSavedAt > 5_000) savePosition()
+                    if (System.currentTimeMillis() - lastSavedAt > 15_000) savePosition()
                 }
                 if (st.sleepAt in 1..System.currentTimeMillis()) {
                     player.pause()

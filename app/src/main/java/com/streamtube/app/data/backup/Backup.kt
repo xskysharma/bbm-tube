@@ -1,6 +1,7 @@
 package com.streamtube.app.data.backup
 
 import com.streamtube.app.data.db.AppDatabase
+import com.streamtube.app.data.db.Bell
 import com.streamtube.app.data.db.BlockedChannel
 import com.streamtube.app.data.db.HistoryEntry
 import com.streamtube.app.data.db.PlaylistEntity
@@ -196,6 +197,7 @@ data class BackupFile(
     val saved: List<BackupSaved> = emptyList(),
     val searches: List<String> = emptyList(),
     val blocked: List<BackupChannel> = emptyList(),
+    val bells: List<BackupChannel> = emptyList(),
 )
 
 data class RestoreResult(val subscriptions: Int, val history: Int, val playlists: Int, val settings: Boolean)
@@ -256,6 +258,7 @@ object FullBackup {
             saved = db.playlists().saved().first().map { BackupSaved(it.url, it.name, it.thumbnail, it.uploader, it.count) },
             searches = db.misc().recentSearches(1000).map { it.query },
             blocked = db.misc().blocked().first().map { BackupChannel(it.url, "", it.name) },
+            bells = db.bells().list().map { BackupChannel(it.channelUrl, "", it.name) },
         )
         return json.encodeToString(BackupFile.serializer(), file)
     }
@@ -280,6 +283,7 @@ object FullBackup {
         f.saved.forEach { db.playlists().save(SavedPlaylist(it.url, it.name, it.thumbnail, it.uploader, it.count)) }
         f.searches.forEach { db.misc().addSearch(SearchQuery(it)) }
         f.blocked.forEach { db.misc().block(BlockedChannel(it.url, it.name)) }
+        if (f.bells.isNotEmpty()) db.bells().addAll(f.bells.map { Bell(it.url, it.name) })
         val restoredSettings = f.settings.isNotEmpty()
         if (restoredSettings) settings.restore(decodeSettings(f.settings))
         return RestoreResult(newSubs, f.history.size, lists, restoredSettings)

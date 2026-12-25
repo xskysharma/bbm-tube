@@ -5,6 +5,7 @@ import com.streamtube.app.data.innertube.ChatMessage
 import com.streamtube.app.data.innertube.ChatTokens
 import com.streamtube.app.data.innertube.LiveChat
 import com.streamtube.app.ui.describe
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -59,6 +60,8 @@ class LiveChatController(
                 var token: String? = if (_state.value.top) t.top else t.all
                 var failures = 0
                 while (token != null) {
+                    // Nobody reads it while the app is out of sight.
+                    androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentStateFlow.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) }
                     val batch = try {
                         LiveChat.poll(token, auth).also { failures = 0 }
                     } catch (e: CancellationException) {

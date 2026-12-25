@@ -37,6 +37,10 @@ interface AppActions {
     /** Downloads with the usual choices, or asks first (Settings › Downloads). */
     fun download(video: VideoItem)
     fun share(title: String, url: String)
+    /** Asks whether the link starts at [atMs], where the video is now, or at its beginning. */
+    fun shareVideo(video: VideoItem, atMs: Long?) = share(video.title, video.url)
+    /** Shows how to make Android open YouTube links here. */
+    fun setUpLinks() {}
     fun openUrl(url: String)
     fun toast(message: String, actionLabel: String? = null, action: (() -> Unit)? = null)
     fun back()

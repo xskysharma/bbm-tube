@@ -168,6 +168,8 @@ private data class MenuTarget(val video: VideoItem, val playlistId: Long?, val f
 
 data class ShortsSession(val list: List<VideoItem>, val start: Int)
 
+internal const val LINKS_HINT = "streamtube://open/links-hint"
+
 private data class Tab(val route: Any, val label: Int, val icon: ImageVector, val iconSelected: ImageVector)
 
 @Composable
@@ -186,6 +188,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         var saveFor by remember { mutableStateOf<VideoItem?>(null) }
         var downloadFor by remember { mutableStateOf<VideoItem?>(null) }
         var listening by remember { mutableStateOf(false) }
+        var shareFor by remember { mutableStateOf<Pair<VideoItem, Long?>?>(null) }
+        var settingLinks by remember { mutableStateOf(false) }
         // Whether channels are being moved, and the code of the link that was opened for it.
         var movingChannels by remember { mutableStateOf(false) }
         var movingCode by remember { mutableStateOf<String?>(null) }
@@ -267,8 +271,18 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         toast("Could not open the share menu")
                     }
                 }
+                override fun shareVideo(video: VideoItem, atMs: Long?) { if (!blocked()) shareFor = video to atMs }
+                override fun setUpLinks() { settingLinks = true }
                 override fun openUrl(url: String) {
+                    // YouTube's addresses may lead back here: these few are for the browser.
+                    if (com.streamtube.app.MainActivity.isYouTubeLink(url)) {
+                        val web = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER).setData(android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { context.startActivity(web) }.onFailure { toast("This page can only be opened in a browser") }
+                        return
+                    }
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        // Most TVs have no browser.
+                        .onFailure { toast("Open ${url.removePrefix("https://")} on your phone or computer") }
                 }
                 override fun toast(message: String, actionLabel: String?, action: (() -> Unit)?) {
                     scope.launch {
@@ -286,6 +300,12 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 }
                 override fun handleLink(url: String): Boolean {
                     if (!Regex("(youtube\\.com|youtu\\.be|youtube-nocookie\\.com)", RegexOption.IGNORE_CASE).containsMatchIn(url)) return false
+                    VideoLink.searchOf(url)?.let { openSearch(it); return true }
+                    when (android.net.Uri.parse(url).path?.trimEnd('/')) {
+                        "" -> return true
+                        "/feed/subscriptions" -> { openSubscriptionsManager(); return true }
+                        "/feed/history" -> { openHistory(); return true }
+                    }
                     scope.launch {
                         when (val r = container.youtube.resolveLink(url)) {
                             is ResolvedLink.Video -> playVideo(VideoItem(r.id, ""), startMs = r.startSec * 1000)
@@ -305,6 +325,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         LaunchedEffect(Unit) {
             links.collect {
                 when {
+                    // Shared from another app because it doesn't open here by itself yet: said once.
+                    it == LINKS_HINT -> actions.toast("YouTube links can open here by themselves", "Set up") { settingLinks = true }
                     it == "streamtube://open/search" -> actions.openSearch()
                     it == "streamtube://open/voice" -> actions.listen()
                     it == "streamtube://open/transfer" -> actions.moveChannels()
@@ -433,9 +455,12 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             }
             val currentTab = activeTab ?: start::class.qualifiedName
 
+            // Only a black strip lies behind the bar over Shorts, and no bar lies over other pages: nothing to look through there.
+            val sees = glass && !television && !inShorts
+
             // On a wide window the mini player rests beside the bar, which makes way for it.
-            val floatW = (screenWidth.dp * sheet.floatScale).coerceAtLeast(150.dp)
             val docked = if (!television && showPlayer && settings.miniPlayerStyle == "youtube") sheet.docked else 0
+            val floatW = if (docked != 0) (screenWidth.dp * sheet.floatScale).coerceAtLeast(150.dp) else 150.dp
             val place = Adaptive.bar(screenWidth.dp, floatW, docked)
             val barWidth by androidx.compose.animation.core.animateDpAsState(place.width, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), label = "barWidth")
             val barShift by androidx.compose.animation.core.animateDpAsState(place.shift, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f), label = "barShift")
@@ -518,8 +543,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val glow = StreamTubeTheme.extra.glow
             // A TV's pages lie on a soft light in the accent colour, so its glass has something to show.
             val lit = if (television && settings.glassTheme) Modifier.drawBehind {
-                drawRect(androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.first().copy(alpha = 0.20f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width * 0.12f, 0f), size.width * 0.55f))
-                drawRect(androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.last().copy(alpha = 0.15f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width, size.height), size.width * 0.5f))
+                drawRect(androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.first().copy(alpha = 0.12f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width * 0.12f, 0f), size.width * 0.55f))
+                drawRect(androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.last().copy(alpha = 0.09f), Color.Transparent), androidx.compose.ui.geometry.Offset(size.width, size.height), size.width * 0.5f))
             } else Modifier
             // Nothing on a TV is blurred: recording the whole page for it is more than a small box can do each frame.
             Box(Modifier.fillMaxSize().then(if (television) Modifier.onFocusChanged { held = it.hasFocus } else Modifier).then(if (settings.glassTheme && !television && panels.intValue > 0) Modifier.hazeSource(behindGlass) else Modifier).background(MaterialTheme.colorScheme.background).then(lit)) {
@@ -532,7 +557,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 NavHost(
                     navController = nav,
                     startDestination = start,
-                    modifier = Modifier.fillMaxSize().then(edge).then(if (television) Modifier.onFocusChanged { inPage = it.hasFocus }.focusRequester(pageFocus).focusGroup() else Modifier).then(if (settings.glassBar && !television) Modifier.hazeSource(haze) else Modifier).then(if (television) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
+                    modifier = Modifier.fillMaxSize().then(edge).then(if (television) Modifier.onFocusChanged { inPage = it.hasFocus }.focusRequester(pageFocus).focusGroup() else Modifier).then(if (sees) Modifier.hazeSource(haze) else Modifier).then(if (television) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
                         .then(if (television) Modifier.padding(start = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else rail + 8.dp, end = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else 30.dp, top = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else if (barOnTop && !inShorts) com.streamtube.app.ui.screens.tv.TvBarHeight else 12.dp) else Modifier)
                         .padding(bottom = (if (settings.glassBar) 0.dp else barHeight) + miniSpace),
                     enterTransition = { enter(television) },
@@ -678,7 +703,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     ) {
                         if (!glass) Box(Modifier.fillMaxWidth().height(1.dp).background(StreamTubeTheme.extra.divider))
                         BottomBar(
-                            places, tabs.indexOfFirst { it.route::class.qualifiedName == currentTab }.coerceAtLeast(0), settings.showNavLabels, haze.takeIf { glass },
+                            places, tabs.indexOfFirst { it.route::class.qualifiedName == currentTab }.coerceAtLeast(0), settings.showNavLabels, haze.takeIf { glass }, sees = sees,
                             onSearch = { actions.openSearch() }, onVoice = { actions.listen() }, modifier = if (glass) Modifier else Modifier.widthIn(max = 680.dp),
                         )
                         if (!glass) Spacer(Modifier.height(navInset))
@@ -706,7 +731,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
 
             // Over a moving video the glass would have to be made anew for every picture, which makes a sheet
             // stutter; there it is a plain one. Settled when the first sheet opens, so it never changes under way.
-            val anySheet = menuFor != null || saveFor != null || downloadFor != null
+            val anySheet = shareFor != null || menuFor != null || saveFor != null || downloadFor != null
             val moving = remember(anySheet) { inShorts || overHalf }
             CompositionLocalProvider(LocalGlass provides if (moving) null else LocalGlass.current) {
             menuFor?.let { (v, pid, fromHistory) ->
@@ -716,6 +741,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             com.streamtube.app.ui.components.UpdateDialog(container.updater, free = !overHalf && !inShorts)
             downloadFor?.let { v -> DownloadDialog(v) { downloadFor = null } }
             }
+            shareFor?.let { (v, at) -> ShareVideoPanel(v, at, { shareFor = null }) { link -> actions.share(v.title, link) } }
+            if (settingLinks) LinkSetupPanel { settingLinks = false }
             if (movingChannels) com.streamtube.app.ui.transfer.TransferPanel(movingCode) { movingChannels = false }
             if (listening) VoicePanel { said, resume ->
                 listening = false

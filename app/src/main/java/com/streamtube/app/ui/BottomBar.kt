@@ -68,14 +68,14 @@ class BarPlace(val label: String, val short: String, val icon: ImageVector, val 
  * With [glass] they stand on two panes of clear glass over the page; otherwise on one solid row.
  */
 @Composable
-internal fun BottomBar(places: List<BarPlace>, chosen: Int, names: Boolean, glass: HazeState?, onSearch: () -> Unit, onVoice: () -> Unit, modifier: Modifier = Modifier) {
+internal fun BottomBar(places: List<BarPlace>, chosen: Int, names: Boolean, glass: HazeState?, sees: Boolean = true, onSearch: () -> Unit, onVoice: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().height(BarHeight), horizontalArrangement = Arrangement.spacedBy(if (glass != null) 8.dp else 0.dp)) {
         Box(Modifier.weight(1f).fillMaxHeight()) {
-            if (glass != null) LiquidPane(glass, Round, BarHeight / 2, Modifier.matchParentSize())
+            if (glass != null) LiquidPane(glass, Round, BarHeight / 2, Modifier.matchParentSize(), sees)
             Places(places, chosen, names)
         }
         Box(Modifier.width(Tools).fillMaxHeight()) {
-            if (glass != null) LiquidPane(glass, Round, BarHeight / 2, Modifier.matchParentSize())
+            if (glass != null) LiquidPane(glass, Round, BarHeight / 2, Modifier.matchParentSize(), sees)
             Row(Modifier.fillMaxSize().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Tool("Search", onSearch) { Icon(AppIcons.SearchBold, null, Modifier.size(25.dp), tint = MaterialTheme.colorScheme.onSurface) }
                 VoiceTool(onVoice)

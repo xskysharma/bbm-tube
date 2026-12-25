@@ -282,19 +282,18 @@ fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, wid
     val actions = LocalActions.current
     var focused by remember { mutableStateOf(false) }
     val grow by animateFloatAsState(if (focused) 1.07f else 1f, spring(dampingRatio = 0.75f, stiffness = 520f), label = "tvCard")
-    val glow = StreamTubeTheme.extra.glow
     Column(
         modifier.zIndex(if (focused) 1f else 0f).then(if (width == null) Modifier.fillMaxWidth() else Modifier.width(width))
             .onFocusChanged { if (it.isFocused && !focused) onReach(); focused = it.isFocused }
             .graphicsLayer { scaleX = grow; scaleY = grow }
-            // A bright frame around the picture and the accent's light under it; the text stays on the page.
+            // A bright frame around the picture and a soft light under it; the text stays on the page.
             .drawBehind {
                 if (!focused) return@drawBehind
                 val h = size.width * 9f / 16f
                 // It ends within the row's own room, so no edge of the list ever cuts it off.
                 for (i in HALO downTo 1) {
                     val r = 4.dp.toPx() + 18.dp.toPx() * i / HALO
-                    drawRoundRect(glow.first().copy(alpha = 0.055f), androidx.compose.ui.geometry.Offset(-r, -r), androidx.compose.ui.geometry.Size(size.width + 2 * r, h + 2 * r), androidx.compose.ui.geometry.CornerRadius(16.dp.toPx() + r))
+                    drawRoundRect(Color.White.copy(alpha = 0.026f), androidx.compose.ui.geometry.Offset(-r, -r), androidx.compose.ui.geometry.Size(size.width + 2 * r, h + 2 * r), androidx.compose.ui.geometry.CornerRadius(16.dp.toPx() + r))
                 }
                 val out = 4.dp.toPx()
                 drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(-out, -out), androidx.compose.ui.geometry.Size(size.width + 2 * out, h + 2 * out),

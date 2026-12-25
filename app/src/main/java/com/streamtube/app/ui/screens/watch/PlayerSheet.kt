@@ -94,6 +94,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.layout.layout
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.C
@@ -225,6 +227,7 @@ fun PlayerSheet(
     var stats by remember { mutableStateOf(false) }
     val videoState = dev.chrisbanes.haze.rememberHazeState()
     val videoGlass = videoState.takeIf { settings.glassTheme && !television && android.os.Build.VERSION.SDK_INT >= 31 }
+    val panes = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val onLink = rememberLinkHandler(manager) { sheet.panel = null }
 
@@ -259,7 +262,18 @@ fun PlayerSheet(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val p = sheet.progress.value
+        // Read where the video is placed and drawn. Here only the steps below are read, which change a few times
+        // while the player opens instead of once a frame.
+        val at = sheet.progress
+        val p by remember(at) {
+            androidx.compose.runtime.derivedStateOf {
+                val v = at.value
+                when {
+                    v <= 0.001f -> 0f; v <= 0.01f -> 0.005f; v < 0.05f -> 0.03f; v < 0.1f -> 0.07f; v < 0.25f -> 0.2f; v <= 0.5f -> 0.4f
+                    v <= 0.6f -> 0.55f; v <= 0.9f -> 0.8f; v < 0.98f -> 0.95f; v < 1f -> 0.99f; else -> 1f
+                }
+            }
+        }
         val fullW = maxWidth
         val fullH = maxHeight
         
@@ -293,26 +307,31 @@ fun PlayerSheet(
         val floatMinY = statusTop + floatMargin
         val besideBar = Adaptive.miniBesideBar(fullW, floatW)
         val floatMaxY = (fullH - (if (besideBar) bottomEdge else bottomBarHeight) - floatH - floatMargin).coerceAtLeast(floatMinY)
-        val rawX = if (sheet.floatX.isNaN()) fullW - floatW - floatMargin else with(density) { sheet.floatX.toDp() }
-        val floatXDp = if (television) dockX + 7.dp else if (sheet.tucked != 0) rawX else rawX.coerceIn(0.dp, (fullW - floatW).coerceAtLeast(0.dp))
-        val floatYDp = if (television) dockY + 7.dp else if (sheet.floatY.isNaN()) floatMaxY else with(density) { sheet.floatY.toDp() }.coerceIn(floatMinY, if (sheet.dismiss > 0f) fullH else floatMaxY)
-        val dock = when {
-            television || !floating || !besideBar || sheet.tucked != 0 || floatYDp + floatH < fullH - bottomBarHeight -> 0
-            floatXDp + floatW / 2 > fullW / 2 -> 1
-            else -> -1
+        fun floatXAt(): androidx.compose.ui.unit.Dp {
+            val raw = if (sheet.floatX.isNaN()) fullW - floatW - floatMargin else with(density) { sheet.floatX.toDp() }
+            return if (television) dockX + 7.dp else if (sheet.tucked != 0) raw else raw.coerceIn(0.dp, (fullW - floatW).coerceAtLeast(0.dp))
+        }
+        fun floatYAt(): androidx.compose.ui.unit.Dp = if (television) dockY + 7.dp else if (sheet.floatY.isNaN()) floatMaxY
+            else with(density) { sheet.floatY.toDp() }.coerceIn(floatMinY, if (sheet.dismiss > 0f) fullH else floatMaxY)
+        val dock by remember(fullW, fullH, floatW, floatMaxY, floatMinY, bottomBarHeight, besideBar, floating, television) {
+            androidx.compose.runtime.derivedStateOf {
+                when {
+                    television || !floating || !besideBar || sheet.tucked != 0 || floatYAt() + floatH < fullH - bottomBarHeight -> 0
+                    floatXAt() + floatW / 2 > fullW / 2 -> 1
+                    else -> -1
+                }
+            }
         }
         LaunchedEffect(dock) { sheet.docked = dock }
-        val collapsedTop = if (floating) floatYDp else fullH - bottomBarHeight - miniH
-        val topPad = if (fs || television) 0.dp else statusTop * p
-        val sheetTop = if (floating) 0.dp else lerp(collapsedTop, 0.dp, p)
-        val sheetH = if (floating) fullH else lerp(miniH, fullH, p)
-        val videoX = if (floating && !fs) lerp(floatXDp, 0.dp, p) else 0.dp
-        val videoY = if (floating) lerp(floatYDp, topPad, p) else topPad
-        val videoW = lerp(if (floating) floatW else miniW, videoWExpanded, p)
-        val videoH = lerp(if (floating) floatH else miniH, videoHExpanded, p)
-        val rangePx = with(density) { (collapsedTop - (if (floating) statusTop else 0.dp)).toPx() }.coerceAtLeast(1f)
-        val miniAlpha = if (floating) 0f else (1f - p * 4f).coerceIn(0f, 1f)
-        val detailAlpha = ((p - 0.4f) / 0.6f).coerceIn(0f, 1f)
+        fun collapsedTop() = if (floating) floatYAt() else fullH - bottomBarHeight - miniH
+        // Where everything stands when the player is [q] of the way open.
+        val topPad = if (fs || television) 0.dp else statusTop
+        fun videoXAt(q: Float) = if (floating) lerp(floatXAt(), 0.dp, q) else 0.dp
+        fun videoYAt(q: Float) = if (floating) lerp(floatYAt(), topPad * q, q) else topPad * q
+        fun videoWAt(q: Float) = lerp(if (floating) floatW else miniW, videoWExpanded, q)
+        fun videoHAt(q: Float) = lerp(if (floating) floatH else miniH, videoHExpanded, q)
+        fun detailAt(q: Float) = ((q - 0.4f) / 0.6f).coerceIn(0f, 1f)
+        fun rangePx() = with(density) { (collapsedTop() - (if (floating) statusTop else 0.dp)).toPx() }.coerceAtLeast(1f)
         val floatingRest = floating && p <= 0.001f && !fs
         LaunchedEffect(floating) { if (!floating) sheet.tucked = 0 }
         // Opening the player (a new video, the expand button) brings a tucked window back for next time.
@@ -326,11 +345,11 @@ fun PlayerSheet(
             val left = when {
                 sheet.pullUp > 0f && delta > 0f -> { sheet.pullUp = (sheet.pullUp - delta / pullRangePx).coerceAtLeast(0f); 0f }
                 sheet.dismiss > 0f && delta < 0f -> { sheet.dismiss = (sheet.dismiss + delta / dismissRangePx).coerceAtLeast(0f); 0f }
-                else -> sheet.progress.dragBy(-delta / rangePx)
+                else -> sheet.progress.dragBy(-delta / rangePx())
             }
-            if (left > 0f && sheet.progress.value >= 1f) sheet.pullUp = (sheet.pullUp + left * rangePx / pullRangePx).coerceAtMost(1f)
+            if (left > 0f && sheet.progress.value >= 1f) sheet.pullUp = (sheet.pullUp + left * rangePx() / pullRangePx).coerceAtMost(1f)
             // Swiping the mini player further down closes it.
-            if (left < 0f && sheet.progress.value <= 0f && !floating) sheet.dismiss = (sheet.dismiss - left * rangePx / dismissRangePx).coerceAtMost(1f)
+            if (left < 0f && sheet.progress.value <= 0f && !floating) sheet.dismiss = (sheet.dismiss - left * rangePx() / dismissRangePx).coerceAtMost(1f)
         }
         val dragModifier = if (fs) Modifier else Modifier.draggable(
             drag, Orientation.Vertical,
@@ -356,7 +375,7 @@ fun PlayerSheet(
                         } else androidx.compose.animation.core.animate(dismissed, 0f, animationSpec = spring(stiffness = Spring.StiffnessMedium)) { x, _ -> sheet.dismiss = x }
                         return@launch
                     }
-                    val v = -velocity / rangePx
+                    val v = -velocity / rangePx()
                     val target = when {
                         velocity > 1200f -> 0f
                         velocity < -1200f -> 1f
@@ -476,31 +495,32 @@ fun PlayerSheet(
                 }
             }
 
+        val ground = MaterialTheme.colorScheme.background
+        val raised = MaterialTheme.colorScheme.surfaceContainer
         Box(
-            Modifier.offset(y = sheetTop).fillMaxWidth().height(sheetH)
+            Modifier.fillMaxWidth()
+                .layout { m, c ->
+                    val q = at.value
+                    val placed = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth, (if (floating) fullH else lerp(miniH, fullH, q)).roundToPx()))
+                    layout(placed.width, placed.height) { placed.place(0, if (floating) 0 else lerp(collapsedTop(), 0.dp, q).roundToPx()) }
+                }
                 .graphicsLayer { translationY = if (floating) 0f else sheet.dismiss * size.height; alpha = 1f - sheet.dismiss * 0.8f }
-                .background(
-                    when {
-                        floating -> MaterialTheme.colorScheme.background.copy(alpha = p)
-                        p >= 0.98f -> MaterialTheme.colorScheme.background
-                        else -> MaterialTheme.colorScheme.surfaceContainer
-                    }
-                )
+                .drawBehind { drawRect(if (floating) ground.copy(alpha = at.value) else if (at.value >= 0.98f) ground else raised) }
         ) {
-            if (topPad > 0.dp) Box(Modifier.fillMaxWidth().height(topPad).graphicsLayer { alpha = if (floating) p else 1f }.background(Color.Black))
+            if (topPad > 0.dp) Box(Modifier.fillMaxWidth().height(topPad).drawBehind { drawRect(Color.Black, size = androidx.compose.ui.geometry.Size(size.width, size.height * at.value), alpha = if (floating) at.value else 1f) })
 
             // Details below the video (or beside it on wide screens). They are laid out once, at the size they
             // have in the open player, and only moved while it opens and closes: measuring a page anew in
             // every frame is what made that stutter.
             val restY = statusTop + videoHExpanded
             val restH = (fullH - restY).coerceAtLeast(0.dp)
-            val shift = with(density) { (videoY + videoH - restY).toPx() }
+            fun shift() = with(density) { at.value.let { videoYAt(it) + videoHAt(it) - restY }.toPx() }
             if (p > 0.01f && !fs && !television) {
                 if (wide) {
-                    Box(Modifier.offset(x = videoWExpanded).width(fullW - videoWExpanded).fillMaxHeight().padding(top = statusTop).graphicsLayer { alpha = detailAlpha; translationX = (1f - detailAlpha) * 80f }) {
+                    Box(Modifier.offset(x = videoWExpanded).width(fullW - videoWExpanded).fillMaxHeight().padding(top = statusTop).graphicsLayer { alpha = detailAt(at.value); translationX = (1f - alpha) * 80f }) {
                         RelatedColumn(manager, state)
                     }
-                    Box(Modifier.offset(y = restY).width(videoWExpanded).height(restH).graphicsLayer { alpha = detailAlpha; translationY = shift }) {
+                    Box(Modifier.offset(y = restY).width(videoWExpanded).height(restH).graphicsLayer { alpha = detailAt(at.value); translationY = shift() }) {
                         if (settings.ambient && p > 0.9f && !state.audioOnly && MaterialTheme.colorScheme.background.luminance() < 0.3f) AmbientGlow(state.isPlaying, current.id)
                         WatchDetails(manager, state, vm, onPanel = { sheet.panel = it }, onDownload = onDownload, onSave = onSave, relatedColumns = 0)
                         AnimatedVisibility(
@@ -514,12 +534,12 @@ fun PlayerSheet(
                     val besideX = Adaptive.splitVideoWidth(fullW)
                     Box(
                         (if (split) Modifier.offset(x = besideX, y = topPad).width(fullW - besideX).height((fullH - topPad).coerceAtLeast(0.dp))
-                        else Modifier.offset(y = restY).fillMaxWidth().height(restH)).graphicsLayer { alpha = detailAlpha; translationY = if (split) 0f else shift }
+                        else Modifier.offset(y = restY).fillMaxWidth().height(restH)).graphicsLayer { alpha = detailAt(at.value); translationY = if (split) 0f else shift() }
                     ) {
                         if (settings.ambient && p > 0.9f && !state.audioOnly && MaterialTheme.colorScheme.background.luminance() < 0.3f) AmbientGlow(state.isPlaying, current.id)
                         WatchDetails(manager, state, vm, onPanel = { sheet.panel = it }, onDownload = onDownload, onSave = onSave, relatedColumns = if (split) 1 else Adaptive.relatedColumns(fullW))
                     }
-                    Box(Modifier.offset(y = restY).width(if (split) besideX else fullW).height(restH).graphicsLayer { alpha = detailAlpha; translationY = shift }) {
+                    Box(Modifier.offset(y = restY).width(if (split) besideX else fullW).height(restH).graphicsLayer { alpha = detailAt(at.value); translationY = shift() }) {
                         AnimatedVisibility(
                             sheet.panel != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
                         ) {
@@ -539,7 +559,7 @@ fun PlayerSheet(
             }
             if (shown) com.streamtube.app.ui.screens.tv.TvDock(
                 manager, state, dockPicture, dockFocus, open = { scope.launch { sheet.expand() } }, window = onPip.takeIf { !state.audioOnly }, stop = { manager.stop(); onClosed() },
-                Modifier.onFocusChanged { docked = it.hasFocus; onDock(it.hasFocus) }.offset(x = dockX, y = dockY).width(fullW - edgeX - dockX - 28.dp).height(dockPicture + 14.dp).graphicsLayer { alpha = (1f - p * 2.5f).coerceIn(0f, 1f) },
+                Modifier.onFocusChanged { docked = it.hasFocus; onDock(it.hasFocus) }.offset(x = dockX, y = dockY).width(fullW - edgeX - dockX - 28.dp).height(dockPicture + 14.dp).graphicsLayer { alpha = (1f - at.value * 2.5f).coerceIn(0f, 1f) },
             )
 
             // Video.
@@ -550,8 +570,16 @@ fun PlayerSheet(
             var moreVideos by remember { mutableStateOf(false) }
             LaunchedEffect(sheet.fullscreen, current.id) { moreVideos = false }
             Box(
-                (if (fs) Modifier.fillMaxSize() else Modifier.offset(x = videoX, y = videoY).size(videoW, videoH.coerceAtLeast(1.dp))
-                    .then(if (floating && p < 1f) Modifier.shadow(10.dp * (1f - p), RoundedCornerShape(18.dp * (1f - p))).clip(RoundedCornerShape(18.dp * (1f - p))) else Modifier))
+                (if (fs) Modifier.fillMaxSize() else Modifier
+                    .layout { m, _ ->
+                        val q = at.value
+                        val placed = m.measure(androidx.compose.ui.unit.Constraints.fixed(videoWAt(q).roundToPx().coerceAtLeast(1), videoHAt(q).roundToPx().coerceAtLeast(1)))
+                        layout(placed.width, placed.height) { placed.place(videoXAt(q).roundToPx(), videoYAt(q).roundToPx()) }
+                    }
+                    .then(if (floating && p < 1f) Modifier.graphicsLayer {
+                        val small = (1f - at.value).coerceIn(0f, 1f)
+                        shape = RoundedCornerShape(18.dp * small); clip = small > 0f; shadowElevation = (10.dp * small).toPx()
+                    } else Modifier))
                     .graphicsLayer {
                         val down = sheet.fsPull.coerceIn(0f, 1f)
                         val up = sheet.fsPull.coerceIn(-1f, 0f)
@@ -563,7 +591,7 @@ fun PlayerSheet(
                     .background(Color.Black).then(if (television) Modifier else if (floatingRest) floatGestures else dragModifier)
             ) {
                 Box(Modifier.fillMaxSize().padding(end = if (fullW < 560.dp) 0.dp else sideW.coerceIn(0.dp, fullW), bottom = if (fs && hinge != null) fullH - hinge else 0.dp)) {
-                    Box(Modifier.fillMaxSize().then(if (videoGlass != null) Modifier.hazeSource(videoGlass) else Modifier).background(Color.Black)) {
+                    Box(Modifier.fillMaxSize().then(if (videoGlass != null && panes.intValue > 0) Modifier.hazeSource(videoGlass) else Modifier).background(Color.Black)) {
                     if (state.audioOnly || state.details == null && state.loading) {
                         com.streamtube.app.ui.components.Poster(current.thumbnail, Modifier.fillMaxSize())
                     }
@@ -592,7 +620,7 @@ fun PlayerSheet(
                     if (floating && p < 0.05f && !television) FloatingOverlay(manager, state.isPlaying, floatControls, onExpand = { floatControls = false; scope.launch { sheet.expand() } }) {
                         manager.stop(); onClosed()
                     }
-                    if (p > 0.6f && !sheet.locked) androidx.compose.runtime.CompositionLocalProvider(LocalVideoGlass provides videoGlass) {
+                    if (p > 0.6f && !sheet.locked) androidx.compose.runtime.CompositionLocalProvider(LocalVideoGlass provides videoGlass, LocalVideoPanes provides panes) {
                         PlayerControls(
                             manager, state, fs,
                             onToggleFullscreen = { sheet.fullscreen = !sheet.fullscreen },
@@ -628,6 +656,7 @@ fun PlayerSheet(
                                     commentsOpen = sheet.panel == WatchPanel.Comments || sheet.panel == WatchPanel.LiveChat,
                                     onSave = onSave,
                                     onMore = { moreVideos = true },
+                                    atMs = { manager.progress.value.positionMs },
                                 )
                             },
                             // While the player shrinks or grows its controls keep their size and are scaled with the picture.
@@ -684,7 +713,7 @@ fun PlayerSheet(
                 val tabW = 22.dp
                 val right = sheet.tucked > 0
                 Box(
-                    Modifier.offset(x = if (right) fullW - tabW else 0.dp, y = floatYDp + floatH / 2 - 36.dp)
+                    Modifier.offset { androidx.compose.ui.unit.IntOffset((if (right) fullW - tabW else 0.dp).roundToPx(), (floatYAt() + floatH / 2 - 36.dp).roundToPx()) }
                         .size(tabW, 72.dp)
                         .shadow(6.dp, RoundedCornerShape(topStart = if (right) 12.dp else 0.dp, bottomStart = if (right) 12.dp else 0.dp, topEnd = if (right) 0.dp else 12.dp, bottomEnd = if (right) 0.dp else 12.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
@@ -700,11 +729,11 @@ fun PlayerSheet(
             }
 
             // Mini player row.
-            if (!floating && (miniAlpha > 0f || isDragging)) {
+            if (!floating && (p < 0.25f || isDragging)) {
                 val branding = rememberBranding(current)
                 val progress = manager.progress.collectAsState()
                 val line = MaterialTheme.colorScheme.primary
-                Box(Modifier.fillMaxWidth().height(miniH).alpha(miniAlpha)) {
+                Box(Modifier.fillMaxWidth().height(miniH).graphicsLayer { alpha = (1f - at.value * 4f).coerceIn(0f, 1f) }) {
                     Row(
                         Modifier.fillMaxSize().padding(start = miniW).then(dragModifier).clickable(enabled = p < 0.1f) { scope.launch { sheet.expand() } },
                         verticalAlignment = Alignment.CenterVertically,
@@ -775,7 +804,10 @@ private fun EndScreen(manager: PlayerManager, cards: List<EndScreenElement>, asp
 @Composable
 private fun AmbientGlow(playing: Boolean, videoId: String) {
     var color by remember(videoId) { mutableStateOf(Color.Transparent) }
-    LaunchedEffect(playing, videoId) {
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(playing, videoId) { life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+        // Reading the picture back costs a frame: the player has landed by then, and seldom is enough.
+        delay(700)
         while (true) {
             com.streamtube.app.player.VideoFrames.grab(16, 9)?.let { b ->
                 val px = IntArray(16 * 9)
@@ -783,10 +815,10 @@ private fun AmbientGlow(playing: Boolean, videoId: String) {
                 color = com.streamtube.app.ui.components.mainColor(px)?.copy(alpha = 0.32f) ?: Color.Transparent
             }
             if (!playing) break
-            delay(4000)
+            delay(12_000)
         }
-    }
-    val shown by androidx.compose.animation.animateColorAsState(color, androidx.compose.animation.core.tween(1400), label = "ambient")
+    } }
+    val shown by androidx.compose.animation.animateColorAsState(color, androidx.compose.animation.core.tween(700), label = "ambient")
     Box(Modifier.fillMaxWidth().height(220.dp).drawBehind { drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(shown, Color.Transparent))) })
 }
 

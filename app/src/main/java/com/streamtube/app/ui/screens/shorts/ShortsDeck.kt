@@ -95,6 +95,7 @@ class ShortsDeck(private val c: AppContainer) {
     fun leftScreen() {
         started = false
         syncVisibility()
+        players.forEach { if (it !== current) it.cool() }
     }
 
     fun backOnScreen() {
@@ -210,6 +211,14 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
     suspend fun warmUp(d: VideoDetails) {
         if (loaded || open || released) return
         runCatching { load(d, 0) }
+    }
+
+    /** Out of sight a neighbour gives its decoder and its buffer back; it loads again when it is its turn. */
+    fun cool() {
+        if (open || !loaded || released) return
+        loaded = false
+        _ready.value = false
+        player.stop()
     }
 
     suspend fun enter(v: VideoItem, fresh: Boolean, mayPlay: () -> Boolean): VideoDetails {

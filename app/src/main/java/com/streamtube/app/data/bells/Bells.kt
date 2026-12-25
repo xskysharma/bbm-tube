@@ -58,14 +58,25 @@ class Bells(private val context: Context, private val db: AppDatabase, private v
         wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
+    private val looks = context.getSharedPreferences("bells", Context.MODE_PRIVATE)
+
+    /** No channel answered at the last look, as without a connection. */
+    @Volatile var allFailed = false
+        private set
+
+    /** When channels were last asked with success; 0 before the first time. */
+    val lookedAt: Long get() = looks.getLong(LOOKED, 0)
+
     /** Asks every belled channel's feed for uploads newer than the last one notified. */
     suspend fun check(): List<VideoItem> = coroutineScope {
         val gate = Semaphore(4)
         val shorts = settings.current.noticeShorts
-        val found = db.bells().list().map { bell ->
+        val bells = db.bells().list()
+        val failed = java.util.concurrent.atomic.AtomicInteger()
+        val found = bells.map { bell ->
             async {
                 gate.withPermit {
-                    val feed = try { yt.channelFeed(bell.channelUrl) } catch (e: CancellationException) { throw e } catch (_: Exception) { return@withPermit emptyList() }
+                    val feed = try { yt.channelFeed(bell.channelUrl) } catch (e: CancellationException) { throw e } catch (_: Exception) { failed.incrementAndGet(); return@withPermit emptyList() }
                     val fresh = newUploads(feed, bell.lastUploadAt)
                     if (fresh.isEmpty()) return@withPermit emptyList()
                     db.bells().setLast(bell.channelUrl, fresh.maxOf { it.uploadedAt ?: 0 })
@@ -73,12 +84,15 @@ class Bells(private val context: Context, private val db: AppDatabase, private v
                 }
             }
         }.awaitAll().flatten().sortedBy { it.first.uploadedAt }
+        allFailed = bells.isNotEmpty() && failed.get() == bells.size
+        if (bells.isNotEmpty() && !allFailed) looks.edit().putLong(LOOKED, System.currentTimeMillis()).apply()
         notices.videos(found)
         found.map { it.first }
     }
 
     companion object {
         private const val WORK = "bells"
+        private const val LOOKED = "looked"
 
         /** Uploads after [since], oldest first. A premiere counts once it has started. */
         internal fun newUploads(feed: List<VideoItem>, since: Long, now: Long = System.currentTimeMillis()): List<VideoItem> =
@@ -93,6 +107,6 @@ class BellWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val s = c.settings.current
         if (s.dlNewUploads) c.downloads.enqueueAll(fresh.filter { !it.isLive }, DownloadPlan.usual(s))
         runCatching { c.updater.lookQuietly() }.onFailure { if (it is CancellationException) throw it }
-        return Result.success()
+        return if (c.bells.allFailed && runAttemptCount < 3) Result.retry() else Result.success()
     }
 }

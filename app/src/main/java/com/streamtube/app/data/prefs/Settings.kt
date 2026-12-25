@@ -221,8 +221,6 @@ data class AppSettings(
     val autoBackupDays: Int = 0,
     val lastAutoBackup: Long = 0,
     val checkUpdates: Boolean = true,
-    /** The GitHub repository updates come from, as "owner/name". */
-    val updateRepo: String = "",
     val updateCheckedAt: Long = 0,
     /** "ask", "wifi" (new versions are fetched by themselves on Wi-Fi) or "any". */
     val updateFetch: String = "ask",
@@ -380,7 +378,6 @@ object K {
     val autoBackupDays = intPreferencesKey("auto_backup_days")
     val lastAutoBackup = longPreferencesKey("last_auto_backup")
     val checkUpdates = booleanPreferencesKey("check_updates")
-    val updateRepo = stringPreferencesKey("update_repo")
     val updateCheckedAt = longPreferencesKey("update_checked_at")
     val updateFetch = stringPreferencesKey("update_fetch")
     val updateLater = stringPreferencesKey("update_later")
@@ -543,7 +540,6 @@ fun Preferences.toSettings(): AppSettings {
         autoBackupDays = this[K.autoBackupDays] ?: d.autoBackupDays,
         lastAutoBackup = this[K.lastAutoBackup] ?: d.lastAutoBackup,
         checkUpdates = this[K.checkUpdates] ?: d.checkUpdates,
-        updateRepo = this[K.updateRepo] ?: d.updateRepo,
         updateCheckedAt = this[K.updateCheckedAt] ?: d.updateCheckedAt,
         updateFetch = this[K.updateFetch] ?: d.updateFetch,
         updateLater = this[K.updateLater] ?: d.updateLater,

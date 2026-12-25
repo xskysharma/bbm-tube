@@ -82,7 +82,7 @@ internal fun liquidBase(dark: Boolean) = if (dark) Color(0xFF15161B) else Color(
 
 /** One pane of clear glass over what [state] sees. Only the glass: what stands on it is drawn on top, unbent. */
 @Composable
-fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = Modifier) {
+fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = Modifier, sees: Boolean = true) {
     val look = LocalSettings.current.glassLook
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val accent = StreamTubeTheme.extra.glow.last()
@@ -94,7 +94,8 @@ fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = 
         else Brush.linearGradient(listOf(Color.White, Color.Black.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.06f), Color.White.copy(alpha = 0.9f)))
     }
     Box(modifier.border(0.8.dp, rim, shape).clip(shape)) {
-        Box(
+        if (!sees) Box(Modifier.matchParentSize().background(base))
+        else Box(
             Modifier.matchParentSize()
                 .graphicsLayer {
                     if (lens != null && Build.VERSION.SDK_INT >= 33) renderEffect = lens.at(size.width, size.height, corner.toPx(), density)
@@ -127,4 +128,14 @@ private class Lens(private val dark: Boolean) {
         }
         return made
     }
+}
+
+/** Clear glass on the page itself, where nothing moves behind it: a light body and the same rim, without a blur. */
+@Composable
+fun Modifier.capsule(shape: Shape = androidx.compose.foundation.shape.CircleShape): Modifier {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val ink = if (dark) Color.White else Color.Black
+    val body = remember(dark) { Brush.verticalGradient(listOf(ink.copy(alpha = if (dark) 0.13f else 0.05f), ink.copy(alpha = if (dark) 0.07f else 0.03f))) }
+    val rim = remember(dark) { Brush.linearGradient(listOf(ink.copy(alpha = if (dark) 0.30f else 0.14f), ink.copy(alpha = 0.06f), ink.copy(alpha = if (dark) 0.18f else 0.10f))) }
+    return clip(shape).background(body).border(0.8.dp, rim, shape)
 }

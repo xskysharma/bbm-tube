@@ -1,5 +1,7 @@
 package com.streamtube.app.ui.screens.shorts
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.WindowInsets
@@ -552,14 +554,18 @@ private fun ShortSkeleton(showComments: Boolean) {
 @Composable
 private fun ShortProgress(player: Player, modifier: Modifier) {
     var scrubFrac by remember { mutableStateOf<Float?>(null) }
-    val frac by produceState(0f, player) {
-        while (true) {
-            val d = player.duration
-            value = if (d != C.TIME_UNSET && d > 0) player.currentPosition.toFloat() / d else 0f
-            delay(100)
+    val frac = remember(player) { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(player) {
+        life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                val d = player.duration
+                frac.floatValue = if (d != C.TIME_UNSET && d > 0) player.currentPosition.toFloat() / d else 0f
+                delay(100)
+            }
         }
     }
-    val shown = scrubFrac ?: frac
+    val accent = MaterialTheme.colorScheme.primary
     val barH = if (scrubFrac != null) 5.dp else 2.5.dp
     Box(
         modifier
@@ -594,9 +600,11 @@ private fun ShortProgress(player: Player, modifier: Modifier) {
             },
         contentAlignment = Alignment.BottomStart,
     ) {
-        Box(Modifier.fillMaxWidth().height(barH).background(Color.White.copy(alpha = 0.25f))) {
-            Box(Modifier.fillMaxWidth(shown.coerceIn(0f, 1f)).height(barH).background(MaterialTheme.colorScheme.primary))
-        }
+        // Only drawn again as the time moves, not laid out.
+        Box(Modifier.fillMaxWidth().height(barH).drawBehind {
+            drawRect(Color.White.copy(alpha = 0.25f))
+            drawRect(accent, size = androidx.compose.ui.geometry.Size(size.width * (scrubFrac ?: frac.floatValue).coerceIn(0f, 1f), size.height))
+        })
     }
 }
 

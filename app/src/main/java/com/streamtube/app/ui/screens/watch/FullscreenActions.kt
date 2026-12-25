@@ -48,7 +48,7 @@ import com.streamtube.app.util.Format
 
 /** The row under the fullscreen seek bar, like YouTube's: like, dislike, comments, save, share. */
 @Composable
-fun FullscreenActions(vm: WatchViewModel, state: PlayerState, onComments: () -> Unit, onSave: () -> Unit, onMore: () -> Unit = {}, commentsOpen: Boolean = false) {
+fun FullscreenActions(vm: WatchViewModel, state: PlayerState, onComments: () -> Unit, onSave: () -> Unit, onMore: () -> Unit = {}, commentsOpen: Boolean = false, atMs: () -> Long) {
     val actions = LocalActions.current
     val settings = LocalSettings.current
     val rating by vm.rating.collectAsState()
@@ -59,7 +59,7 @@ fun FullscreenActions(vm: WatchViewModel, state: PlayerState, onComments: () -> 
     val liked = rating == Rating.Liked
     val disliked = rating == Rating.Disliked
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        Modifier.height(36.dp).videoGlass(RoundedCornerShape(18.dp)).horizontalScroll(rememberScrollState()).padding(horizontal = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         val likes = (d?.likeCount?.takeIf { it >= 0 } ?: votes?.likes)?.takeIf { it >= 0 }
@@ -70,7 +70,7 @@ fun FullscreenActions(vm: WatchViewModel, state: PlayerState, onComments: () -> 
             FsButton(Icons.AutoMirrored.Outlined.Comment, label, selected = commentsOpen, onClick = onComments)
         }
         FsButton(Icons.AutoMirrored.Outlined.PlaylistAdd, "Save", onClick = onSave)
-        state.current?.let { v -> FsButton(Icons.AutoMirrored.Outlined.Reply, "Share", mirrorIcon = true) { actions.share(v.title, v.url) } }
+        state.current?.let { v -> FsButton(Icons.AutoMirrored.Outlined.Reply, "Share", mirrorIcon = true) { actions.shareVideo(v, if (v.isLive) null else atMs()) } }
         if (state.details?.related?.any { it is com.streamtube.app.data.model.VideoItem } == true) {
             FsButton(Icons.Filled.KeyboardArrowUp, "More videos", onClick = onMore)
         }
@@ -85,7 +85,7 @@ private fun FsButton(icon: ImageVector, label: String, selected: Boolean = false
     val number = label.takeIf { it.firstOrNull()?.isDigit() == true }?.substringBefore(' ')?.takeIf { it != "0" }
         ?.let { n -> if (n.any(Char::isLetter)) n else n.filter(Char::isDigit).toLongOrNull()?.let { Format.compact(LocalResources.current, it) } ?: n }
     Row(
-        Modifier.height(38.dp).clip(RoundedCornerShape(19.dp)).background(bg).clickable(onClick = onClick)
+        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(bg).clickable(onClick = onClick)
             .semantics { contentDescription = label }.padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.filled.Check
+import com.streamtube.app.ui.components.capsule
 import com.streamtube.app.ui.components.GlassDialog
 import com.streamtube.app.ui.components.PanelButton
 import com.streamtube.app.ui.components.GlassMenu
@@ -136,8 +137,8 @@ internal fun CardRow(first: Boolean, last: Boolean, picked: Boolean = false, ins
 fun PrefRow(item: PrefItem) {
     when (item) {
         is PrefItem.Group -> Text(
-            item.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 30.dp, end = 30.dp, top = 24.dp, bottom = 9.dp),
+            item.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 30.dp, end = 30.dp, top = 24.dp, bottom = 9.dp),
         )
         is PrefItem.Toggle -> ToggleRow(item)
         is PrefItem.Choice -> ChoiceRow(item)
@@ -191,22 +192,11 @@ private fun ToggleRow(p: PrefItem.Toggle) {
 
 @Composable
 internal fun PrefIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
-    // A small patch of the badge's cloth, with a running stitch along its edge.
-    val base = if (tint == MaterialTheme.colorScheme.onSurfaceVariant) MaterialTheme.colorScheme.primary else tint
-    val light = !StreamTubeTheme.extra.isDark
-    Box(
-        Modifier.size(38.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(base.copy(alpha = if (light) 0.20f else 0.30f), base.copy(alpha = if (light) 0.10f else 0.14f))))
-            .drawBehind {
-                val gap = 3.dp.toPx()
-                drawRoundRect(
-                    base.copy(alpha = 0.62f), androidx.compose.ui.geometry.Offset(gap, gap), androidx.compose.ui.geometry.Size(size.width - gap * 2, size.height - gap * 2),
-                    androidx.compose.ui.geometry.CornerRadius(9.dp.toPx()),
-                    androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.6.dp.toPx()))),
-                )
-            },
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(20.dp), tint = if (light) androidx.compose.ui.graphics.lerp(base, Color.Black, 0.35f) else androidx.compose.ui.graphics.lerp(base, Color.White, 0.55f)) }
+    // Neutral glass: the accent is kept for what is switched on or chosen.
+    val plain = tint == MaterialTheme.colorScheme.onSurfaceVariant
+    Box(Modifier.size(38.dp).capsule(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(21.dp), tint = if (plain) MaterialTheme.colorScheme.onSurface else tint)
+    }
 }
 
 @Composable

@@ -39,7 +39,7 @@ class LibraryRepository(private val db: AppDatabase, private val settings: Setti
     val progress: Flow<Map<String, Float>> = db.history().progress().map { rows ->
         rows.filter { it.durationSec > 0 && it.positionMs > 0 }
             .associate { it.videoId to (it.positionMs / 1000f / it.durationSec).coerceIn(0f, 1f) }
-    }
+    }.distinctUntilChanged().flowOn(kotlinx.coroutines.Dispatchers.Default)
 
     suspend fun recordWatch(v: VideoItem) {
         if (!settings.current.recordsWatches) return

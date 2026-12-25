@@ -93,7 +93,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import com.streamtube.app.ui.components.playRing
 import com.streamtube.app.ui.components.pressScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -430,14 +429,14 @@ fun PlayerControls(
             val behind = live && !atEdgeNow && canRewind
             val glide = androidx.compose.animation.core.spring<IntOffset>(dampingRatio = 0.82f, stiffness = 500f)
             Box(Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.58f), 0.3f to Color.Black.copy(alpha = 0.12f), 0.62f to Color.Black.copy(alpha = 0.12f), 0.84f to Color.Black.copy(alpha = 0.5f), 1f to Color.Black.copy(alpha = 0.8f))))
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.46f), 0.3f to Color.Black.copy(alpha = 0.10f), 0.66f to Color.Black.copy(alpha = 0.10f), 1f to Color.Black.copy(alpha = 0.58f))))
                 // Top row: back, the title in fullscreen, and one capsule with autoplay, captions and settings.
                 Row(
                     fsPad.fillMaxWidth().align(Alignment.TopStart).padding(horizontal = 10.dp, vertical = if (fullscreen) 14.dp else 8.dp)
                         .animateEnterExit(androidx.compose.animation.slideInVertically(glide) { -it }, androidx.compose.animation.slideOutVertically(glide) { -it }),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    GlassButton(Icons.Rounded.KeyboardArrowDown, "Minimize", 42.dp) { if (fullscreen) onToggleFullscreen() else onCollapse() }
+                    GlassButton(Icons.Rounded.KeyboardArrowDown, "Minimize", 38.dp) { if (fullscreen) onToggleFullscreen() else onCollapse() }
                     if (fullscreen && settings.showTitleInPlayer) {
                         Column(Modifier.weight(1f).padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)).clickable { interaction++; onTitleClick() }.padding(horizontal = 6.dp, vertical = 2.dp)) {
                             Text(state.current?.title.orEmpty(), color = Color.White, style = MaterialTheme.typography.titleMedium.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 10f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -447,7 +446,7 @@ fun PlayerControls(
                         if (low && behind) CatchUpChip(state.catchingUp, { progress.catchUpMs }) { interaction++; manager.catchUp(!state.catchingUp) }
                         else if (low && chapter != null && controlWidth >= 330.dp) ChapterChip(chapter.title) { onOpenChapters() }
                     }
-                    Row(Modifier.height(42.dp).videoGlass(RoundedCornerShape(21.dp)).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.height(38.dp).videoGlass(RoundedCornerShape(19.dp)).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (!live && controlWidth >= 480.dp) GlassButton(
                             Icons.Rounded.AllInclusive, "Autoplay", 38.dp, glass = false,
                             tint = Color.White.copy(alpha = if (settings.autoplayNext) 1f else 0.4f),
@@ -469,7 +468,7 @@ fun PlayerControls(
                             }
                         }
                         if (hostActivity != null && controlWidth >= 218.dp) {
-                            GlassButton(Icons.Rounded.Headphones, "Listen in background", 40.dp, glass = false) {
+                            GlassButton(Icons.Rounded.Headphones, "Listen in background", 38.dp, glass = false) {
                                 hostActivity.listenInBackground()
                             }
                         }
@@ -478,19 +477,22 @@ fun PlayerControls(
                     }
                 }
 
-                // Centre: back, play, forward, with the previous and next video outside them.
+                // Centre: one slim pane of glass with back, play, forward, and the previous and next video outside them.
+                val large = fullscreen && controlWidth >= 480.dp && roomy
+                val side = if (large) 52.dp else 44.dp
                 Row(
-                    Modifier.align(Alignment.Center).animateEnterExit(scaleIn(initialScale = 0.86f), scaleOut(targetScale = 0.92f)),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (fullscreen && controlWidth >= 480.dp && roomy) 30.dp else if (roomy) 14.dp else 10.dp),
+                    Modifier.align(Alignment.Center).animateEnterExit(scaleIn(initialScale = 0.86f), scaleOut(targetScale = 0.92f))
+                        .height(if (large) 64.dp else 54.dp).videoGlass(RoundedCornerShape(32.dp)).padding(horizontal = if (large) 10.dp else 5.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (large) 14.dp else if (controlWidth >= 330.dp) 6.dp else 0.dp),
                 ) {
-                    if ((!live || (roomy && controlWidth >= 460.dp)) && controlWidth >= 230.dp) GlassButton(Icons.Rounded.SkipPrevious, "Previous", 46.dp, enabled = state.hasPrevious || started) { manager.previous(); interaction++ }
-                    if (roomy || (live && canSeek && controlWidth >= 215.dp)) GlassButton(seekIcon(step, forward = false), "Back $step seconds", 50.dp, enabled = canSeek) { manager.seekBy(-step * 1000L); interaction++ }
-                    Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                    if ((!live || (roomy && controlWidth >= 460.dp)) && controlWidth >= 230.dp) GlassButton(Icons.Rounded.SkipPrevious, "Previous", side, glass = false, enabled = state.hasPrevious || started) { manager.previous(); interaction++ }
+                    if (roomy || (live && canSeek && controlWidth >= 215.dp)) GlassButton(seekIcon(step, forward = false), "Back $step seconds", side, glass = false, enabled = canSeek) { manager.seekBy(-step * 1000L); interaction++ }
+                    Box(Modifier.size(if (large) 58.dp else 50.dp), contentAlignment = Alignment.Center) {
                         if (state.buffering || state.loading) {
-                            CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, modifier = Modifier.size(50.dp))
+                            CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, modifier = Modifier.size(32.dp))
                         } else {
                             val playSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                            Box(Modifier.size(64.dp).pressScale(playSource, 0.86f).videoGlass(CircleShape).playRing { if (live) 1f else railPosition().toFloat() / railEnd().coerceAtLeast(1) }.clip(CircleShape).clickable(interactionSource = playSource, indication = androidx.compose.material3.ripple(color = Color.White)) { manager.togglePlay(); interaction++ }, contentAlignment = Alignment.Center) {
+                            Box(Modifier.fillMaxSize().pressScale(playSource, 0.86f).clip(CircleShape).clickable(interactionSource = playSource, indication = androidx.compose.material3.ripple(color = Color.White)) { manager.togglePlay(); interaction++ }, contentAlignment = Alignment.Center) {
                                 AnimatedContent(
                                     targetState = when { state.ended -> 2; state.isPlaying -> 1; else -> 0 },
                                     transitionSpec = { (scaleIn(initialScale = 0.5f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.5f) + fadeOut()) },
@@ -498,18 +500,17 @@ fun PlayerControls(
                                 ) { s ->
                                     Icon(
                                         when (s) { 2 -> Icons.Rounded.Replay; 1 -> Icons.Rounded.Pause; else -> Icons.Rounded.PlayArrow },
-                                        if (s == 1) "Pause" else "Play", Modifier.size(38.dp), tint = Color.White,
+                                        if (s == 1) "Pause" else "Play", Modifier.size(if (large) 42.dp else 36.dp), tint = Color.White,
                                     )
                                 }
                             }
                         }
                     }
-                    if (roomy || (live && canSeek && controlWidth >= 215.dp)) GlassButton(seekIcon(step, forward = true), "Forward $step seconds", 50.dp, enabled = canSeek) { manager.seekBy(step * 1000L); interaction++ }
-                    if ((!live || (roomy && controlWidth >= 460.dp)) && controlWidth >= 230.dp) GlassButton(Icons.Rounded.SkipNext, "Next", 46.dp, enabled = state.hasNext) { manager.next(); interaction++ }
+                    if (roomy || (live && canSeek && controlWidth >= 215.dp)) GlassButton(seekIcon(step, forward = true), "Forward $step seconds", side, glass = false, enabled = canSeek) { manager.seekBy(step * 1000L); interaction++ }
+                    if ((!live || (roomy && controlWidth >= 460.dp)) && controlWidth >= 230.dp) GlassButton(Icons.Rounded.SkipNext, "Next", side, glass = false, enabled = state.hasNext) { manager.next(); interaction++ }
                 }
 
-                // The foot: a thin line across the picture and one slim row of icons, with no panel behind them.
-                val wide = fullscreen && controlWidth >= 560.dp
+                // The foot: the line and its times in one slim pane, and under it in fullscreen one row of icons.
                 val dim = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 8f)
                 val clock = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum", shadow = dim)
                 val length: @Composable () -> Unit = {
@@ -534,22 +535,24 @@ fun PlayerControls(
                 }
                 Column(
                     fsPad.align(Alignment.BottomCenter).fillMaxWidth()
-                        .padding(start = if (fullscreen) 18.dp else 12.dp, end = if (fullscreen) 18.dp else 4.dp, bottom = if (fullscreen) 4.dp else 0.dp)
+                        .padding(horizontal = if (fullscreen) 16.dp else 8.dp).padding(bottom = 4.dp)
                         .animateEnterExit(androidx.compose.animation.slideInVertically(glide) { it / 2 }, androidx.compose.animation.slideOutVertically(glide) { it / 2 }),
                 ) {
                     if (roomy && !low && chapter != null) ChapterChip(chapter.title, Modifier.padding(bottom = 4.dp)) { onOpenChapters() }
                     if (!low && behind) CatchUpChip(state.catchingUp, { progress.catchUpMs }, Modifier.padding(bottom = 4.dp)) { interaction++; manager.catchUp(!state.catchingUp) }
-                    if (wide) line(Modifier.fillMaxWidth())
-                    else Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-                        passed()
-                        line(Modifier.weight(1f).padding(horizontal = 10.dp))
-                        length()
-                        if (!fullscreen) GlassButton(Icons.Rounded.Fullscreen, "Fullscreen", 40.dp, glass = false) { interaction++; onToggleFullscreen() }
+                    Box(contentAlignment = Alignment.Center) {
+                        // Behind the row, not around it: the most watched parts rise above the line.
+                        Box(Modifier.fillMaxWidth().height(34.dp).videoGlass(RoundedCornerShape(17.dp)))
+                        Row(Modifier.fillMaxWidth().height(40.dp).padding(start = if (live) 5.dp else 12.dp, end = if (fullscreen) 8.dp else 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                            passed()
+                            line(Modifier.weight(1f).padding(horizontal = 10.dp))
+                            length()
+                            if (!fullscreen) GlassButton(Icons.Rounded.Fullscreen, "Fullscreen", 38.dp, glass = false) { interaction++; onToggleFullscreen() }
+                        }
                     }
-                    if (fullscreen) Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (wide) { passed(); Spacer(Modifier.width(6.dp)); length(); Spacer(Modifier.width(8.dp)) }
-                        Box(Modifier.weight(1f)) { fullscreenActions?.invoke() }
-                        Row(Modifier.height(38.dp).videoGlass(RoundedCornerShape(19.dp)).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (fullscreen) Row(Modifier.padding(top = 4.dp).fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f).padding(end = 10.dp)) { fullscreenActions?.invoke() }
+                        Row(Modifier.height(36.dp).videoGlass(RoundedCornerShape(18.dp)).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (roomy && !state.isPlaying && !state.buffering && !live) {
                             GlassButton(Icons.Rounded.ChevronLeft, "Previous frame", 38.dp, glass = false) { interaction++; manager.stepFrame(false) }
                             GlassButton(Icons.Rounded.ChevronRight, "Next frame", 38.dp, glass = false) { interaction++; manager.stepFrame(true) }

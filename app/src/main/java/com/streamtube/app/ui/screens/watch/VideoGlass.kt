@@ -46,6 +46,9 @@ import dev.chrisbanes.haze.hazeEffect
 /** The running video, for controls that blur it; null where there is no blur (before Android 12, or glass turned off). */
 val LocalVideoGlass = compositionLocalOf<HazeState?> { null }
 
+/** How many panes lie on the video now: without one it is not recorded for the blur. */
+internal val LocalVideoPanes = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableIntState?> { null }
+
 private val Rim = Brush.linearGradient(0f to Color(0x80FFFFFF), 0.35f to Color(0x26FFFFFF), 0.7f to Color(0x1AFFFFFF), 1f to Color(0x4DFFFFFF))
 private val Sheen = Brush.verticalGradient(0f to Color(0x24FFFFFF), 0.5f to Color(0x0AFFFFFF), 1f to Color.Transparent)
 
@@ -53,6 +56,8 @@ private val Sheen = Brush.verticalGradient(0f to Color(0x24FFFFFF), 0.5f to Colo
 @Composable
 internal fun Modifier.videoGlass(shape: Shape): Modifier {
     val state = LocalVideoGlass.current
+    val panes = LocalVideoPanes.current
+    if (state != null && panes != null) androidx.compose.runtime.DisposableEffect(panes) { panes.intValue++; onDispose { panes.intValue-- } }
     // The look changes how much of the picture shows; white stays readable on the clearest over a white one.
     val own = when (com.streamtube.app.ui.LocalSettings.current.glassLook) { "clear" -> 0x4D; "solid" -> 0xB8; else -> 0x66 }
     val filled = if (state == null) clip(shape).background(Color(0x8C14161B)) else clip(shape).background(Color.Black.copy(alpha = 0.3f)).hazeEffect(state) {

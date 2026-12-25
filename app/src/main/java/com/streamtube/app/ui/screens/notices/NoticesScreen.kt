@@ -121,6 +121,7 @@ internal fun updateLine(state: UpdateState): String = when (state) {
 }
 
 fun openNoticeSettings(context: Context) {
+    com.streamtube.app.data.notices.Notices.channels(context)
     val page = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(page) }.recoverCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
@@ -128,6 +129,7 @@ fun openNoticeSettings(context: Context) {
 /** The notification centre: what was told and when, with an update on its way at the top. */
 @Composable
 fun NoticesScreen() {
+    val context = LocalContext.current
     val c = LocalContainer.current
     val actions = LocalActions.current
     val tv = LocalTelevision.current
@@ -175,7 +177,7 @@ fun NoticesScreen() {
                 if (list.isEmpty()) StateMessage(
                     Icons.Outlined.Notifications, "Nothing new", "Turn on a channel's bell and its new videos show up here, with your downloads and app updates.", woven = R.drawable.woven_bells,
                     actionLabel = "Turn on every bell",
-                    onAction = { c.scope.launch { val n = c.bells.setAll(true); actions.toast(if (n == 0) "Subscribe to a channel first" else "Bells are on for all your channels") } },
+                    onAction = { c.scope.launch { val n = c.bells.setAll(true); bellsToast(n, c, actions, context) } },
                     secondLabel = "Notification settings", onSecond = { actions.openSettings("bells") },
                 ) else StateMessage(Icons.Outlined.Notifications, "None of these", "Choose All to see the rest.", woven = R.drawable.woven_bells)
             }
@@ -303,13 +305,16 @@ private fun rememberAllowed(): Pair<Boolean, () -> Unit> {
     val context = LocalContext.current
     var look by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) { look++; onPauseOrDispose { } }
+    val activity = androidx.activity.compose.LocalActivity.current
+    fun mayAskAgain() = activity != null && Build.VERSION.SDK_INT >= 33 && activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+    var before by remember { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         look++
-        // After two refusals Android no longer asks; its settings are the only way then.
-        if (!granted) openNoticeSettings(context)
+        // After two refusals Android no longer asks; its settings are the only way then. A single "no" is left at that.
+        if (!granted && !before && !mayAskAgain()) openNoticeSettings(context)
     }
     val allowed = remember(look) { c.notices.allowed() }
-    return allowed to { if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else openNoticeSettings(context) }
+    return allowed to { if (Build.VERSION.SDK_INT >= 33) { before = mayAskAgain(); ask.launch(Manifest.permission.POST_NOTIFICATIONS) } else openNoticeSettings(context) }
 }
 
 @Composable
@@ -330,19 +335,30 @@ private fun PermissionCard() {
     }
 }
 
+/** After "Turn on every bell": also says when Android would keep them silent. */
+internal fun bellsToast(n: Int, c: com.streamtube.app.AppContainer, actions: com.streamtube.app.ui.AppActions, context: Context) {
+    if (n > 0 && !c.notices.allowed()) actions.toast("Bells are on, but Android blocks BBM-Tube's notifications", "Allow") { openNoticeSettings(context) }
+    else actions.toast(if (n == 0) "Subscribe to a channel first" else "Bells are on for all your channels")
+}
+
 /** The first row of Settings › Notifications. */
 @Composable
 fun PermissionRow() {
     val (allowed, allow) = rememberAllowed()
     val context = LocalContext.current
+    val c = LocalContainer.current
+    var look by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { look++; onPauseOrDispose { } }
+    val off = remember(look, allowed) { if (allowed) c.notices.blockedKinds() else emptyList() }
+    val fine = allowed && off.isEmpty()
     Row(
-        Modifier.fillMaxWidth().pressable(onClick = { if (allowed) openNoticeSettings(context) else allow() }, corner = 0.dp, sink = 1f).padding(horizontal = 20.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().pressable(onClick = { if (allowed) openNoticeSettings(context) else allow() }, corner = 0.dp, sink = 1f).padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(if (allowed) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsOff, null, Modifier.size(38.dp).padding(6.dp), tint = if (allowed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+        com.streamtube.app.ui.screens.settings.PrefIcon(if (fine) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsOff, if (fine) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
-            Text(if (allowed) "Notifications are allowed" else "Notifications are blocked", style = MaterialTheme.typography.bodyLarge)
-            Text(if (allowed) "Android shows what you choose below" else "Tap to allow them in Android", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (!allowed) "Notifications are blocked" else if (fine) "Notifications are allowed" else "Android blocks some kinds", style = MaterialTheme.typography.bodyLarge)
+            Text(if (!allowed) "Tap to allow them in Android" else if (fine) "Android shows what you choose below" else off.joinToString(", ") + ". Tap to switch on", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

@@ -103,7 +103,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     // Not in the cache, which Android empties when it likes: a download that stopped halfway is worth keeping.
     private val dir = File(context.noBackupFilesDir, "updates")
 
-    val repo: String get() = cleanRepo(settings.current.updateRepo) ?: cleanRepo(BuildConfig.UPDATE_REPO).orEmpty()
+    val repo: String get() = cleanRepo(BuildConfig.UPDATE_REPO).orEmpty()
     private val busy get() = _state.value.let { it is UpdateState.Checking || it is UpdateState.Downloading || it is UpdateState.Installing }
 
     fun showDialog(on: Boolean) { _dialog.value = on }

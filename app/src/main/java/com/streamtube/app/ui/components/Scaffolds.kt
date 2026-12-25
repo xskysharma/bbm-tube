@@ -145,7 +145,7 @@ fun AppLogo(modifier: Modifier = Modifier) {
 fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
     val actions = LocalActions.current
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(start = 14.dp, end = 4.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().height(54.dp).padding(start = 14.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppLogo()
@@ -159,9 +159,11 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
             }) { Icon(Icons.Outlined.VisibilityOff, "Incognito is on. Turn it off", tint = MaterialTheme.colorScheme.primary) }
         }
         // Search and the microphone are in the bar at the foot of the screen.
-        IconButton(onClick = { actions.moveChannels() }) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.size(22.dp)) }
-        NoticeBell()
-        IconButton(onClick = { actions.openSettings() }) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings), Modifier.size(22.dp)) }
+        Row(Modifier.height(42.dp).capsule().padding(horizontal = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { actions.moveChannels() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.size(22.dp)) }
+            NoticeBell()
+            IconButton(onClick = { actions.openSettings() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings), Modifier.size(22.dp)) }
+        }
     }
 }
 
@@ -175,7 +177,7 @@ private fun NoticeBell() {
     val getting = update as? com.streamtube.app.data.update.UpdateState.Downloading
     val accent = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
-    IconButton(onClick = { actions.openNotices() }) {
+    IconButton(onClick = { actions.openNotices() }, Modifier.size(44.dp)) {
         Box(
             Modifier.size(34.dp).drawBehind {
                 if (getting == null) return@drawBehind
@@ -203,11 +205,11 @@ fun BackTopBar(title: String, subtitle: String? = null, actions: @Composable Row
     // The remote has its own Back key.
     if (com.streamtube.app.ui.LocalTelevision.current) return com.streamtube.app.ui.screens.tv.TvHeader(title, subtitle, actions)
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(horizontal = 4.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().height(54.dp).padding(start = 10.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = { app.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
-        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+        IconButton(onClick = { app.back() }, Modifier.size(42.dp).capsule()) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }

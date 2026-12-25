@@ -120,8 +120,14 @@ class MainActivity : ComponentActivity(), ActivityHooks {
     private fun handleIntent(intent: Intent?) {
         intent ?: return
         val link = when (intent.action) {
-            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let { t -> Regex("https?://\\S+").find(t)?.value ?: t }
-            Intent.ACTION_VIEW -> intent.dataString?.let { d ->
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let { t -> Regex("https?://\\S+").find(t)?.value ?: t }?.also {
+                val seen = getSharedPreferences("links", MODE_PRIVATE)
+                if (!television && isYouTubeLink(it) && com.streamtube.app.ui.LinkSetup.ours(this) == false && !seen.getBoolean("told", false)) {
+                    seen.edit().putBoolean("told", true).apply()
+                    lifecycleScope.launch { kotlinx.coroutines.delay(2_500); links.emit(com.streamtube.app.ui.LINKS_HINT) }
+                }
+            }
+            Intent.ACTION_VIEW -> intent.dataString?.let(com.streamtube.app.ui.VideoLink::usual)?.let { d ->
                 // Any web page can open these links, so they lead to YouTube and the app's own pages only.
                 // Links to other sites are looked up at once, and come from "Share" or are typed in.
                 if (d.startsWith("streamtube://open/") || d.startsWith(com.streamtube.app.data.transfer.TransferCode.LINK, ignoreCase = true)) d
@@ -262,9 +268,13 @@ class MainActivity : ComponentActivity(), ActivityHooks {
     override fun setPipSourceRect(rect: android.graphics.Rect?) {
         if (pipSourceRect != rect) {
             pipSourceRect = rect
-            updatePipParams()
+            // Each of these asks the system several times: once the video has come to rest is soon enough.
+            window.decorView.removeCallbacks(pushPip)
+            window.decorView.postDelayed(pushPip, 120)
         }
     }
+
+    private val pushPip = Runnable { updatePipParams() }
 
     private fun pipParams(): PictureInPictureParams {
         val ratio = container.player.state.value.aspectRatio.coerceIn(0.42f, 2.39f)
@@ -409,6 +419,7 @@ class MainActivity : ComponentActivity(), ActivityHooks {
     }
 
     override fun onDestroy() {
+        window.decorView.removeCallbacks(pushPip)
         container.player.player.removeListener(playerListener)
         if (isFinishing && container.player.keepInBackground) container.player.inPictureInPicture = false
         runCatching { unregisterReceiver(pipReceiver) }

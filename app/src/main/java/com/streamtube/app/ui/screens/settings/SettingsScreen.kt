@@ -1,9 +1,11 @@
 package com.streamtube.app.ui.screens.settings
 
+import com.streamtube.app.ui.components.capsule
 import com.streamtube.app.ui.showChooser
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.focusGroup
 import com.streamtube.app.ui.isTelevision
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.FitScreen
@@ -158,6 +160,7 @@ import androidx.compose.ui.platform.LocalResources
 import com.streamtube.app.util.Format
 import com.streamtube.app.util.speed
 import java.util.Locale
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -354,6 +357,8 @@ private fun generalItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Toggle("Coloured pages", "Channel and playlist pages take on the colour of their picture", "Pages keep the plain background", s.pageTint, icon = Icons.Outlined.Palette) { e.set(K.pageTint, it) },
         PrefItem.Toggle("Keep videos smooth", "Takes the next lower quality for a video this device or the connection can't keep up with. A quality you pick yourself stays", "A video keeps its quality, even if it stutters", s.smooth, icon = Icons.Outlined.Speed) { e.set(K.smooth, it) },
         PrefItem.Toggle("Highest refresh rate", "Asks the screen for its fastest mode (120 Hz on the Find X9 Pro)", "Android picks the refresh rate", s.highRefresh, icon = Icons.Outlined.Speed) { e.set(K.highRefresh, it) },
+        PrefItem.Group("Links"),
+        PrefItem.Custom("YouTube links", "open links default browser share") { LinksRow(e) },
         PrefItem.Group(context.getString(R.string.settings_language_group)),
         PrefItem.Action(
             context.getString(R.string.settings_app_language),
@@ -714,16 +719,13 @@ private fun ConnectionRow(s: AppSettings) {
 
 private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
     PrefItem.Custom("BBM-Tube", "version") { AboutHeader() },
+    PrefItem.Custom("Follow on X", "twitter xskysharma contact developer") { FollowRow(e) },
     PrefItem.Custom("App updates", "version new check") { UpdateRow(e) },
     PrefItem.Toggle("Check for app updates", "Looks when you open the app and twice a day, and asks before installing", "Only when you check by hand", s.checkUpdates) { e.set(K.checkUpdates, it) },
     PrefItem.Choice(
         "Download new versions", listOf("Ask me first", "By themselves on Wi-Fi", "By themselves on any network"), listOf("ask", "wifi", "any").indexOf(s.updateFetch).coerceAtLeast(0),
         description = "The download runs in the background. Installing always waits for your tap.", enabled = s.checkUpdates, icon = Icons.Outlined.Download,
     ) { e.set(K.updateFetch, listOf("ask", "wifi", "any")[it]) },
-    PrefItem.Input("Update source", s.updateRepo, e.c.updater.repo.ifEmpty { "Not set. The GitHub repository your new versions are published in" }, "owner/name") { typed ->
-        val repo = com.streamtube.app.data.update.AppUpdater.cleanRepo(typed)
-        if (typed.isBlank() || repo != null) e.set(K.updateRepo, repo.orEmpty()) else e.actions.toast("Type it as owner/name")
-    },
     PrefItem.Action("Share the last crash report", if (com.streamtube.app.CrashLog.read(e.context) == null) "The app hasn't crashed" else "Only you see it until you share it", Icons.Outlined.BugReport) {
         val report = com.streamtube.app.CrashLog.read(e.context)
         if (report == null) e.actions.toast("There is no crash to report") else {
@@ -755,6 +757,18 @@ private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
 )
 
 // ------------------------------------------------------------------ custom rows
+
+/** The maker's page on X. */
+@Composable
+private fun FollowRow(e: SettingsEnv) = BaseRow(
+    "Follow on X (Twitter)", "@xskysharma", onClick = { e.actions.openUrl("https://x.com/xskysharma") },
+    leading = {
+        Box(Modifier.size(38.dp).capsule(RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+            Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_x), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
+        }
+    },
+    trailing = { Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+)
 
 @Composable
 private fun AboutHeader() {
@@ -810,36 +824,109 @@ private val EVERY = listOf(15 to "Every 15 minutes", 30 to "Every 30 minutes", 6
 private fun noticeItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = buildList {
     val tv = e.context.isTelevision()
     val hours = (0..23).map { h -> android.text.format.DateFormat.getTimeFormat(e.context).format(java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, h); set(java.util.Calendar.MINUTE, 0) }.time) }
-    add(PrefItem.Custom("Notifications on this device", "permission allow blocked") { com.streamtube.app.ui.screens.notices.PermissionRow() })
+    // A TV has no shade: there the list inside the app is what counts.
+    if (!tv) add(PrefItem.Custom("Notifications on this device", "permission allow blocked") { com.streamtube.app.ui.screens.notices.PermissionRow() })
     add(PrefItem.Action("Open the notification centre", "Everything BBM-Tube told you, in one list", Icons.AutoMirrored.Outlined.ArrowForward) { e.actions.openNotices() })
+    add(PrefItem.Group("Channels"))
+    add(PrefItem.Custom("Bells", "channels none how many") { BellCount(e) })
+    add(PrefItem.Action("Turn on every bell", "Hear about uploads from all channels in Subscriptions", Icons.Outlined.NotificationsActive) { e.scope.launch { com.streamtube.app.ui.screens.notices.bellsToast(e.c.bells.setAll(true), e.c, e.actions, e.context) } })
+    add(PrefItem.Action("Turn off every bell", null, Icons.Outlined.NotificationsOff, confirm = "No channel will bring notifications until you turn its bell on again.") { e.scope.launch { e.c.bells.setAll(false); e.actions.toast("All bells are off") } })
     add(PrefItem.Group("Tell me about"))
     add(PrefItem.Toggle("New videos", "Uploads from channels whose bell is on", "Only listed in the notification centre", s.noticeVideos, icon = Icons.Outlined.PlayCircle) { e.set(K.noticeVideos, it) })
     add(PrefItem.Toggle("Shorts among them", "Shorts count as new videos", "Shorts are left out", s.noticeShorts, icon = com.streamtube.app.ui.icons.AppIcons.ShortsOutlined) { e.set(K.noticeShorts, it) })
     add(PrefItem.Toggle("Finished downloads", "When a file is ready, or couldn't be saved", "Only listed in the notification centre", s.noticeDownloads, icon = Icons.Outlined.Download) { e.set(K.noticeDownloads, it) })
-    add(PrefItem.Toggle("New versions of BBM-Tube", "When an update is out, and when it is ready to install", "Only shown inside the app", s.noticeUpdates, icon = Icons.Outlined.Info) { e.set(K.noticeUpdates, it) })
+    if (s.checkUpdates) add(PrefItem.Toggle("New versions of BBM-Tube", "When an update is out, and when it is ready to install", "Only shown inside the app", s.noticeUpdates, icon = Icons.Outlined.Info) { e.set(K.noticeUpdates, it) })
+    else add(PrefItem.Action("New versions of BBM-Tube", "The app isn't looking for updates. Tap to look again", Icons.Outlined.Info) { e.set(K.checkUpdates, true) })
     add(PrefItem.Group("How"))
     add(PrefItem.Choice("Look for new videos", EVERY.map { it.second }, EVERY.indexOfFirst { it.first == s.noticeEvery }.coerceAtLeast(0), description = "More often uses a little more battery. Android may wait longer to save power.", icon = Icons.Outlined.Schedule) { e.set(K.noticeEvery, EVERY[it].first) })
+    add(PrefItem.Custom("Look now", "check last looked bells") { LookNow(e) })
     add(PrefItem.Toggle("Show the picture", "New videos come with their thumbnail", "Text only, which uses less data", s.noticePictures, icon = Icons.Outlined.Image) { e.set(K.noticePictures, it) })
-    add(PrefItem.Toggle("Quiet hours", "Notifications arrive without a sound from ${hours[s.quietFrom]} to ${hours[s.quietTo]}", "Notifications may sound at any time", s.quietHours, icon = Icons.Outlined.Bedtime) { e.set(K.quietHours, it) })
-    if (s.quietHours) {
-        add(PrefItem.Choice("Quiet from", hours, s.quietFrom, icon = Icons.Outlined.Bedtime) { e.set(K.quietFrom, it) })
-        add(PrefItem.Choice("Quiet until", hours, s.quietTo, icon = Icons.Outlined.LightMode) { e.set(K.quietTo, it) })
-    }
     if (!tv) {
-        add(PrefItem.Action("Sound, vibration and look", "Android's own page, with a switch for each kind", Icons.Outlined.Tune) {
-            com.streamtube.app.data.notices.Notices.channels(e.context)
-            com.streamtube.app.ui.screens.notices.openNoticeSettings(e.context)
-        })
-        add(PrefItem.Action("Late or missing notifications", "Let BBM-Tube run in the background: choose Unrestricted or Allow background activity", Icons.Outlined.BatteryAlert) {
-            val app = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + e.context.packageName))
-            runCatching { e.context.startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        add(PrefItem.Toggle("Quiet hours", if (s.quietFrom == s.quietTo) "Choose two different times: these never begin" else "Notifications arrive without a sound from ${hours[s.quietFrom]} to ${hours[s.quietTo]}", "Notifications may sound at any time", s.quietHours, icon = Icons.Outlined.Bedtime) { e.set(K.quietHours, it) })
+        if (s.quietHours) {
+            add(PrefItem.Choice("Quiet from", hours, s.quietFrom, icon = Icons.Outlined.Bedtime) { e.set(K.quietFrom, it) })
+            add(PrefItem.Choice("Quiet until", hours, s.quietTo, icon = Icons.Outlined.LightMode) { e.set(K.quietTo, it) })
+        }
+        add(PrefItem.Action("Sound, vibration and look", "Android's own page, with a switch for each kind", Icons.Outlined.Tune) { com.streamtube.app.ui.screens.notices.openNoticeSettings(e.context) })
+        add(PrefItem.Custom("Late or missing notifications", "battery background unrestricted") { BackgroundRow(e) })
+        add(PrefItem.Action("Send a test", "Shows a notification now", Icons.Outlined.NotificationsActive) {
+            e.actions.toast(
+                if (!e.c.notices.test()) "Android holds BBM-Tube's notifications back. Allow them at the top of this page"
+                else if (e.c.notices.quietNow()) "Sent without a sound: quiet hours are on" else "Sent. Pull down from the top of the screen to see it"
+            )
         })
     }
-    add(PrefItem.Action("Send a test", "Shows a notification now", Icons.Outlined.NotificationsActive) { if (!e.c.notices.test()) e.actions.toast("Android holds BBM-Tube's notifications back. Allow them at the top of this page") })
-    add(PrefItem.Group("Channels"))
-    add(PrefItem.Action("Turn on every bell", "Hear about uploads from all channels in Subscriptions", Icons.Outlined.NotificationsActive) { e.scope.launch { val n = e.c.bells.setAll(true); e.actions.toast(if (n == 0) "Subscribe to a channel first" else "Bells are on for all your channels") } })
-    add(PrefItem.Action("Turn off every bell", null, Icons.Outlined.NotificationsOff, confirm = "No channel will bring notifications until you turn its bell on again.") { e.scope.launch { e.c.bells.setAll(false); e.actions.toast("All bells are off") } })
     add(PrefItem.Custom("Channel bells", "notifications uploads") { BellList(e) })
+}
+
+@Composable
+private fun LinksRow(e: SettingsEnv) {
+    var look by remember { mutableStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { look++; onPauseOrDispose { } }
+    val ours = remember(look) { com.streamtube.app.ui.LinkSetup.ours(e.context) }
+    StateRow(androidx.compose.material.icons.Icons.Outlined.Link, "Open YouTube links here", if (ours == true) "A YouTube link in any app opens in BBM-Tube" else "Tap to make links from any app open in BBM-Tube", bad = false) { e.actions.setUpLinks() }
+}
+
+/** One row that says how things stand, in the same shape as the rows around it. */
+@Composable
+private fun StateRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, text: String, bad: Boolean, onClick: (() -> Unit)?) = Row(
+    Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 18.dp, vertical = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    PrefIcon(icon, if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.weight(1f).padding(start = 16.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun BellCount(e: SettingsEnv) {
+    val n by remember { e.c.bells.all.map { it.size } }.collectAsState(-1)
+    if (n >= 0) StateRow(
+        if (n == 0) Icons.Outlined.NotificationsOff else Icons.Outlined.NotificationsActive,
+        if (n == 0) "No bell is on yet" else if (n == 1) "1 channel has its bell on" else "$n channels have their bell on",
+        if (n == 0) "New videos are only announced for channels whose bell is on" else "You hear about their new videos", bad = n == 0, onClick = null,
+    )
+}
+
+/** When channels were last asked, and a way to ask them at once. */
+@Composable
+private fun LookNow(e: SettingsEnv) {
+    var busy by remember { mutableStateOf(false) }
+    var at by remember { mutableStateOf(e.c.bells.lookedAt) }
+    val last = if (at == 0L) "Not looked yet" else "Last looked " + android.text.format.DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS)
+    StateRow(Icons.Outlined.Refresh, if (busy) "Looking…" else "Look now", last, bad = false, onClick = {
+        if (!busy) e.scope.launch {
+            busy = true
+            try {
+                val found = e.c.bells.check()
+                at = e.c.bells.lookedAt
+                e.actions.toast(if (e.c.bells.allFailed) "No channel could be reached. Check your connection" else if (found.isEmpty()) "No new videos" else if (found.size == 1) "1 new video" else "${found.size} new videos")
+            } finally { busy = false }
+        }
+    })
+}
+
+/** Whether the phone lets the app work while it is closed, looked at again on each return from its settings. */
+@Composable
+private fun BackgroundRow(e: SettingsEnv) {
+    var look by remember { mutableStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { look++; onPauseOrDispose { } }
+    val held = remember(look) { android.os.Build.VERSION.SDK_INT >= 28 && e.context.getSystemService(android.app.ActivityManager::class.java)?.isBackgroundRestricted == true }
+    val free = remember(look) { e.context.getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(e.context.packageName) == true }
+    StateRow(
+        Icons.Outlined.BatteryAlert, "Late or missing notifications",
+        when {
+            held -> "Android stops BBM-Tube in the background, so nothing arrives while it is closed. Tap, then Battery, then allow background activity"
+            free -> "BBM-Tube may work in the background. If they are still late, allow auto-launch in the phone's settings"
+            else -> "Android may delay them to save power. Tap, then Battery, then Unrestricted or Allow background activity"
+        }, bad = held,
+        onClick = {
+            val app = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + e.context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { e.context.startActivity(app) }.onFailure { runCatching { e.context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+        },
+    )
 }
 
 @Composable
@@ -996,6 +1083,7 @@ fun SettingsScreen(category: String?) {
                 val text = readText(context, uri)
                 if (SubscriptionFormats.detect(text) != SubscriptionFormats.Format.StreamTube) error("This isn't a BBM-Tube backup")
                 val r = FullBackup.restore(text, c.db, c.settings)
+                c.bells.schedule()
                 "Restored ${r.subscriptions} new subscriptions, ${r.history} history entries and ${r.playlists} playlists"
             }.getOrElse { "Restore failed: ${it.message ?: it::class.java.simpleName}" }
             busy = null

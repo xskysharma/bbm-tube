@@ -3,6 +3,8 @@ package com.streamtube.app
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -171,6 +173,25 @@ class ScreenSizesTest {
 
     /** The lens is accepted by the system's own shader compiler. */
     @Test @Config(qualifiers = PHONE) fun lensCompiles() { com.streamtube.app.ui.components.lensEffect(800f, 180f, 90f, 3f, true) }
+
+    /** Share asks for the moment, and the link says it. */
+    @Test @Config(qualifiers = PHONE) fun sharePhone() {
+        playing(); show("watch_share")
+        compose.onAllNodesWithText("Share").onFirst().performClick(); settle(1_500)
+        compose.onNodeWithText("Start at", substring = true).assertExists()
+        shotTop("share")
+        compose.onNodeWithText("Copy link").performClick(); settle(800)
+        val clip = compose.activity.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
+        org.junit.Assert.assertTrue(clip, Regex("https://youtu\\.be/[\\w-]{11}(\\?t=\\d+)?").matches(clip))
+    }
+    @Test @Config(qualifiers = PHONE) fun linksPhone() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { com.streamtube.app.ui.theme.StreamTubeTheme(c.settings.current) { androidx.compose.runtime.CompositionLocalProvider(com.streamtube.app.ui.LocalContainer provides c, com.streamtube.app.ui.LocalSettings provides c.settings.current) { com.streamtube.app.ui.LinkSetupPanel {} } } }
+        settle(1_500); shotTop("links")
+        compose.onNodeWithText("Give them to BBM-Tube").assertExists()
+    }
+    /** A panel lives in a window of its own: the topmost one is the picture. */
+    private fun shotTop(name: String) { compose.onAllNodes(androidx.compose.ui.test.isRoot()).let { it[it.fetchSemanticsNodes().size - 1] }.captureRoboImage("screenshots/size_$name.png") }
 
     @Test @Config(qualifiers = PHONE) fun watchPhone() { playing(); show("watch_phone") }
     @Test @Config(qualifiers = "w874dp-h402dp-land-420dpi") fun watchFullscreen() { playing(); show("watch_fullscreen") }

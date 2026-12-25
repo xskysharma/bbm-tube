@@ -113,6 +113,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -122,7 +123,11 @@ class ChannelViewModel(private val c: AppContainer, private val url: String) : V
     val details: StateFlow<ChannelDetails?> = _details.asStateFlow()
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
-    val subscribed = c.library.isSubscribed(url).stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    /** A page opened from an @name knows the channel's lasting address only once it has loaded; that one has a feed. */
+    private val lasting get() = _details.value?.url?.ifBlank { null } ?: url
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val subscribed = _details.flatMapLatest { d -> combine(c.library.isSubscribed(url), c.library.isSubscribed(d?.url?.ifBlank { null } ?: url)) { a, b -> a || b } }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val blocked = c.library.blocked.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val progress = c.library.progress.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val filter = combine(c.settings.settings, c.library.hiddenWatched(c.settings.settings)) { s, watched ->
@@ -156,7 +161,7 @@ class ChannelViewModel(private val c: AppContainer, private val url: String) : V
                 val d = c.youtube.channel(url)
                 _details.value = d
                 // Keep the stored avatar and name fresh for subscribed channels.
-                if (subscribed.value && d.avatar != null) c.db.subscriptions().setAvatar(url, d.avatar)
+                if (subscribed.value && d.avatar != null) c.db.subscriptions().setAvatar(lasting, d.avatar)
             } catch (e: Exception) {
                 _error.value = describe(e)
             }
@@ -170,7 +175,9 @@ class ChannelViewModel(private val c: AppContainer, private val url: String) : V
     fun toggleSubscribe() {
         val d = _details.value ?: return
         viewModelScope.launch {
-            c.engagement.subscribe(url, d.name, d.avatar, !subscribed.value)
+            val on = !subscribed.value
+            c.engagement.subscribe(lasting, d.name, d.avatar, on)
+            if (!on && url != lasting) c.engagement.subscribe(url, d.name, d.avatar, false)
         }
     }
 
@@ -328,7 +335,7 @@ private fun ChannelHeader(url: String, d: ChannelDetails, subscribed: Boolean, b
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { SubscribeButtonWide(subscribed, onSubscribe) }
                 Spacer(Modifier.width(8.dp))
-                com.streamtube.app.ui.components.BellButton(url, d.name)
+                com.streamtube.app.ui.components.BellButton(d.url.ifBlank { url }, d.name)
             }
         }
         if (blocked) Text(

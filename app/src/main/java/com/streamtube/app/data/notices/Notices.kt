@@ -46,11 +46,17 @@ class Notices(private val context: Context, private val db: AppDatabase, private
     val unread: Flow<Int> = db.notices().unread()
     private val tray get() = NotificationManagerCompat.from(context)
 
-    suspend fun read(id: String) { db.notices().read(id); tray.cancel(id, ID) }
+    suspend fun read(id: String) { db.notices().read(id); drop(id) }
     suspend fun readAll() { db.notices().readAll(); clearTray() }
-    suspend fun remove(id: String) { db.notices().delete(id); tray.cancel(id, ID) }
+    suspend fun remove(id: String) { db.notices().delete(id); drop(id) }
     suspend fun putBack(list: List<Notice>) = db.notices().upsertAll(list)
     suspend fun clear() { db.notices().clear(); clearTray() }
+
+    /** The heading over several new videos goes with the last of them. */
+    private fun drop(id: String) {
+        tray.cancel(id, ID)
+        runCatching { if (tray.activeNotifications.none { it.notification.group == VIDEOS && it.tag != VIDEOS && it.tag != id }) tray.cancel(VIDEOS, ID) }
+    }
 
     /** Only what lies in the shade by a name of ours: the player and running downloads stay. */
     private fun clearTray() {
@@ -143,12 +149,25 @@ class Notices(private val context: Context, private val db: AppDatabase, private
 
     /** From Settings: shows what a notification looks and sounds like now. False when Android holds it back. */
     fun test(): Boolean {
-        if (!allowed()) return false
         channels(context)
+        if (!shows(VIDEOS)) return false
         post("test", NotificationCompat.Builder(context, VIDEOS).setSmallIcon(R.drawable.ic_notification).setAutoCancel(true)
             .setContentTitle("BBM-Tube").setContentText("Notifications work").setSilent(quiet(settings.current)).setContentIntent(open(CENTRE, null)))
         return true
     }
+
+    fun quietNow() = quiet(settings.current)
+
+    /** Whether Android shows this kind: each has a switch of its own there. */
+    fun shows(channel: String): Boolean {
+        if (!allowed()) return false
+        val ch = tray.getNotificationChannel(channel) ?: return true
+        if (ch.importance == NotificationManager.IMPORTANCE_NONE) return false
+        return Build.VERSION.SDK_INT < 28 || ch.group?.let { tray.getNotificationChannelGroup(it)?.isBlocked } != true
+    }
+
+    /** The kinds that are switched off in Android's own settings. */
+    fun blockedKinds(): List<String> = listOfNotNull("New videos".takeUnless { shows(VIDEOS) }, "Finished downloads".takeUnless { shows(DONE) }, "App updates".takeUnless { shows(UPDATES) })
 
     fun allowed(): Boolean = tray.areNotificationsEnabled() &&
         (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)

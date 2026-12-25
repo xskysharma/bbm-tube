@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.streamtube.app.ui.components.capsule
 import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import kotlinx.coroutines.delay
@@ -59,6 +60,7 @@ fun TvBar(
 ) {
     val page = MaterialTheme.colorScheme.background
     val rim = MaterialTheme.colorScheme.onSurface
+    val glow = StreamTubeTheme.extra.glow
     val onEnd = (before + after).any { it.key == current }
     BoxWithConstraints(
         modifier.fillMaxWidth().height(edgeY + TvBarHeight + 14.dp)
@@ -75,10 +77,10 @@ fun TvBar(
         val kept = places.filterNot { (it.key == "downloads" && room < 872.dp) || (it.key == "history" && room < 790.dp) }
         Row(Modifier.padding(start = edgeX + TvBarGutter, end = edgeX + 24.dp, top = edgeY + 14.dp).fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
             com.streamtube.app.ui.components.AppLogo(Modifier.padding(end = 9.dp).semantics(mergeDescendants = true) { contentDescription = "BBM-Tube" })
-            before.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) }
+            Row(Modifier.capsule().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) { before.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) } }
             Spacer(Modifier.weight(1f))
             Row(
-                Modifier.clip(RoundedCornerShape(22.dp)).background(rim.copy(alpha = 0.08f)).border(1.dp, rim.copy(alpha = 0.10f), RoundedCornerShape(22.dp)).padding(4.dp),
+                Modifier.capsule().padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 kept.forEachIndexed { i, p ->
@@ -88,17 +90,17 @@ fun TvBar(
                     Box(
                         (if (chosen || (i == 0 && !onEnd && kept.none { it.key == current })) Modifier.focusRequester(here) else Modifier)
                             .onFocusChanged { focused = it.isFocused }.height(36.dp).clip(RoundedCornerShape(18.dp))
-                            .drawBehind { if (focused) drawRect(lit) else if (chosen) drawRect(rim.copy(alpha = 0.16f)) }
+                            .drawBehind { if (focused) drawRect(lit) else if (chosen) { drawRect(rim.copy(alpha = 0.15f)); drawRect(Brush.verticalGradient(listOf(glow.first().copy(alpha = 0.30f), androidx.compose.ui.graphics.Color.Transparent))) } }
                             .pressable(onClick = p.open, corner = 18.dp, highlight = false, ring = false)
                             .semantics { contentDescription = p.label; selected = chosen }.padding(horizontal = side),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(p.label, color = if (focused) MaterialTheme.colorScheme.background else rim.copy(alpha = if (chosen) 1f else 0.78f), fontSize = text, fontWeight = if (focused || chosen) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                        Text(p.label, color = if (focused) MaterialTheme.colorScheme.background else rim.copy(alpha = if (chosen) 1f else 0.9f), fontSize = text, fontWeight = if (focused || chosen) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
                     }
                 }
             }
             Spacer(Modifier.weight(1f))
-            after.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) }
+            Row(Modifier.capsule().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) { after.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) } }
             if (room >= 1000.dp) TvClock(Modifier.padding(start = 12.dp))
         }
     }
@@ -110,12 +112,15 @@ private fun TvBarIcon(place: TvPlace, chosen: Boolean, modifier: Modifier) {
     val grow by animateFloatAsState(if (focused) 1.1f else 1f, spring(dampingRatio = 0.6f, stiffness = 520f), label = "barIcon")
     val lit = MaterialTheme.colorScheme.onSurface
     val rim = MaterialTheme.colorScheme.onSurface
+    // The microphone is a bead of the accent's own light, as on the phone.
+    val bead = place.key == "voice"
+    val glow = StreamTubeTheme.extra.glow
     Box(
-        modifier.padding(horizontal = 2.dp).graphicsLayer { scaleX = grow; scaleY = grow }.onFocusChanged { focused = it.isFocused }.size(42.dp).clip(RoundedCornerShape(21.dp))
-            .drawBehind { if (focused) drawRect(lit) else drawRect(rim.copy(alpha = if (chosen) 0.2f else 0.07f)) }
+        modifier.padding(horizontal = 1.dp).graphicsLayer { scaleX = grow; scaleY = grow }.onFocusChanged { focused = it.isFocused }.size(40.dp).clip(RoundedCornerShape(20.dp))
+            .drawBehind { if (focused) drawRect(lit) else if (bead) drawRect(Brush.linearGradient(glow)) else if (chosen) drawRect(rim.copy(alpha = 0.2f)) }
             .pressable(onClick = place.open, corner = 21.dp, highlight = false, ring = false).semantics { contentDescription = place.label; selected = chosen },
         contentAlignment = Alignment.Center,
-    ) { Icon(place.icon, null, Modifier.size(22.dp), tint = if (focused) MaterialTheme.colorScheme.background else rim) }
+    ) { Icon(place.icon, null, Modifier.size(22.dp), tint = if (focused) MaterialTheme.colorScheme.background else if (bead) MaterialTheme.colorScheme.onPrimary else rim) }
 }
 
 @Composable

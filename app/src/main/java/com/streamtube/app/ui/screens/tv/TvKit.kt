@@ -93,7 +93,7 @@ fun TvPill(label: String, modifier: Modifier = Modifier, icon: ImageVector? = nu
         modifier.graphicsLayer { scaleX = grow; scaleY = grow }.onFocusChanged { focused = it.isFocused }.height(42.dp).defaultMinSize(minWidth = 42.dp).clip(shape)
             .drawBehind {
                 if (focused) drawRect(lit)
-                else if (chosen) drawRect(Brush.linearGradient(glow.map { it.copy(alpha = 0.34f) }))
+                else if (chosen) { drawRect(ink.copy(alpha = 0.18f)); drawRect(Brush.verticalGradient(listOf(glow.first().copy(alpha = 0.32f), androidx.compose.ui.graphics.Color.Transparent))) }
                 else drawRect(ink.copy(alpha = 0.09f))
             }
             .border(1.dp, ink.copy(alpha = if (focused) 0.6f else if (chosen) 0.3f else 0.12f), shape)
@@ -144,6 +144,7 @@ fun TvTile(woven: Int, label: String, detail: String?, modifier: Modifier = Modi
 fun TvMenu(entries: List<Triple<String, String, Int>>, open: String, onOpen: (String) -> Unit) {
     val lit = MaterialTheme.colorScheme.onSurface
     val glow = StreamTubeTheme.extra.glow
+    val ink = MaterialTheme.colorScheme.onSurface
     val here = remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(80); runCatching { here.requestFocus() } }
     androidx.compose.foundation.lazy.LazyColumn(
@@ -160,7 +161,7 @@ fun TvMenu(entries: List<Triple<String, String, Int>>, open: String, onOpen: (St
                 Modifier.then(if (key == open) Modifier.focusRequester(here) else Modifier).fillMaxWidth().onFocusChanged { focused = it.isFocused }.height(48.dp).clip(RoundedCornerShape(16.dp))
                     .drawBehind {
                         if (focused) drawRect(lit)
-                        else if (key == open) drawRect(Brush.horizontalGradient(glow.map { it.copy(alpha = 0.28f) }))
+                        else if (key == open) { drawRect(ink.copy(alpha = 0.13f)); drawRect(Brush.verticalGradient(listOf(glow.first().copy(alpha = 0.26f), androidx.compose.ui.graphics.Color.Transparent))) }
                     }
                     .pressable(onClick = { onOpen(key) }, corner = 16.dp, highlight = false, ring = false).semantics { selected = key == open }.padding(horizontal = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -178,12 +179,12 @@ fun TvMenu(entries: List<Triple<String, String, Int>>, open: String, onOpen: (St
 fun TvChannel(name: String, avatar: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val grow by animateFloatAsState(if (focused) 1.1f else 1f, spring(dampingRatio = 0.65f, stiffness = 480f), label = "tvChannel")
-    val glow = StreamTubeTheme.extra.glow
+    val lit = MaterialTheme.colorScheme.onSurface
     Column(
         modifier.graphicsLayer { scaleX = grow; scaleY = grow }.onFocusChanged { focused = it.isFocused }.width(86.dp).pressable(onClick = onClick, corner = 18.dp, highlight = false, ring = false).padding(vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(64.dp).clip(RoundedCornerShape(50)).then(if (focused) Modifier.background(Brush.linearGradient(glow)) else Modifier).padding(3.dp)) {
+        Box(Modifier.size(64.dp).clip(RoundedCornerShape(50)).then(if (focused) Modifier.background(lit) else Modifier).padding(3.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.background)) {
             com.streamtube.app.ui.components.Avatar(avatar, 58.dp, name = name)
         }
         Text(name, color = MaterialTheme.colorScheme.onBackground, fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp, start = 3.dp, end = 3.dp))

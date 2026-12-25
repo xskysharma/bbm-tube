@@ -1,6 +1,5 @@
 package com.streamtube.app.ui.components
 
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -13,17 +12,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.streamtube.app.ui.theme.StreamTubeTheme
-
-/** A fine ring just inside the main button, which fills with white as the video plays. [played] is read while drawing only. */
-fun Modifier.playRing(played: () -> Float): Modifier = drawWithCache {
-    val line = Stroke(2.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-    val inset = 3.6.dp.toPx()
-    val box = Size(size.width - inset * 2, size.height - inset * 2)
-    onDrawBehind {
-        val part = played().coerceIn(0f, 1f)
-        if (part > 0f) drawArc(Color.White.copy(alpha = 0.9f), -90f, 360f * part, false, Offset(inset, inset), box, style = line)
-    }
-}
 
 /**
  * Gives a pill or card body: light along its upper edge, shade along its lower one, and a second fine
