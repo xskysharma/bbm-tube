@@ -599,7 +599,7 @@ fun PlayerControls(
         // Error overlay.
         state.error?.let { err ->
             Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f)).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                val regional = listOf("available in your country", "available in your region", "blocked in your country", "blocked in your region", "geo-restricted").any { err.contains(it, ignoreCase = true) }
+                val regional = com.streamtube.app.player.BLOCKED_HERE in err || listOf("available in your country", "available in your region", "blocked in your country", "blocked in your region", "geo-restricted").any { err.contains(it, ignoreCase = true) }
                 val title = state.current?.title.orEmpty().trim()
                 if (regional && title.isNotBlank()) {
                     val recovery = com.streamtube.app.ui.LocalActions.current
@@ -609,11 +609,12 @@ fun PlayerControls(
                     }
                 } else Text(err, color = Color.White, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Spacer(Modifier.height(12.dp))
-                TextButton(onClick = { manager.retry() }) { Text("Retry", color = Color.White, fontWeight = FontWeight.SemiBold) }
-                if (com.streamtube.app.player.BLOCKED_HERE in err) {
-                    val actions = com.streamtube.app.ui.LocalActions.current
-                    state.current?.title?.takeIf { it.isNotBlank() }?.let { t -> TextButton(onClick = { actions.openSearch(t) }) { Text("Find other uploads", color = Color.White, fontWeight = FontWeight.SemiBold) } }
-                    TextButton(onClick = { actions.openSettings("network") }) { Text("Set up another route", color = Color.White, fontWeight = FontWeight.SemiBold) }
+                Row(horizontalArrangement = Arrangement.Center) {
+                    TextButton(onClick = { manager.retry() }) { Text("Retry", color = Color.White, fontWeight = FontWeight.SemiBold) }
+                    if (regional) {
+                        val actions = com.streamtube.app.ui.LocalActions.current
+                        TextButton(onClick = { actions.openSettings("network") }) { Text("Network settings", color = Color.White) }
+                    }
                 }
             }
         }
