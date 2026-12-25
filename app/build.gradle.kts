@@ -37,7 +37,7 @@ android {
         applicationId = "app.bbmtube.player"
         minSdk = 26
         targetSdk = 36
-        versionCode = 105
+        versionCode = 106
         versionName = "1.0.5"
         // Where in-app updates come from, as owner/name; it can also be set in the app (Settings › About).
         buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("xskysharma/bbm-tube")}\"")
@@ -69,8 +69,8 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".preview2"
-            versionNameSuffix = "-preview.2"
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
         }
         release {
             isMinifyEnabled = true
