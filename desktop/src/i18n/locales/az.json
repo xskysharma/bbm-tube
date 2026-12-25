@@ -1117,5 +1117,11 @@
   "Open YouTube links here": "YouTube linklərini burada aç",
   "Paste a link anywhere in this window with Ctrl+V, or drop it on the window. Web browsers keep YouTube links to themselves, so a click on one there does not open BBM-Tube.": "Linki Ctrl+V ilə bu pəncərənin istənilən yerinə yapışdırın və ya pəncərəyə atın. Brauzerlər YouTube linklərini özləri açır, ona görə orada klikləmək BBM-Tube-u açmır.",
   "Paste link": "Linki yapışdır",
-  "Follow on X (Twitter)": "X-də (Twitter) izləyin"
+  "Follow on X (Twitter)": "X-də (Twitter) izləyin",
+  "Clear glass": "Şəffaf şüşə",
+  "Focus mode": "Fokus rejimi",
+  "Hides counts, badges and the dot on the bell until you turn it off": "Söndürənə qədər sayları, nişanları və zəngdəki nöqtəni gizlədir",
+  "Reduce motion": "Hərəkəti azalt",
+  "Shows changes at once instead of gliding. On as well when the system asks for it": "Dəyişiklikləri sürüşmə olmadan dərhal göstərir. Sistem istədikdə də işləyir",
+  "See all": "Hamısına bax"
 }

@@ -1117,5 +1117,11 @@
   "Open YouTube links here": "YouTube-Links hier öffnen",
   "Paste a link anywhere in this window with Ctrl+V, or drop it on the window. Web browsers keep YouTube links to themselves, so a click on one there does not open BBM-Tube.": "Füge einen Link irgendwo in diesem Fenster mit Strg+V ein oder lege ihn auf dem Fenster ab. Webbrowser öffnen YouTube-Links selbst, daher öffnet ein Klick dort nicht BBM-Tube.",
   "Paste link": "Link einfügen",
-  "Follow on X (Twitter)": "Auf X (Twitter) folgen"
+  "Follow on X (Twitter)": "Auf X (Twitter) folgen",
+  "Clear glass": "Klares Glas",
+  "Focus mode": "Fokusmodus",
+  "Hides counts, badges and the dot on the bell until you turn it off": "Blendet Zahlen, Marken und den Punkt an der Glocke aus, bis du ihn ausschaltest",
+  "Reduce motion": "Bewegung reduzieren",
+  "Shows changes at once instead of gliding. On as well when the system asks for it": "Zeigt Änderungen sofort statt gleitend. Gilt auch, wenn das System es verlangt",
+  "See all": "Alle ansehen"
 }

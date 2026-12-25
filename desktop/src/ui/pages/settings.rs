@@ -389,21 +389,10 @@ fn stacked_row(title: &str, desc: &str, control: impl IntoElement, cx: &App) -> 
 }
 
 fn switch(id: &'static str, on: bool, set: fn(&mut Settings, bool), cx: &App) -> impl IntoElement {
-    let p = pal(cx);
-    div()
-        .id(id)
-        .flex_none()
-        .relative()
-        .w(rems(3.125))
-        .h(rems(1.75))
-        .rounded_full()
-        .cursor_pointer()
-        .map(|d| if on { d.bg(p.sheen()) } else { d.bg(p.text.opacity(if p.dark { 0.24 } else { 0.22 })) })
-        .child(div().absolute().top(rems(0.1875)).left(if on { rems(1.375) } else { rems(0.1875) }).w(rems(1.5625)).h(rems(1.375)).rounded_full().bg(white()).shadow_md())
-        .on_click(move |_, window, cx| {
-            store::update_settings(|s| set(s, !on));
-            after_change(id, window, cx);
-        })
+    liquid::knob(on, 1., cx).id(id).cursor_pointer().on_click(move |_, window, cx| {
+        store::update_settings(|s| set(s, !on));
+        after_change(id, window, cx);
+    })
 }
 
 /// Inline segmented control, for settings with a few (3 or fewer) options.
@@ -841,6 +830,8 @@ impl SettingsPage {
                 segmented("glass-look", &[("clear".to_string(), "Clear"), ("balanced".to_string(), "Balanced"), ("solid".to_string(), "Deep")], s.glass_look.clone(), |s, v| s.glass_look = v, cx),
                 cx,
             )))
+            .child(row("Focus mode", "Hides counts, badges and the dot on the bell until you turn it off", switch("focus-mode", s.focus_mode, |s, v| s.focus_mode = v, cx), cx))
+            .child(row("Reduce motion", "Shows changes at once instead of gliding. On as well when the system asks for it", switch("reduce-motion", s.reduce_motion, |s, v| s.reduce_motion = v, cx), cx))
             .child(row("Accent color", "Switches, highlights, progress and the seek bar", accent_swatches(s.accent, cx), cx))
             .child(row("Start page", "", self.choice("start", &[("home".to_string(), "Home"), ("subscriptions".to_string(), "Subscriptions"), ("history".to_string(), "History")], s.start_page.clone(), |s, v| s.start_page = v, cx), cx))
             .child(row(

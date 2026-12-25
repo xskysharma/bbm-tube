@@ -1117,5 +1117,11 @@
   "Open YouTube links here": "在這裡開啟 YouTube 連結",
   "Paste a link anywhere in this window with Ctrl+V, or drop it on the window. Web browsers keep YouTube links to themselves, so a click on one there does not open BBM-Tube.": "在此視窗任意位置按 Ctrl+V 貼上連結，或將連結拖放到視窗上。瀏覽器會自行開啟 YouTube 連結，因此在瀏覽器中點擊不會開啟 BBM-Tube。",
   "Paste link": "貼上連結",
-  "Follow on X (Twitter)": "在 X（Twitter）上追蹤"
+  "Follow on X (Twitter)": "在 X（Twitter）上追蹤",
+  "Clear glass": "通透玻璃",
+  "Focus mode": "專注模式",
+  "Hides counts, badges and the dot on the bell until you turn it off": "隱藏數字、標記和鈴鐺上的圓點，直到您關閉它",
+  "Reduce motion": "減少動態效果",
+  "Shows changes at once instead of gliding. On as well when the system asks for it": "直接顯示變化，不再滑動。系統要求時同樣生效",
+  "See all": "查看全部"
 }

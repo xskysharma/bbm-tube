@@ -112,7 +112,7 @@ pub fn paste_link(window: &mut Window, cx: &mut App) {
 /// dragged across it.
 pub(super) fn drop_layer(shell: &Entity<Shell>, cx: &App) -> AnyElement {
     let p = pal(cx);
-    let done = shell.clone();
+    let (done, left) = (shell.clone(), shell.clone());
     div()
         .id("drop-layer")
         .absolute()
@@ -122,6 +122,7 @@ pub(super) fn drop_layer(shell: &Entity<Shell>, cx: &App) -> AnyElement {
         .items_center()
         .justify_center()
         .bg(black().opacity(0.45))
+        .on_file_drop_exit(move |_, _, cx| left.update(cx, |s, cx| s.end_drop(cx)))
         .on_drop(move |paths: &ExternalPaths, window, cx| {
             done.update(cx, |s, cx| s.end_drop(cx));
             let link = dropped_link(paths.paths());
@@ -142,6 +143,8 @@ pub(super) fn drop_layer(shell: &Entity<Shell>, cx: &App) -> AnyElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // GPUI has a `test` attribute too
+    use std::prelude::v1::test;
 
     fn route(link: &str) -> Option<Route> {
         route_from_link(&youtube_link(link)?)

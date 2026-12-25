@@ -47,9 +47,43 @@ fn distinct(c: Hsla, grounds: &[Hsla], towards: Hsla, least: f32) -> Hsla {
     out
 }
 
+/// The brightest grey (in the dark theme) or the darkest (in the light one) that the picture
+/// behind the sidebar's glass may have, so that every text on it stays readable.
+pub fn glass_limit(dark: bool) -> Hsla {
+    hsla(0., 0., if dark { 0.36 } else { 0.68 }, 1.)
+}
+
+/// A colour of that picture, brought within the limit.
+pub fn within_glass([mut r, mut g, mut b]: [f32; 3], dark: bool) -> [f32; 3] {
+    let limit = luminance(glass_limit(dark));
+    for _ in 0..80 {
+        let l = luminance(Rgba { r, g, b, a: 1. }.into());
+        if if dark { l <= limit } else { l >= limit } {
+            break;
+        }
+        let step = |v: f32| if dark { v * 0.95 } else { v + (1. - v) * 0.05 };
+        (r, g, b) = (step(r), step(g), step(b));
+    }
+    [r, g, b]
+}
+
+/// How much of the glass's own colour lies over the picture.
+pub fn veil_strength(look: &str) -> f32 {
+    match look {
+        "clear" => VEIL_CLEAR,
+        "solid" => 0.82,
+        _ => 0.54,
+    }
+}
+const VEIL_CLEAR: f32 = 0.38;
+
 fn edge(color: Hsla, x: f32, y: f32) -> BoxShadow {
     BoxShadow { color, offset: point(px(x), px(y)), blur_radius: px(0.), spread_radius: px(0.), inset: true }
 }
+
+/// The lower edge of the white pill, and what is written on it.
+const PILL_LOW: Hsla = Hsla { h: 0., s: 0., l: 0.93, a: 1. };
+pub(super) const PILL_TEXT: Hsla = Hsla { h: 0., s: 0., l: 0.07, a: 1. };
 
 fn soft(color: Hsla, y: f32, blur: f32, spread: f32) -> BoxShadow {
     BoxShadow { color, offset: point(px(0.), px(y)), blur_radius: px(blur), spread_radius: px(spread), inset: false }
@@ -96,6 +130,34 @@ impl Pal {
         d.bg(self.glass_body(if self.light == 0. { 1. } else { 0.93 })).border_1().border_color(self.rim()).shadow(self.depth(true))
     }
 
+    /// The glass's own colour over the picture behind it.
+    pub(super) fn veil<E: Styled>(&self, d: E) -> E {
+        d.bg(self.glass_body(1.))
+    }
+
+    /// The light on that glass, which does not fade with its colour.
+    pub(super) fn veil_rim<E: Styled>(&self, d: E) -> E {
+        let mut rim = self.depth(false);
+        rim.truncate(2);
+        d.shadow(rim)
+    }
+
+    /// The solid mark of the chosen place in the sidebar, with dark writing in both themes.
+    pub(super) fn pill<E: Styled>(&self, d: E) -> E {
+        d.bg(linear_gradient(180., linear_color_stop(white(), 0.), linear_color_stop(PILL_LOW, 1.)))
+            .shadow(vec![soft(black().opacity(if self.dark { 0.35 } else { 0.16 }), 3., 10., -2.), edge(white(), 0., 1.)])
+    }
+
+    /// The icon on it: the accent, dark enough to see.
+    pub(super) fn pill_tint(&self) -> Hsla {
+        distinct(self.accent, &[PILL_LOW], black(), 3.1)
+    }
+
+    /// For a pane over a page that holds small text of its own.
+    pub(super) fn denser<E: Styled>(&self, d: E) -> E {
+        d.bg(self.glass_body(if self.light == 0. { 1. } else { 0.975 }))
+    }
+
     /// The mark of the chosen place: a neutral lens with a breath of the accent.
     pub fn lens<E: Styled>(&self, d: E) -> E {
         let [top, low] = self.lens_colors();
@@ -105,7 +167,7 @@ impl Pal {
 
     pub fn lens_colors(&self) -> [Hsla; 2] {
         let ink = self.ink().opacity(if self.dark { 0.12 } else { 0.055 });
-        [over(self.accent.opacity(if self.dark { 0.20 } else { 0.24 }), ink), over(self.accent.opacity(if self.dark { 0. } else { 0.06 }), ink)]
+        [over(self.accent.opacity(if self.dark { 0.16 * (1. - 0.8 * luminance(self.accent)) } else { 0.24 }), ink), over(self.accent.opacity(if self.dark { 0. } else { 0.06 }), ink)]
     }
 
     /// A bead of the accent's own light: the microphone, and nothing else but what matters most.
@@ -133,6 +195,11 @@ impl Pal {
         let base: Hsla = if self.dark { rgb(0x15161b).into() } else { rgb(0xf7f7fa).into() };
         let pages = if self.light == 0. { vec![self.bg] } else { vec![self.bg, lit(self.bg), lit(self.glow)] };
         let mut out = Vec::new();
+        if self.light > 0. {
+            // the sidebar over its picture, at the clearest
+            let veil = over(base.opacity(VEIL_CLEAR), glass_limit(self.dark));
+            out.extend([veil, over(white().opacity(VEIL_CLEAR * if self.dark { 0.08 } else { 0.55 }), veil)]);
+        }
         for page in pages {
             let card = over(self.surface, page);
             let pane = over(base.opacity(if self.light == 0. { 1. } else { 0.60 }), page);
@@ -141,6 +208,12 @@ impl Pal {
             out.extend([page, card, pane, over(white().opacity(if self.dark { 0.08 } else { 0.55 }), pane), sheet, bright, over(self.chip, page), over(self.chip, sheet)]);
         }
         out
+    }
+
+    /// Whether the main text is easy to read on everything, chosen and hovered places included.
+    pub(super) fn clear(&self) -> bool {
+        let [top, low] = self.lens_colors();
+        self.grounds().into_iter().all(|g| [top, low, self.hover].into_iter().all(|on| contrast(self.text, over(on, g)) >= 4.55))
     }
 
     /// Settles the colours of text once all others are known.
@@ -217,6 +290,43 @@ pub fn glass_tile(name: &str, size: f32, cx: &App) -> Div {
         .child(icon(name).size(rems(size * 0.46)).text_color(p.text))
 }
 
+/// A switch that slides and changes colour once, then rests. `k` is its size, 1 in the settings.
+pub fn knob(on: bool, k: f32, cx: &App) -> Div {
+    let p = pal(cx);
+    let glide = |to: f32| SpringAnimation::new(SpringConfig::new(700., 48., 1.)).to(to).with_epsilon(0.004);
+    let to = if on { 1. } else { 0. };
+    div()
+        .relative()
+        .flex_none()
+        .w(rems(3.125 * k))
+        .h(rems(1.75 * k))
+        .rounded_full()
+        .bg(p.text.opacity(if p.dark { 0.24 } else { 0.22 }))
+        .child(div().absolute().inset_0().rounded_full().bg(p.sheen()).with_spring("on", glide(to), |d, v| d.opacity(v.clamp(0., 1.))))
+        .child(
+            div()
+                .absolute()
+                .top(rems(0.1875 * k))
+                .w(rems(1.5625 * k))
+                .h(rems(1.375 * k))
+                .rounded_full()
+                .bg(white())
+                .shadow_md()
+                .with_spring("knob", glide(to), move |d, v| d.left(rems((0.1875 + 1.1875 * v) * k))),
+        )
+}
+
+/// A part of a page that has just been opened: it rises into place, `nth` after the first.
+/// It runs once; a page that stays open does not repeat it.
+pub fn arrive(el: Div, id: impl Into<SharedString>, nth: u64) -> impl IntoElement {
+    let (wait, run) = (30. * nth as f32, 220.);
+    let whole = wait + run;
+    el.relative().with_animation(id.into(), Animation::new(std::time::Duration::from_millis(whole as u64)), move |d, k| {
+        let k = ease_out_quint()(((k * whole - wait) / run).clamp(0., 1.));
+        d.opacity(k).top(px(8. * (1. - k)))
+    })
+}
+
 /// The round button of the microphone.
 pub fn voice_bead(id: &'static str, size: f32, cx: &App) -> Stateful<Div> {
     let p = pal(cx);
@@ -230,6 +340,8 @@ pub fn voice_bead(id: &'static str, size: f32, cx: &App) -> Stateful<Div> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // GPUI has a `test` attribute too
+    use std::prelude::v1::test;
 
     fn every_look(mut f: impl FnMut(&Pal, String)) {
         for dark in [true, false] {
@@ -253,8 +365,9 @@ mod tests {
                     assert!(contrast(c, g) >= 4.5, "{what} on {g:?}: {} ({name})", contrast(c, g));
                 }
                 for (what, on) in [("lens", p.lens_colors()[0]), ("lens", p.lens_colors()[1]), ("hover", p.hover)] {
-                    assert!(contrast(p.text, over(on, g)) >= 4.5, "text on {what}: {} ({name})", contrast(p.text, over(on, g)));
+                    assert!(contrast(p.text, over(on, g)) >= 4.5, "text on {what} over {:?}: {} ({name})", Rgba::from(g), contrast(p.text, over(on, g)));
                 }
+                assert!(contrast(PILL_TEXT, PILL_LOW) >= 4.5 && contrast(p.pill_tint(), PILL_LOW) >= 3., "white pill ({name})");
                 assert!(contrast(p.tint, over(p.lens_colors()[0], g)) >= 3., "icon on lens ({name})");
             }
         });

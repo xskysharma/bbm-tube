@@ -2,8 +2,10 @@
 use super::pages::*;
 mod links;
 mod notices;
+mod side;
 pub use links::{open_link, open_share_menu, paste_link};
 pub use notices::{notify_page, open_notice};
+pub use side::set_first_card;
 use crate::i18n::{t, tf};
 use super::*;
 use crate::api::innertube;
@@ -70,13 +72,15 @@ pub struct UiState {
 impl Global for UiState {}
 
 const COLLAPSED_SIDEBAR_WIDTH: f32 = 88.0;
+/// The full menu's, in rem
+const SIDEBAR_REMS: f32 = 16.25;
 /// youtube.com's menu breakpoints: narrower than the first, the menu shrinks to the rail;
 /// narrower than the second it is hidden. Either way the menu button then slides the
 /// full menu over the page, as it does on watch pages.
 const RAIL_BELOW: f32 = 1000.0;
-const NO_SIDEBAR_BELOW: f32 = 760.0;
+pub(crate) const NO_SIDEBAR_BELOW: f32 = 760.0;
 /// What a page keeps free at its foot for the bar of a narrow window.
-const BAR_ROOM: f32 = liquid::BAR_HEIGHT + 2. * liquid::GAP;
+pub(crate) const BAR_ROOM: f32 = liquid::BAR_HEIGHT + 2. * liquid::GAP;
 /// Height of the capsules in the top bar, in rem.
 pub(crate) const CAPSULE: f32 = 2.625;
 pub const TAB_BAR_HEIGHT: f32 = 38.0;
@@ -1701,6 +1705,8 @@ pub struct AppView {
     drawer_open: bool,
     /// the bar's lens: the place it left and the one it is at
     bar_lens: (usize, usize),
+    /// what moves in the sidebar
+    side: side::Side,
     /// sidebar subscriptions list: all channels instead of the first few
     subs_expanded: bool,
     /// downloads dropdown under the topbar button
@@ -2130,6 +2136,7 @@ impl AppView {
             rebuild_page: false,
             drawer_open: false,
             bar_lens: (0, 0),
+            side: Default::default(),
             subs_expanded: false,
             dl_panel: false,
             notices: None,
@@ -3992,6 +3999,11 @@ impl AppView {
     // ───── keyboard ─────
 
     fn capture_fullscreen_escape(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let typing = self.search.read(cx).focus_handle(cx).is_focused(window) || self.dialog_input.read(cx).focus_handle(cx).is_focused(window);
+        if !ev.keystroke.modifiers.modified() && self.fly_key(&ev.keystroke.key, typing, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if ev.keystroke.key == "escape"
             && cx.global::<UiState>().fullscreen
             && !self.dl_panel
@@ -4792,35 +4804,57 @@ impl AppView {
     }
 
     /// The full menu, or the compact rail of the main destinations.
-    fn render_sidebar(&mut self, full: bool, over_page: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn render_sidebar(&mut self, full: bool, over_page: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        use side::{FlyKind, fly_arrow, side_icon, side_text};
+        use std::cell::Cell;
+        let rem = f32::from(window.rem_size());
+        // where the next row begins, and where the chosen one does
+        let (at, chosen) = (Cell::new(0.), Cell::new(None));
         let p = pal(cx);
         let route = self.route.clone();
         let s = store::settings_snapshot();
         if !full {
             // compact rail
-            let rail = |id: &'static str, ic: &'static str, label: &'static str, r: Route, active: bool, cx: &mut Context<Self>| {
+            const TALL: f32 = 60.;
+            at.set(6.);
+            let rail = |id: &'static str, ic: &'static str, label: &'static str, r: Route, active: bool, fly: Option<FlyKind>, cx: &mut Context<Self>| {
+                let y = at.get();
+                at.set(y + TALL + 4.);
+                if active {
+                    chosen.set(Some(y));
+                }
                 Self::bind_sidebar_nav(
                     div()
                         .id(id)
+                        .relative()
                         .flex()
+                        .flex_none()
                         .flex_col()
                         .items_center()
+                        .justify_center()
                         .gap_1()
-                        .py_2p5()
+                        .h(px(TALL))
                         .w_full()
                         .px_1()
-                        .rounded(px(liquid::LENS_RADIUS + 4.))
                         .cursor_pointer()
-                        .when(active, |d| p.lens(d))
-                        .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
-                        .child(icon(ic).size(rems(1.375)).text_color(if active { p.tint } else { p.text }))
-                        .child(div().w_full().truncate().text_center().text_size(px(11.)).text_color(p.text).font_weight(if active { FontWeight::BOLD } else { FontWeight::MEDIUM }).child(t(label))),
+                        .on_hover(cx.listener(move |this, over: &bool, window, cx| this.hover_row(y, *over, fly, window, cx)))
+                        .child(side_icon(ic, px(22.), active, &p))
+                        .child(side_text(div().w_full().truncate().text_center().text_size(px(11.)).font_weight(if active { FontWeight::BOLD } else { FontWeight::MEDIUM }).child(t(label)), active, &p)),
                     r,
                     None,
                     cx,
                 )
             };
+            let rows = vec![
+                Some(rail("r-home", "house", "Home", Route::Home, route == Route::Home, None, cx)),
+                (!s.hide_shorts).then(|| rail("r-shorts", "zap", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), None, cx)),
+                Some(rail("r-subs", "tv", "Subscriptions", Route::Subscriptions, route == Route::Subscriptions, Some(FlyKind::Subscriptions), cx)),
+                Some(rail("r-you", "circle-user", "You", Route::Library, route == Route::Library, Some(FlyKind::You), cx)),
+                Some(rail("r-dl", "download", "Downloads", Route::Downloads, route == Route::Downloads, None, cx)),
+            ];
+            let pills = self.render_pills(false, chosen.get(), 6., TALL, cx);
             let rail = div()
+                .relative()
                 .flex()
                 .flex_col()
                 .gap_1()
@@ -4829,73 +4863,85 @@ impl AppView {
                 .h_full()
                 .rounded(px(liquid::PANE_RADIUS))
                 .map(|d| p.pane(d, true))
-                .child(rail("r-home", "house", "Home", Route::Home, route == Route::Home, cx))
-                .when(!s.hide_shorts, |d| d.child(rail("r-shorts", "zap", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)))
-                .child(rail("r-subs", "tv", "Subscriptions", Route::Subscriptions, route == Route::Subscriptions, cx))
-                .child(rail("r-you", "circle-user", "You", Route::Library, route == Route::Library, cx))
-                .child(rail("r-dl", "download", "Downloads", Route::Downloads, route == Route::Downloads, cx))
+                .children(self.render_behind(liquid::PANE_RADIUS, cx))
+                .children(pills)
+                .children(rows.into_iter().flatten())
                 .child(div().flex_1())
                 .child(div().flex().flex_none().justify_center().pb_2().child(liquid::voice_bead("r-voice", 3., cx).on_click(|_, window, cx| window.defer(cx, open_voice))));
             return div().flex_none().h_full().pl(px(liquid::GAP)).pb(px(liquid::GAP)).child(rail).into_any_element();
         }
         // one row: icon (or avatar) + label, YouTube-like density
-        let row = |id: SharedString, lead: AnyElement, label: String, active: bool| {
+        const ROW: f32 = 2.625;
+        at.set(rem * 0.625);
+        let row = |id: SharedString, lead: AnyElement, label: String, active: bool, fly: Option<FlyKind>, cx: &mut Context<Self>| {
+            let y = at.get();
+            at.set(y + rem * ROW);
+            if active {
+                chosen.set(Some(y));
+            }
             div()
                 .id(id)
+                .relative()
                 .flex()
                 .flex_none()
                 .items_center()
                 .gap_3()
                 .pl_2()
                 .pr_3()
-                .h(rems(2.625))
+                .h(rems(ROW))
                 .rounded(px(liquid::LENS_RADIUS))
                 .cursor_pointer()
                 .text_size(rems(0.9375))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(p.text)
-                .when(active, |d| p.lens(d).font_weight(FontWeight::BOLD))
-                .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
+                .font_weight(if active { FontWeight::BOLD } else { FontWeight::MEDIUM })
+                .on_hover(cx.listener(move |this, over: &bool, window, cx| this.hover_row(y, *over, fly, window, cx)))
                 .child(div().flex().flex_none().items_center().justify_center().size(rems(1.875)).child(lead))
-                .child(div().flex_1().min_w_0().truncate().child(label))
+                .child(side_text(div().flex_1().min_w_0().truncate().child(label), active, &p))
+                .when_some(fly.filter(|_| !over_page), |d, kind| d.child(fly_arrow(kind, y, active, cx)))
         };
-        let ic = |name: &str, active: bool| -> AnyElement { icon(liquid::line_icon(name)).size(rems(1.25)).text_color(if active { p.tint } else { p.text }).into_any_element() };
+        let ic = |name: &str, active: bool| side_icon(liquid::line_icon(name), rems(1.25), active, &p);
         let entry = |id: &'static str, name: &'static str, label: &str, r: Route, active: bool, cx: &mut Context<Self>| {
-            Self::bind_sidebar_nav(row(id.into(), ic(name, active), t(label).to_string(), active), r, None, cx)
+            Self::bind_sidebar_nav(row(id.into(), ic(name, active), t(label).to_string(), active, (name == "subscriptions").then_some(FlyKind::Subscriptions), cx), r, None, cx)
         };
+        const HEADING: f32 = 2.25;
         let heading = |title: &str| {
+            at.set(at.get() + rem * HEADING);
             div()
+                .relative()
                 .flex()
+                .flex_none()
                 .items_center()
                 .gap_1()
                 .px_3()
-                .pt_1()
-                .pb_1()
+                .h(rems(HEADING))
                 .text_size(rems(0.8125))
                 .font_weight(FontWeight::BOLD)
                 .text_color(p.text2)
                 .child(t(title).to_string())
         };
-        let sep = || div().flex_none().mx_3().my_2p5().h(px(1.)).bg(p.border);
+        let sep = || {
+            at.set(at.get() + rem * 1.25 + 1.);
+            div().flex_none().mx_3().my_2p5().h(px(1.)).bg(p.border)
+        };
 
         let mut col = div()
-            .id("sidebar")
             .flex()
             .flex_col()
             .flex_none()
             .w_full()
-            .flex_1()
-            .min_h_0()
             .px_2p5()
             .pt_2p5()
             .pb_4()
-            .overflow_y_scroll()
             .child(entry("s-home", "home", "Home", Route::Home, route == Route::Home, cx))
             .when(!s.hide_shorts, |d| d.child(entry("s-shorts", "shorts", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)))
             .child(entry("s-subs", "subscriptions", "Subscriptions", Route::Subscriptions, route == Route::Subscriptions, cx))
             .child(sep())
             .child(Self::bind_sidebar_nav(
-                heading("You").id("s-you").cursor_pointer().rounded_lg().h(rems(2.375)).hover(move |s| s.bg(p.hover)).child(icon("chevron-right").size_4().text_color(p.text2)),
+                {
+                    let y = at.get();
+                    heading("You").id("s-you").cursor_pointer().pr_3().justify_between().rounded(px(liquid::LENS_RADIUS)).hover(move |s| s.text_color(p.text)).when(!over_page, |d| {
+                        d.on_hover(cx.listener(move |this, over: &bool, window, cx| this.hover_fly_only(y, *over, FlyKind::You, window, cx))).child(fly_arrow(FlyKind::You, y, false, cx))
+                    })
+                },
                 Route::Library,
                 None,
                 cx,
@@ -4920,7 +4966,7 @@ impl AppView {
             };
             let active = route == target;
             col = col.child(Self::bind_sidebar_nav(
-                row(SharedString::from(format!("s-lp-{}", pl.id)), ic(name, active), t(&pl.name).to_string(), active),
+                row(SharedString::from(format!("s-lp-{}", pl.id)), ic(name, active), t(&pl.name).to_string(), active, None, cx),
                 target,
                 None,
                 cx,
@@ -4939,6 +4985,7 @@ impl AppView {
                 div()
                     .flex()
                     .items_center()
+                    .flex_none()
                     .justify_between()
                     .pr_1()
                     .child(heading("Subscriptions"))
@@ -4963,7 +5010,7 @@ impl AppView {
                 let cid = sub.channel_id.clone();
                 let active = route == Route::Channel(cid.clone());
                 col = col.child(Self::bind_sidebar_nav(
-                    row(SharedString::from(format!("s-sub-{}", sub.channel_id)), avatar(sub.avatar.as_deref(), px(24.), &sub.name, cx), sub.name.clone(), active),
+                    row(SharedString::from(format!("s-sub-{}", sub.channel_id)), avatar(sub.avatar.as_deref(), px(24.), &sub.name, cx), sub.name.clone(), active, None, cx),
                     Route::Channel(cid.clone()),
                     Some((cid, sub.name.clone())),
                     cx,
@@ -4977,6 +5024,8 @@ impl AppView {
                         icon(if expanded { "chevron-up" } else { "chevron-down" }).size_5().text_color(p.text).into_any_element(),
                         if expanded { t("Show fewer").into() } else { tf!("Show {0} more", subs.len() - SHOWN) },
                         false,
+                        None,
+                        cx,
                     )
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.subs_expanded ^= true;
@@ -4991,7 +5040,7 @@ impl AppView {
             for (i, (name, _)) in innertube::EXPLORE.iter().enumerate() {
                 let active = route == Route::Explore(i);
                 col = col.child(Self::bind_sidebar_nav(
-                    row(SharedString::from(format!("s-ex-{i}")), ic(icons.get(i).copied().unwrap_or("trending"), active), t(name).to_string(), active),
+                    row(SharedString::from(format!("s-ex-{i}")), ic(icons.get(i).copied().unwrap_or("trending"), active), t(name).to_string(), active, None, cx),
                     Route::Explore(i),
                     None,
                     cx,
@@ -5001,7 +5050,15 @@ impl AppView {
         col = col
             .child(sep())
             .child(entry("s-set", "settings", "Settings", Route::Settings, route == Route::Settings, cx));
-        // always in view, whatever the list above is scrolled to: search and voice in one capsule
+        let pills = self.render_pills(true, chosen.get(), rem * 0.625, rem * ROW, cx);
+        // a low window keeps its room for the places
+        let quick = self.render_quick(cx);
+        let tall = window.viewport_size().height >= px(rem * 42.);
+        let mut quick = Some(quick);
+        if !tall {
+            col = col.child(sep()).children(quick.take());
+        }
+        // always in view, whatever the list above is scrolled to: the quick switches, and search and voice in one capsule
         let ask = div()
             .flex()
             .flex_none()
@@ -5039,8 +5096,25 @@ impl AppView {
                 window.defer(cx, open_voice);
                 cx.notify();
             })));
-        let pane = div().flex().flex_col().w(rems(16.25)).h_full().rounded(px(liquid::PANE_RADIUS)).overflow_hidden().map(|d| if over_page { p.float(d) } else { p.pane(d, true) });
-        div().flex_none().h_full().pl(px(liquid::GAP)).pb(px(liquid::GAP)).child(pane.child(col).child(ask)).into_any_element()
+        let pane = div().relative().flex().flex_col().w(rems(SIDEBAR_REMS)).h_full().rounded(px(liquid::PANE_RADIUS)).overflow_hidden().map(|d| if over_page { p.float(d) } else { p.pane(d, true) });
+        div().flex_none().h_full().pl(px(liquid::GAP)).pb(px(liquid::GAP)).child(
+                pane.children(self.render_behind(liquid::PANE_RADIUS, cx))
+                    .child(
+                        div()
+                            .id("sidebar")
+                            .flex()
+                            .flex_col()
+                            .w_full()
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.side.scroll)
+                            // the pills lie under the rows and scroll with them
+                            .child(div().relative().flex_none().w_full().children(pills).child(col)),
+                    )
+                    .children(quick.map(|q| div().flex_none().mx_2p5().pt_2().border_t_1().border_color(p.border).child(q)))
+                    .child(ask),
+            ).into_any_element()
     }
 
     /// The sidebar as a slide-over (watch pages and narrow windows).
@@ -5048,7 +5122,7 @@ impl AppView {
         if !self.drawer_open || !self.menu_is_drawer(window) {
             return None;
         }
-        let side = self.render_sidebar(true, true, cx);
+        let side = self.render_sidebar(true, true, window, cx);
         Some(
             div()
                 .absolute()
@@ -5995,14 +6069,16 @@ impl Render for AppView {
                 .h_0(),
             )
             .child(
-                // each newly shown page fades in; the animation stops after 160 ms
+                // each newly shown page fades in and rises into place; it stops after 220 ms
                 div()
+                    .relative()
                     .size_full()
                     .child(self.page.clone().cached(StyleRefinement::default().size_full()))
                     .with_animation(
                         SharedString::from(format!("page-in-{}", self.page.entity_id())),
-                        Animation::new(std::time::Duration::from_millis(160)).with_easing(ease_out_quint()),
-                        |d, t| d.opacity(0.35 + 0.65 * t),
+                        Animation::new(std::time::Duration::from_millis(220)).with_easing(ease_out_quint()),
+                        // the player is drawn above its page and would not rise with it
+                        move |d, t| d.opacity(0.2 + 0.8 * t).when(!is_watch && !is_shorts, |d| d.top(px(8. * (1. - t)))),
                     ),
             )
             // youtube.com's thin bar across the top while a page opens: it runs to the
@@ -6032,7 +6108,7 @@ impl Render for AppView {
                 // on watch pages and very narrow windows the menu is only the drawer (like YouTube)
                 None
             } else {
-                Some(self.render_sidebar(ui.sidebar_open && vp.width >= px(RAIL_BELOW), false, cx))
+                Some(self.render_sidebar(ui.sidebar_open && vp.width >= px(RAIL_BELOW), false, window, cx))
             };
             let incognito_banner = crate::incognito::active().then(|| {
                 div()
@@ -6065,6 +6141,12 @@ impl Render for AppView {
                             .on_click(|_, _, cx| set_incognito(false, cx)),
                     )
             });
+            let full = ui.sidebar_open && vp.width >= px(RAIL_BELOW);
+            if sidebar.is_none() {
+                self.side.fly = None;
+            }
+            let left = liquid::GAP + if full { f32::from(window.rem_size()) * SIDEBAR_REMS } else { COLLAPSED_SIDEBAR_WIDTH };
+            let fly = self.render_fly(left, full, window, cx);
             root = root.child(self.render_topbar(window, cx)).children(self.render_tabs(cx)).children(incognito_banner).child(
                 div()
                     .flex()
@@ -6075,7 +6157,8 @@ impl Render for AppView {
                     // a Short is drawn above the page, so it ends where the bar begins
                     .when(has_bar && is_shorts, |d| d.pb(px(BAR_ROOM)))
                     .child(page_area.flex_1().min_w_0().h_full())
-                    .when(has_bar, |d| d.child(self.render_bottom_bar(cx))),
+                    .when(has_bar, |d| d.child(self.render_bottom_bar(cx)))
+                    .children(fly),
             );
             // Shorts keep their own player
             if super::music::on(cx) && !is_shorts {

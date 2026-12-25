@@ -46,8 +46,9 @@ pub fn notify_page(route: &Route, cx: &mut App) {
 }
 
 /// A number in the corner of a button.
-pub(super) fn badge(n: usize, cx: &App) -> Div {
+pub(super) fn badge(n: usize, cx: &App) -> impl IntoElement + use<> {
     let p = pal(cx);
+    let shown = !store::settings_snapshot().focus_mode;
     div()
         .absolute()
         .top(px(1.))
@@ -64,6 +65,7 @@ pub(super) fn badge(n: usize, cx: &App) -> Div {
         .font_weight(FontWeight::BOLD)
         .text_color(p.on_accent)
         .child(if n > 99 { "99+".to_string() } else { n.to_string() })
+        .with_spring("badge", super::side::fade(shown), |d, k| d.opacity(k))
 }
 
 impl AppView {

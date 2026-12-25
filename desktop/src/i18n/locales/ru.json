@@ -1117,5 +1117,11 @@
   "Open YouTube links here": "Открывать ссылки YouTube здесь",
   "Paste a link anywhere in this window with Ctrl+V, or drop it on the window. Web browsers keep YouTube links to themselves, so a click on one there does not open BBM-Tube.": "Вставьте ссылку в любом месте этого окна клавишами Ctrl+V или перетащите её на окно. Браузеры открывают ссылки YouTube сами, поэтому щелчок по ним там не открывает BBM-Tube.",
   "Paste link": "Вставить ссылку",
-  "Follow on X (Twitter)": "Подписаться в X (Twitter)"
+  "Follow on X (Twitter)": "Подписаться в X (Twitter)",
+  "Clear glass": "Прозрачное стекло",
+  "Focus mode": "Режим концентрации",
+  "Hides counts, badges and the dot on the bell until you turn it off": "Скрывает числа, значки и точку на колокольчике, пока вы его не выключите",
+  "Reduce motion": "Меньше движения",
+  "Shows changes at once instead of gliding. On as well when the system asks for it": "Показывает изменения сразу, без скольжения. Действует и тогда, когда об этом просит система",
+  "See all": "Показать все"
 }

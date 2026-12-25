@@ -66,14 +66,19 @@ impl Pal {
     /// The colours of the glass theme: see-through cards with a light edge, over a soft
     /// gradient in the accent colour. Menus and fields stay solid, so text on them is
     /// readable whatever lies behind.
-    pub fn glass(mut self, look: &str) -> Self {
+    pub fn glass(self, look: &str) -> Self {
+        self.glass_lit(look, 1.)
+    }
+
+    /// `strength`: how much of the accent's light falls on the page, up to 1.
+    fn glass_lit(mut self, look: &str, strength: f32) -> Self {
         let (card, menu, light) = match look {
             "clear" => (0.09, 0.965, 0.23),
             "solid" => (0.055, 1., 0.10),
             _ => (0.08, 0.985, 0.20),
         };
         // a bright accent such as yellow or white lights the page less, or text would sink into it
-        let light = light * (1. - 0.7 * luminance(self.accent));
+        let light = light * (1. - 0.7 * luminance(self.accent)) * strength;
         self.light = light;
         let clear = |o: f32| if self.dark { hsla(0., 0., 1., o) } else { hsla(0., 0., 1., 0.45 + o) };
         self.bg = if self.dark { rgb(0x101014).into() } else { rgb(0xf7f7fa).into() };
@@ -82,7 +87,7 @@ impl Pal {
         self.surface = clear(card);
         self.chip = clear(card + 0.03);
         self.surface2 = self.surface2.blend(self.accent.opacity(0.05)).opacity(menu);
-        self.hover = if self.dark { hsla(0., 0., 1., 0.17) } else { hsla(0., 0., 0., 0.09) };
+        self.hover = if self.dark { hsla(0., 0., 1., 0.145) } else { hsla(0., 0., 0., 0.09) };
         self.border = if self.dark { hsla(0., 0., 1., 0.15) } else { hsla(0., 0., 0., 0.12) };
         self.text2 = if self.dark { rgb(0xd2d2d8).into() } else { rgb(0x46464c).into() };
         self.text3 = if self.dark { rgb(0xaeaeb6).into() } else { rgb(0x5c5c64).into() };
@@ -96,7 +101,18 @@ impl Pal {
 
     pub fn from_settings(dark: bool, s: &crate::store::Settings) -> Self {
         let p = Self::new(dark, s.accent).tinted();
-        if s.glass_theme { p.glass(&s.glass_look) } else { p }.legible()
+        if !s.glass_theme {
+            return p.legible();
+        }
+        // an orange or yellow accent dims its light until white text is clear on the brightest spot
+        let mut strength = 1.;
+        loop {
+            let lit = p.glass_lit(&s.glass_look, strength).legible();
+            if strength < 0.2 || lit.clear() {
+                return lit;
+            }
+            strength *= 0.94;
+        }
     }
 
     /// The lit edge of a pane of glass.
@@ -254,6 +270,40 @@ pub fn ui_rem_size() -> Pixels {
     rem_size_for_scale(crate::store::settings_snapshot().ui_scale)
 }
 
+/// Whether the system asks for less motion. Read once, on the first call.
+fn system_reduces_motion(#[cfg_attr(windows, allow(unused_variables))] cx: &mut App) -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    #[cfg(windows)]
+    return *ASKED.get_or_init(|| {
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn SystemParametersInfoW(action: u32, param: u32, value: *mut core::ffi::c_void, flags: u32) -> i32;
+        }
+        const SPI_GETCLIENTAREAANIMATION: u32 = 0x1042;
+        let mut on: i32 = 1;
+        // SAFETY: this action writes one BOOL to `value`, which outlives the call
+        let ok = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
+        ok != 0 && on == 0
+    });
+    // GNOME and the desktops that share its settings; the answer comes a moment after the start
+    #[cfg(not(windows))]
+    {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            let ask = blocking(|| std::process::Command::new("gsettings").args(["get", "org.gnome.desktop.interface", "enable-animations"]).output());
+            cx.spawn(async move |cx| {
+                let less = ask.await.is_ok_and(|o| o.stdout.starts_with(b"false"));
+                let _ = ASKED.set(less);
+                if less {
+                    cx.update(|cx| cx.set_reduce_motion(true));
+                }
+            })
+            .detach();
+        });
+        ASKED.get().copied().unwrap_or(false)
+    }
+}
+
 pub fn apply_theme(window: Option<&mut Window>, cx: &mut App) {
     let s = crate::store::settings_snapshot();
     let dark = match s.theme.as_str() {
@@ -263,6 +313,8 @@ pub fn apply_theme(window: Option<&mut Window>, cx: &mut App) {
     };
     let p = Pal::from_settings(dark, &s);
     cx.set_global(p);
+    let less = s.reduce_motion || system_reduces_motion(cx);
+    cx.set_reduce_motion(less);
     let rem = rem_size_for_scale(s.ui_scale);
     gpui_kit::component::Theme::change(
         if dark { gpui_kit::component::ThemeMode::Dark } else { gpui_kit::component::ThemeMode::Light },
