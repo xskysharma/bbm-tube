@@ -93,6 +93,13 @@ impl Pal {
         if s.glass_theme { p.glass(&s.glass_look) } else { p }
     }
 
+    /// A lit top edge and shaded base suggest depth without a blur pass per item.
+    pub fn lens(&self) -> Background {
+        let top = hsla(0., 0., 1., if self.dark { 0.145 } else { 0.84 });
+        let base = if self.dark { hsla(0., 0., 1., 0.05) } else { self.accent.opacity(0.075) };
+        linear_gradient(178., linear_color_stop(top, 0.), linear_color_stop(base, 1.))
+    }
+
     /// The lit edge of a pane of glass.
     pub fn rim(&self) -> Hsla {
         if self.light == 0. { self.border.blend(self.accent.opacity(0.22)) } else if self.dark { hsla(0., 0., 1., 0.20) } else { hsla(0., 0., 0., 0.14) }
@@ -109,7 +116,7 @@ impl Pal {
         }
         let a = self.surface2.a;
         let top = Hsla { a: 1., ..self.surface2 }.blend(hsla(0., 0., 1., if self.dark { 0.07 } else { 0.6 })).opacity(a);
-        d.bg(linear_gradient(180., linear_color_stop(top, 0.), linear_color_stop(self.surface2, 0.55)))
+        d.bg(linear_gradient(166., linear_color_stop(top, 0.), linear_color_stop(self.surface2, 0.72)))
     }
 
     /// Two wide, soft lights behind the whole page, in the accent colour and its neighbour, which
@@ -466,7 +473,7 @@ pub fn pill(id: impl Into<ElementId>, icon_name: Option<&str>, label: impl Into<
         .h_9()
         .px_4()
         .rounded_full()
-        .bg(p.chip)
+        .map(|d| if p.light > 0. { d.bg(p.lens()).border_1().border_color(p.rim()) } else { d.bg(p.chip) })
         .cursor_pointer()
         .text_sm()
         .font_weight(FontWeight::MEDIUM)
@@ -498,7 +505,9 @@ pub fn chip_with(id: impl Into<ElementId>, art: Option<&str>, label: impl Into<S
         .font_weight(FontWeight::MEDIUM)
         .cursor_pointer()
         .when(active, |d| d.bg(p.sheen()).text_color(p.on_accent))
-        .when(!active, move |d| d.bg(p.chip).text_color(p.text).hover(move |s| s.bg(p.hover)).active(move |s| s.bg(p.pressed())))
+        .when(!active, move |d| d
+            .map(|d| if p.light > 0. { d.bg(p.lens()).border_1().border_color(p.rim()) } else { d.bg(p.chip) })
+            .text_color(p.text).hover(move |s| s.bg(p.hover)).active(move |s| s.bg(p.pressed())))
         .child(label.into())
 }
 
