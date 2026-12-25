@@ -725,6 +725,7 @@ private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
     PrefItem.Action("yt-dlp", "Downloads and hard videos (Unlicense)") { e.actions.openUrl("https://github.com/yt-dlp/yt-dlp") },
     PrefItem.Action("youtubedl-android", "Python, FFmpeg and yt-dlp for Android (GPLv3)") { e.actions.openUrl("https://github.com/yausername/youtubedl-android") },
     PrefItem.Action("ML Kit Translate", "Translates captions on the phone (Google)") { e.actions.openUrl("https://developers.google.com/ml-kit/language/translation") },
+    PrefItem.Action("ZXing", "Draws and reads the QR code (Apache License 2.0)") { e.actions.openUrl("https://github.com/zxing/zxing") },
     PrefItem.Action("Haze", "Frosted glass (Apache License 2.0)") { e.actions.openUrl("https://github.com/chrisbanes/haze") },
     PrefItem.Action("SponsorBlock", "sponsor.ajay.app") { e.actions.openUrl("https://sponsor.ajay.app") },
     PrefItem.Action("Return YouTube Dislike", "returnyoutubedislike.com") { e.actions.openUrl("https://returnyoutubedislike.com") },

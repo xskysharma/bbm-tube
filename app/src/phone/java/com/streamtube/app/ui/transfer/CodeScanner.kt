@@ -13,6 +13,7 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
+import androidx.camera.viewfinder.core.ImplementationMode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -64,7 +65,8 @@ fun CodeScanner(modifier: Modifier, light: Boolean, onLight: (Boolean) -> Unit, 
     }
     LaunchedEffect(light, camera) { camera?.takeIf { it.cameraInfo.hasFlashUnit() }?.cameraControl?.enableTorch(light) }
     DisposableEffect(Unit) { onDispose { gone.set(true); reader.clearAnalyzer(); provider?.unbind(preview, reader); thread.shutdown() } }
-    request?.let { CameraXViewfinder(it, modifier) }
+    // Part of the panel itself, so it keeps the round corners and moves with the panel.
+    request?.let { CameraXViewfinder(it, modifier, ImplementationMode.EMBEDDED) }
 }
 
 private fun read(image: ImageProxy): String? {
