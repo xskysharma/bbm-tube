@@ -14,6 +14,15 @@ import org.robolectric.RobolectricTestRunner
 class ShortsDeckTest {
     private val app get() = ApplicationProvider.getApplicationContext<StreamTubeApp>()
 
+
+    @Test fun rapidActionsOnlyLaunchOnce() {
+        val gate = com.streamtube.app.ui.MediaTapGate()
+        assertTrue(gate.accept(1000L))
+        assertFalse(gate.accept(1001L))
+        assertFalse(gate.accept(1549L))
+        assertTrue(gate.accept(1550L))
+    }
+
     @Test fun everyShortHasAPlayerAndACoverOfItsOwn() {
         val deck = ShortsDeck(app.container)
         val first = deck.player("aaaaaaaaaaa")
