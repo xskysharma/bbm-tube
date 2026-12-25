@@ -1192,6 +1192,39 @@ impl WindowsDragDropHandler {
     }
 }
 
+/// The web address that is dragged as text, as browsers do it with a link.
+fn dragged_link(data: &IDataObject) -> Option<String> {
+    use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+    let config = FORMATETC {
+        cfFormat: CF_UNICODETEXT.0,
+        ptd: std::ptr::null_mut() as _,
+        dwAspect: DVASPECT_CONTENT.0,
+        lindex: -1,
+        tymed: TYMED_HGLOBAL.0 as _,
+    };
+    unsafe {
+        if data.QueryGetData(&config as _) != S_OK {
+            return None;
+        }
+        let mut medium = data.GetData(&config as _).log_err()?;
+        let memory = medium.u.hGlobal;
+        let mut text = None;
+        if !memory.is_invalid() {
+            let start = GlobalLock(memory) as *const u16;
+            if !start.is_null() {
+                let units = std::slice::from_raw_parts(start, (GlobalSize(memory) / 2).min(4096));
+                let end = units.iter().position(|u| *u == 0).unwrap_or(units.len());
+                text = Some(String::from_utf16_lossy(&units[..end]));
+                GlobalUnlock(memory).ok();
+            }
+        }
+        ReleaseStgMedium(&mut medium);
+        let link = text?.trim().to_string();
+        let web = link.starts_with("https://") || link.starts_with("http://");
+        (web && !link.contains(char::is_whitespace)).then_some(link)
+    }
+}
+
 #[allow(non_snake_case)]
 impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
     fn DragEnter(
@@ -1239,6 +1272,21 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
                         scale_factor,
                     ),
                     paths: ExternalPaths(paths),
+                });
+                self.handle_drag_drop(input);
+            } else if let Some(link) = dragged_link(idata_obj) {
+                *pdweffect = DROPEFFECT_COPY;
+                let mut cursor_position = cursor_position;
+                ScreenToClient(self.0.hwnd, &mut cursor_position)
+                    .ok()
+                    .log_err();
+                let input = PlatformInput::FileDrop(FileDropEvent::Entered {
+                    position: logical_point(
+                        cursor_position.x as f32,
+                        cursor_position.y as f32,
+                        self.0.state.scale_factor.get(),
+                    ),
+                    paths: ExternalPaths(SmallVec::from_iter([PathBuf::from(link)])),
                 });
                 self.handle_drag_drop(input);
             } else {

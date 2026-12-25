@@ -52,3 +52,11 @@ pub fn current_platform(headless: bool) -> Rc<dyn gpui::Platform> {
 pub fn linux_platform(allowed_modes: WindowingModes) -> Rc<dyn gpui::Platform> {
     Rc::new(LinuxPlatform::new(allowed_modes))
 }
+
+/// Where a dropped address leads: a file, or a web link as it stands, which the app can open.
+pub(crate) fn dropped_path(url: &http_client::Url) -> Result<std::path::PathBuf, ()> {
+    if matches!(url.scheme(), "http" | "https") {
+        return Ok(url.as_str().into());
+    }
+    url.to_file_path()
+}

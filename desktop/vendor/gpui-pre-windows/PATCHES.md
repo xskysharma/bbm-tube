@@ -34,3 +34,6 @@ for toasts, so taskbar buttons that were pinned earlier keep matching the app.
 
 Every change is marked with "Stream Tube patch". Drop this folder and the
 `[patch.crates-io]` entry in `Cargo.toml` once upstream handles bidi text and touchscreen scrolling.
+
+`src/window.rs`: a web link dragged from a browser comes as text, not as a file. `DragEnter` now
+takes text that is one `http(s)` address and hands it over in `ExternalPaths`, like the Linux copy.

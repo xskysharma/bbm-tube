@@ -16,6 +16,9 @@ const EXTRA: &[(&str, &str)] = &[
     ("icons/thumbs-up-fill.svg", r#"<path fill="currentColor" d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>"#),
     ("icons/thumbs-down-fill.svg", r#"<path fill="currentColor" d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>"#),
     ("icons/qr-code.svg", r#"<rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="15" width="6" height="6" rx="1.5"/><path d="M13 3v5a5 5 0 0 1-5 5H3"/><path d="M13 17v4"/><path d="M13 13h3v3"/><path d="M21 13v2"/><path d="M17 21h4v-2"/>"#),
+    ("icons/x-logo.svg", r#"<path fill="currentColor" stroke="none" d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/>"#),
+    // the microphone with the sound around it, as in the phone app
+    ("icons/mic-wave.svg", r#"<g transform="scale(.857)"><path fill="currentColor" stroke="none" d="M14 3.5a3.6 3.6 0 0 1 3.6 3.6v6.2a3.6 3.6 0 0 1-7.2 0V7.1A3.6 3.6 0 0 1 14 3.5z"/><path d="M7.6 13.4a6.4 6.4 0 0 0 12.8 0M14 19.8v3.6M11 23.9h6"/><path opacity=".85" d="M4.4 8.8V13M23.6 8.8V13"/><path stroke-width="1.7" opacity=".6" d="M1.5 10v1.8M26.5 10v1.8"/></g>"#),
     ("icons/mic.svg", r#"<path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>"#),
     ("icons/user-plus.svg", r#"<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/>"#),
     ("icons/history.svg", r#"<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>"#),

@@ -3046,7 +3046,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                             let paths: SmallVec<[_; 2]> = file_list
                                 .lines()
                                 .filter_map(|path| Url::parse(path).log_err())
-                                .filter_map(|url| match url.to_file_path() {
+                                .filter_map(|url| match crate::linux::dropped_path(&url) {
                                     Ok(url) => Some(url),
                                     Err(()) => {
                                         log::error!("Failed turn {url:?} into a file path");

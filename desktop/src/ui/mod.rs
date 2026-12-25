@@ -3,6 +3,7 @@ pub mod app_icon;
 pub mod cards;
 pub(crate) mod history;
 pub mod image_cache;
+pub mod liquid;
 pub mod music;
 pub mod pages;
 pub mod pip;
@@ -36,6 +37,11 @@ pub struct Pal {
     pub accent: Hsla,
     /// The other end of the accent's gradients: a neighbouring hue, a little softer
     pub accent2: Hsla,
+    /// The accent where text stands on it: both ends of its gradient, deep or bright enough for `on_accent`
+    pub fill: Hsla,
+    pub fill2: Hsla,
+    /// The accent for the icon of the chosen place
+    pub tint: Hsla,
     /// Strength of the light in the accent colour behind the page; 0 without the glass theme
     pub light: f32,
     /// Text and icons on the accent colour: black or white, whichever reads better
@@ -90,7 +96,7 @@ impl Pal {
 
     pub fn from_settings(dark: bool, s: &crate::store::Settings) -> Self {
         let p = Self::new(dark, s.accent).tinted();
-        if s.glass_theme { p.glass(&s.glass_look) } else { p }
+        if s.glass_theme { p.glass(&s.glass_look) } else { p }.legible()
     }
 
     /// The lit edge of a pane of glass.
@@ -101,7 +107,7 @@ impl Pal {
     /// A menu, dialog or other pane that lies over the page: nearly solid glass, lighter at the
     /// top where the light falls on it, with a lit edge and a deep shadow.
     pub fn panel<E: Styled>(&self, d: E) -> E {
-        let d = d.border_1().border_color(self.rim());
+        let d = d.border_1().border_color(self.rim()).shadow(self.depth(true));
         if self.light == 0. {
             // solid, with the accent's light along the top
             let top = self.surface2.blend(self.accent.opacity(if self.dark { 0.13 } else { 0.08 }));
@@ -157,7 +163,7 @@ impl Pal {
 
     /// The accent's gradient, for what is chosen, switched on or under way.
     pub fn sheen(&self) -> Background {
-        linear_gradient(100., linear_color_stop(self.accent, 0.), linear_color_stop(self.accent2, 1.))
+        linear_gradient(100., linear_color_stop(self.fill, 0.), linear_color_stop(self.fill2, 1.))
     }
 
     /// The same gradient as a light wash behind text in the page's own colour.
@@ -181,8 +187,11 @@ impl Pal {
                 text3: rgb(0x717171).into(),
                 accent: rgb(accent).into(),
                 accent2: companion(rgb(accent).into()),
+                fill: rgb(accent).into(),
+                fill2: companion(rgb(accent).into()),
+                tint: rgb(accent).into(),
                 light: 0.,
-                on_accent: on_color(accent),
+                on_accent: white(),
                 link: rgb(0x3ea6ff).into(),
                 chip: rgb(0x272727).into(),
                 chip_active_bg: rgb(0xf1f1f1).into(),
@@ -204,8 +213,11 @@ impl Pal {
                 text3: rgb(0x909090).into(),
                 accent: rgb(accent).into(),
                 accent2: companion(rgb(accent).into()),
+                fill: rgb(accent).into(),
+                fill2: companion(rgb(accent).into()),
+                tint: rgb(accent).into(),
                 light: 0.,
-                on_accent: on_color(accent),
+                on_accent: white(),
                 link: rgb(0x065fd4).into(),
                 chip: rgb(0xf2f2f2).into(),
                 chip_active_bg: rgb(0x0f0f0f).into(),
@@ -228,16 +240,6 @@ fn companion(c: Hsla) -> Hsla {
     let deg = c.h * 360.;
     let to = if !(70. ..=330.).contains(&deg) { deg - 22. } else { deg + 28. };
     hsla(to.rem_euclid(360.) / 360., c.s * 0.92, (c.l + 0.06).min(0.72), 1.)
-}
-
-fn on_color(c: u32) -> Hsla {
-    let lin = |v: u32| {
-        let v = (v & 0xff) as f32 / 255.;
-        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
-    };
-    let l = 0.2126 * lin(c >> 16) + 0.7152 * lin(c >> 8) + 0.0722 * lin(c);
-    // the same rule the contrast guidelines use, leaning to white, which suits vivid colours
-    if 1.05 / (l + 0.05) >= 2.6 { hsla(0., 0., 1., 1.) } else { hsla(0., 0., 0.07, 1.) }
 }
 
 pub fn pal(cx: &App) -> Pal {
@@ -471,6 +473,7 @@ pub fn pill(id: impl Into<ElementId>, icon_name: Option<&str>, label: impl Into<
         .text_sm()
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.text)
+        .shadow(vec![p.lit()])
         .hover(move |s| s.bg(p.hover))
         .active(move |s| s.bg(p.pressed()))
         .when_some(icon_name.map(str::to_string), |d, n| d.child(icon(&n).size_4().text_color(p.text)))
@@ -481,7 +484,7 @@ pub fn chip(id: impl Into<ElementId>, label: impl Into<SharedString>, active: bo
     chip_with(id, None, label, active, cx)
 }
 
-/// A chip with a stitched icon in front of its text.
+/// A chip with an icon in front of its text.
 pub fn chip_with(id: impl Into<ElementId>, art: Option<&str>, label: impl Into<SharedString>, active: bool, cx: &App) -> Stateful<Div> {
     let p = pal(cx);
     div()
@@ -490,15 +493,15 @@ pub fn chip_with(id: impl Into<ElementId>, art: Option<&str>, label: impl Into<S
         .items_center()
         .gap_2()
         .flex_none()
-        .px(rems(0.875))
-        .h(rems(2.125))
-        .rounded(px(11.))
-        .when_some(art, |d, name| d.pl_2().child(woven(name, rems(1.5))))
+        .px(rems(1.))
+        .h(rems(2.25))
+        .rounded_full()
+        .when_some(art, |d, name| d.pl_3p5().child(icon(liquid::line_icon(name)).size_4().text_color(if active { p.on_accent } else { p.text })))
         .text_sm()
         .font_weight(FontWeight::MEDIUM)
         .cursor_pointer()
-        .when(active, |d| d.bg(p.sheen()).text_color(p.on_accent))
-        .when(!active, move |d| d.bg(p.chip).text_color(p.text).hover(move |s| s.bg(p.hover)).active(move |s| s.bg(p.pressed())))
+        .when(active, |d| p.filled(d).font_weight(FontWeight::SEMIBOLD))
+        .when(!active, move |d| d.bg(p.chip).shadow(vec![p.lit()]).text_color(p.text).hover(move |s| s.bg(p.hover)).active(move |s| s.bg(p.pressed())))
         .child(label.into())
 }
 
@@ -686,10 +689,8 @@ mod tests {
     use gpui_kit::px;
 
     #[test]
-    fn text_on_every_accent_is_readable() {
+    fn neighbouring_hues_stay_soft() {
         for &c in crate::ui::app_icon::ACCENTS.iter() {
-            let on = super::on_color(c);
-            assert!(on.l > 0.9 || on.l < 0.1);
             let two = super::companion(gpui_kit::rgb(c).into());
             assert!((0. ..=1.).contains(&two.h) && two.l <= 0.72);
         }
