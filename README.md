@@ -1,4 +1,16 @@
-> **1.0.5 development preview** - See [build instructions and limitations](BUILD-1.0.5.md). The experimental Linux package in linux/ is separate from the native desktop/ app. Published releases do not include these preview changes.
+# BBM-Tube 1.0.5
+
+[Download Android and Linux](https://github.com/xskysharma/bbm-tube/releases/tag/v1.0.5) · [Release checks](https://github.com/xskysharma/bbm-tube/actions/workflows/production.yml)
+
+**Android** — Install the stable APK over the matching stable package. Preview 1 and Preview 2 have separate libraries. Keep your preview until you have exported anything you need. Automatic Android backup is disabled. Use the in-app backup option and keep exports private.
+
+**Linux** — On Debian or Ubuntu with X11 or XWayland, run `sudo apt install ./bbm-tube_1.0.5_all.deb` from the download folder. This lightweight player uses system mpv, yt-dlp and FFmpeg. It supports links, local playback and one download at a time. It differs from the separate native desktop project. Do not install both desktop variants together.
+
+**Live playback** — Drag the red timeline on Android where history is available. Tap LIVE to return. The source controls the available window.
+
+## Earlier documentation
+
+The following notes describe earlier builds. For 1.0.5 use the release link above.
 
 <p align="center">
   <img src="app/src/main/res/drawable-nodpi/ic_logo_badge.webp" alt="BBM-Tube logo" width="128">
