@@ -1,0 +1,150 @@
+# Builds the Windows app for Intel and AMD (x64) and for Qualcomm Snapdragon (ARM64), starts
+# both on real Windows, and packs one installer that fits every PC. Nothing is published:
+# the files wait under the run's "Artifacts" until somebody attaches them to a release.
+name: Windows
+
+on:
+  push:
+    branches: [main, v1.0.6]
+    paths: ["desktop/**", ".github/workflows/windows.yml"]
+  pull_request:
+    paths: ["desktop/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VULKAN_LOADER: v1.4.372
+  MPV_TAG: "20261210"
+
+jobs:
+  program:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { cpu: x64, runner: windows-latest, target: x86_64-pc-windows-msvc, mpv: x86_64, cmake: x64 }
+          - { cpu: arm64, runner: windows-11-arm, target: aarch64-pc-windows-msvc, mpv: aarch64, cmake: ARM64 }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Video engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/shinchiro/mpv-winbuild-cmake/releases/tags/$MPV_TAG" --jq '.assets[] | "\(.digest)  \(.name)"' | tee names.txt
+          name=$(grep -oE "mpv-dev-${{ matrix.mpv }}-[0-9]{8}-git-[0-9a-f]+\.7z" names.txt | head -n 1)
+          test -n "$name"
+          curl -sSfL --retry 4 -o mpv.7z "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/$MPV_TAG/$name"
+          sum=$(sha256sum mpv.7z | cut -d' ' -f1)
+          echo "$sum  $name"
+          grep -q "sha256:$sum  $name" names.txt
+          if [ -f desktop/packaging/windows/engine.sha256 ]; then grep -q "^$sum  $name" desktop/packaging/windows/engine.sha256; fi
+          7z e -y -oengine mpv.7z libmpv-2.dll >/dev/null
+          ls -l engine
+      - name: Vulkan loader, for PCs whose graphics driver has none
+        run: |
+          git clone -q --depth 1 -b "$VULKAN_LOADER" https://github.com/KhronosGroup/Vulkan-Loader loader
+          cmake -S loader -B loader/build -A ${{ matrix.cmake }} -D UPDATE_DEPS=ON -D CMAKE_BUILD_TYPE=Release -D BUILD_TESTS=OFF -D CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded > cmake.log || { tail -40 cmake.log; exit 1; }
+          cmake --build loader/build --config Release --target vulkan --parallel > build.log || { tail -40 build.log; exit 1; }
+          mkdir -p engine/vulkan
+          cp "$(find loader/build -name vulkan-1.dll | head -n 1)" engine/vulkan/
+      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
+        with:
+          workspaces: desktop
+          key: ${{ matrix.cpu }}
+          cache-on-failure: true
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+        working-directory: desktop
+      - name: Put the app together
+        run: |
+          mkdir -p "app/BBM-Tube"
+          cp desktop/target/${{ matrix.target }}/release/bbm-tube.exe engine/libmpv-2.dll app/BBM-Tube/
+          cp -r engine/vulkan app/BBM-Tube/
+          cp desktop/LICENSE app/BBM-Tube/LICENSE.txt
+          cp desktop/packaging/windows/licences.txt app/BBM-Tube/
+          # tells the updater that this copy was unpacked, not installed
+          touch app/BBM-Tube/bbm-tube.portable
+          ls -lR app
+      - name: Start it
+        shell: powershell
+        run: |
+          ./desktop/packaging/windows/try.ps1 app/BBM-Tube "$env:RUNNER_TEMP/shot.jpg"
+      - name: Picture in the log
+        run: python -c "import base64,os;print('PICTURE '+base64.b64encode(open(os.environ['RUNNER_TEMP']+'/shot.jpg','rb').read()).decode())" | fold -w 4000
+      - run: cargo test --release --locked --target ${{ matrix.target }}
+        working-directory: desktop
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-${{ matrix.cpu }}
+          path: app/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
+
+  package:
+    needs: program
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          path: parts
+      - name: Installer and portable copies
+        run: |
+          version=$(grep -m1 '^version' desktop/Cargo.toml | cut -d'"' -f2)
+          mkdir -p dist
+          (cd parts/windows-x64 && 7z a -tzip -mx=9 "../../dist/BBM-Tube-$version-Windows-x64-portable.zip" BBM-Tube >/dev/null)
+          (cd parts/windows-arm64 && 7z a -tzip -mx=9 "../../dist/BBM-Tube-$version-Windows-ARM64-portable.zip" BBM-Tube >/dev/null)
+          rm parts/*/BBM-Tube/bbm-tube.portable
+          iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          [ -f "$iscc" ] || choco install -y --no-progress innosetup
+          MSYS_NO_PATHCONV=1 "$iscc" /Qp "/DVersion=$version" "/DX64=$(cygpath -w "$PWD/parts/windows-x64/BBM-Tube")" "/DArm64=$(cygpath -w "$PWD/parts/windows-arm64/BBM-Tube")" "/O$(cygpath -w "$PWD/dist")" "$(cygpath -w "$PWD/desktop/packaging/windows/bbm-tube.iss")"
+          ls -l dist
+          (cd dist && sha256sum *)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: BBM-Tube-windows
+          path: dist/
+          if-no-files-found: error
+
+  install:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2022, windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: BBM-Tube-windows
+          path: dist
+      - name: Install, start, install again as an update does, uninstall
+        shell: powershell
+        run: |
+          $setup = (Get-Item dist/*Setup*.exe).FullName
+          $dir = "$env:LOCALAPPDATA\Programs\BBM-Tube"
+          foreach ($round in 1..2) {
+            $p = Start-Process $setup '/SP-','/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/NOREOPEN=1' -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "setup ended with $($p.ExitCode)" }
+          }
+          ./desktop/packaging/windows/try.ps1 $dir
+          if (-not (Test-Path 'HKCU:\Software\Classes\bbm-tube\shell\open\command')) { throw 'links are not registered' }
+          $p = Start-Process "$dir\unins000.exe" '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait -PassThru
+          Start-Sleep 3
+          if (Test-Path "$dir\bbm-tube.exe") { throw 'the app is still there after uninstalling' }
+          'installed, updated and removed'

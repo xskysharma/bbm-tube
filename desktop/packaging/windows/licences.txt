@@ -1,0 +1,7 @@
+BBM-Tube for Windows carries these separate programs, unchanged:
+
+libmpv-2.dll    mpv and FFmpeg, GNU General Public License version 2 or later.
+                Built by https://github.com/shinchiro/mpv-winbuild-cmake
+                Source: https://github.com/mpv-player/mpv and https://ffmpeg.org
+vulkan-1.dll    Khronos Vulkan Loader, Apache License 2.0.
+                Source: https://github.com/KhronosGroup/Vulkan-Loader

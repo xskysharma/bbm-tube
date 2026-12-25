@@ -20,6 +20,8 @@ fun VideoSurface(
     captionScale: Float = 1f,
     captionBackground: Boolean = true,
     showCaptions: Boolean = true,
+    /** This is the picture that screenshots and the glow are taken from. */
+    main: Boolean = true,
 ) {
     AndroidView(
         factory = { ctx ->
@@ -30,7 +32,7 @@ fun VideoSurface(
         },
         update = { view ->
             if (view.player !== player) view.player = player
-            com.streamtube.app.player.VideoFrames.attach(view.videoSurfaceView as? android.view.TextureView)
+            if (main) com.streamtube.app.player.VideoFrames.attach(view.videoSurfaceView as? android.view.TextureView)
             view.resizeMode = if (zoom) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
             view.subtitleView?.apply {
                 // WebVTT lines count from the very bottom; keep them off the edge.

@@ -292,7 +292,7 @@ fun ShortCard(video: VideoItem, list: List<VideoItem>, modifier: Modifier = Modi
             )
     ) {
         AsyncImage(
-            model = branding.thumbnail ?: "https://i.ytimg.com/vi/${video.id}/oar2.jpg",
+            model = branding.thumbnail ?: ShortCover(video.id), filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
             contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
         )
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f))))
