@@ -67,15 +67,18 @@ internal fun Modifier.videoGlass(shape: Shape): Modifier {
     return filled.background(Sheen).border(0.8.dp, Rim, shape)
 }
 
+/** A soft shade behind an icon without glass: white stays readable over a white picture. */
+private val Shade = Brush.radialGradient(0f to Color(0x66000000), 0.45f to Color(0x3D000000), 1f to Color.Transparent)
+
 /** A round control. Without [glass] only the icon shows, for the lesser ones. */
 @Composable
 internal fun GlassButton(icon: ImageVector, desc: String, size: Dp, enabled: Boolean = true, glass: Boolean = true, tint: Color = Color.White, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Box(
-        Modifier.size(size).pressScale(source, 0.86f).then(if (glass) Modifier.videoGlass(CircleShape) else Modifier.clip(CircleShape))
+        Modifier.size(size).pressScale(source, 0.86f).then(if (glass) Modifier.videoGlass(CircleShape) else Modifier.background(Shade, CircleShape).clip(CircleShape))
             .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(color = Color.White), enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, desc, tint = tint.copy(alpha = if (enabled) tint.alpha else 0.35f), modifier = Modifier.size(size * (if (glass) 0.56f else 0.62f))) }
+    ) { Icon(icon, desc, tint = tint.copy(alpha = if (enabled) tint.alpha else 0.35f), modifier = Modifier.size(size * (if (glass) 0.56f else 0.57f))) }
 }
 
 internal fun seekIcon(seconds: Int, forward: Boolean): ImageVector = when (seconds) {

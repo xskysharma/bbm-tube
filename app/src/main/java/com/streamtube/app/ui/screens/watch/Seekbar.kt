@@ -88,7 +88,7 @@ fun Seekbar(
     val seek by rememberUpdatedState(onSeek)
     val drag = remember { longArrayOf(0L) }
     val latestDur by rememberUpdatedState(dur)
-    val trackHeight by animateDpAsState(if (scrubMs != null) 8.dp else if (resting) 3.dp else 4.dp, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 600f), label = "track")
+    val trackHeight by animateDpAsState(if (scrubMs != null) 7.dp else if (resting) 2.5.dp else 3.dp, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 600f), label = "track")
 
     Canvas(
         modifier
@@ -177,8 +177,8 @@ fun Seekbar(
         }
         if (!resting && w > 0f) {
             val point = Offset(shown.coerceIn(0f, 1f) * w, size.height / 2)
-            val radius = if (scrubMs == null) 6.dp.toPx() else 8.dp.toPx()
-            drawCircle(accent.copy(alpha = 0.24f), radius * 1.8f, point)
+            val radius = if (scrubMs == null) 5.dp.toPx() else 7.5.dp.toPx()
+            drawCircle(accent.copy(alpha = 0.24f), radius * 1.6f, point)
             drawCircle(Color.White, radius, point)
             drawCircle(accent, radius * 0.73f, point)
         }

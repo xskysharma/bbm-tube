@@ -426,8 +426,8 @@ fun PlayerControls(
                     GlassButton(Icons.Rounded.KeyboardArrowDown, "Minimize", 42.dp, glass = false) { if (fullscreen) onToggleFullscreen() else onCollapse() }
                     if (fullscreen && settings.showTitleInPlayer) {
                         Column(Modifier.weight(1f).padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)).clickable { interaction++; onTitleClick() }.padding(horizontal = 6.dp, vertical = 2.dp)) {
-                            Text(state.current?.title.orEmpty(), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(state.current?.channelName.orEmpty(), color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            Text(state.current?.title.orEmpty(), color = Color.White, style = MaterialTheme.typography.titleMedium.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 10f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(state.current?.channelName.orEmpty(), color = Color.White.copy(alpha = 0.86f), style = MaterialTheme.typography.bodySmall.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 8f)), maxLines = 1)
                         }
                     } else Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                         if (low && behind) CatchUpChip(state.catchingUp, progress.catchUpMs) { interaction++; manager.catchUp(!state.catchingUp) }
@@ -496,7 +496,8 @@ fun PlayerControls(
 
                 // The foot: a thin line across the picture and one slim row of icons, with no panel behind them.
                 val wide = fullscreen && controlWidth >= 560.dp
-                val clock = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+                val dim = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 8f)
+                val clock = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum", shadow = dim)
                 val length: @Composable () -> Unit = {
                     if (!live) Text(
                         if (showTotal) Format.position(progress.durationMs) else "-" + Format.position((progress.durationMs - (scrubMs ?: progress.positionMs)).coerceAtLeast(0)),
@@ -532,7 +533,7 @@ fun PlayerControls(
                         if (!fullscreen) GlassButton(Icons.Rounded.Fullscreen, "Fullscreen", 40.dp, glass = false) { interaction++; onToggleFullscreen() }
                     }
                     if (fullscreen) Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (wide) { passed(); length(); Spacer(Modifier.width(6.dp)) }
+                        if (wide) { passed(); Spacer(Modifier.width(6.dp)); length(); Spacer(Modifier.width(8.dp)) }
                         Box(Modifier.weight(1f)) { fullscreenActions?.invoke() }
                         if (roomy && !state.isPlaying && !state.buffering && !live) {
                             GlassButton(Icons.Rounded.ChevronLeft, "Previous frame", 38.dp, glass = false) { interaction++; manager.stepFrame(false) }
@@ -680,7 +681,7 @@ private fun setBrightness(context: Context, value: Float) {
 /** The chapter playing now; a tap opens the list of them. */
 @Composable
 private fun ChapterChip(title: String, modifier: Modifier = Modifier, onClick: () -> Unit) = Row(
-    modifier.widthIn(max = 320.dp).videoGlass(RoundedCornerShape(15.dp)).clickable(onClickLabel = "Chapters", onClick = onClick).padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+    modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(9.dp)).background(Color.Black.copy(alpha = 0.42f)).clickable(onClickLabel = "Chapters", onClick = onClick).padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))

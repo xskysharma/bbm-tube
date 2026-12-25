@@ -83,12 +83,13 @@ private fun FsButton(icon: ImageVector, label: String, selected: Boolean = false
     val bg by androidx.compose.animation.animateColorAsState(if (selected) Color.White else Color.Transparent, label = "fsBg")
     val fg = if (selected) Color.Black else Color.White
     val number = label.takeIf { it.firstOrNull()?.isDigit() == true }?.substringBefore(' ')?.takeIf { it != "0" }
+        ?.let { n -> if (n.any(Char::isLetter)) n else n.filter(Char::isDigit).toLongOrNull()?.let { Format.compact(LocalResources.current, it) } ?: n }
     Row(
         Modifier.height(38.dp).clip(RoundedCornerShape(19.dp)).background(bg).clickable(onClick = onClick)
             .semantics { contentDescription = label }.padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = fg, modifier = Modifier.size(20.dp).graphicsLayer { if (mirrorIcon) scaleX = -1f })
+        Icon(icon, null, tint = fg, modifier = Modifier.size(19.dp).graphicsLayer { if (mirrorIcon) scaleX = -1f })
         if (number != null) Text(number, Modifier.padding(start = 6.dp).clearAndSetSemantics { }, color = fg, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
     }
 }

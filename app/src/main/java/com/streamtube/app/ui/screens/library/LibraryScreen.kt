@@ -7,7 +7,6 @@ import com.streamtube.app.util.Format
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AccountCircle
@@ -131,14 +130,14 @@ fun LibraryScreen() {
                         items(list, key = { it.videoId }) { h ->
                             val v = h.toVideo()
                             Column(
-                                Modifier.width(176.dp).clip(RoundedCornerShape(18.dp))
-                                    .combinedClickable(onClick = { actions.playVideo(v) }, onLongClick = { actions.showVideoMenu(v, fromHistory = true) })
+                                Modifier.width(176.dp)
+                                    .pressable(onClick = { actions.playVideo(v) }, onLongClick = { actions.showVideoMenu(v, fromHistory = true) }, sink = 0.97f, corner = 16.dp)
                                     .animateItem(),
                             ) {
-                                VideoThumbnail(v, Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), progress = progress[v.id] ?: 0f)
+                                VideoThumbnail(v, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), progress = progress[v.id] ?: 0f)
                                 Row {
                                     Column(Modifier.weight(1f).padding(top = 6.dp)) {
-                                        Text(v.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text(v.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         Text(v.channelName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     Icon(
@@ -231,7 +230,7 @@ private fun LocalPlaylistTile(p: PlaylistSummary, onClick: () -> Unit) {
     Column(Modifier.width(176.dp).pressable(onClick = onClick, sink = 0.97f, corner = 16.dp)) {
         PlaylistThumb(p.thumbnail, p.count.toLong(), Modifier.fillMaxWidth())
         Spacer(Modifier.height(6.dp))
-        Text(p.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(if (p.system != 0) "Private • Auto" else "Private", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -241,7 +240,7 @@ private fun SavedPlaylistTile(p: SavedPlaylist, onClick: () -> Unit) {
     Column(Modifier.width(176.dp).pressable(onClick = onClick, sink = 0.97f, corner = 16.dp)) {
         PlaylistThumb(p.thumbnail, p.count, Modifier.fillMaxWidth())
         Spacer(Modifier.height(6.dp))
-        Text(p.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(p.uploader, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -254,7 +253,7 @@ private fun NewPlaylistTile(onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Outlined.Add, null, Modifier.size(32.dp)) }
         Spacer(Modifier.height(6.dp))
-        Text("New playlist", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        Text("New playlist", style = MaterialTheme.typography.titleSmall)
     }
 }
 
