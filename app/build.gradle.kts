@@ -76,7 +76,11 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("release")
+            isDebuggable = false
+            isJniDebuggable = false
+            if (!providers.gradleProperty("unsignedForOfflineSigning").isPresent) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -127,7 +131,7 @@ android {
         }
     }
     lint {
-        abortOnError = false
+        abortOnError = true
         checkReleaseBuilds = true
     }
 }
