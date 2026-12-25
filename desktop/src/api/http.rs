@@ -272,6 +272,25 @@ pub fn get_json(url: &str) -> Result<Value> {
     serde_json::from_slice(&b).context("invalid json")
 }
 
+/// Like `get_json`, for a server that can be slow or hard to reach: a connection that fails is
+/// tried again, then over IPv4 alone, as an IPv6 route that leads nowhere is a common reason.
+pub fn get_json_patiently(url: &str) -> Result<Value> {
+    let settings = crate::store::settings_snapshot();
+    let mut last = None;
+    for (pause, family) in [(0, family(&settings)), (1, family(&settings)), (2, IpFamily::Ipv4Only)] {
+        std::thread::sleep(Duration::from_secs(pause));
+        static AGENT: NetworkAgent = NetworkAgent::new();
+        let agent = AGENT.get_with(&settings, family, |b| b.timeout_global(Some(Duration::from_secs(12))).http_status_as_error(false).user_agent(BROWSER_UA));
+        let answer = agent.get(url).header("Accept", "application/json").call().and_then(|mut r| Ok((r.status().as_u16(), r.body_mut().read_to_string()?)));
+        match answer {
+            Ok((status, text)) if status < 400 => return serde_json::from_str(&text).context("invalid json"),
+            Ok((status, _)) => return Err(anyhow!("HTTP {status}")),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(last.map(anyhow::Error::from).unwrap_or_else(|| anyhow!("no answer")))
+}
+
 /// Returns (status, json)
 pub fn get_json_status(url: &str) -> Result<(u16, Value)> {
     let mut resp = agent().get(url).header("Accept", "application/json").call()?;

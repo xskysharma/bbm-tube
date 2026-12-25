@@ -183,7 +183,7 @@ pub(crate) fn file_sha256(path: &std::path::Path) -> Result<String> {
 
 /// The newest published release, if it is newer than this build.
 pub fn check() -> Result<Option<Release>> {
-    let v = http::get_json(&format!("https://api.github.com/repos/{REPO}/releases?per_page=15"))?;
+    let v = http::get_json_patiently(&format!("https://api.github.com/repos/{REPO}/releases?per_page=15"))?;
     let list = v.as_array().ok_or_else(|| anyhow!("unexpected reply from GitHub"))?;
     Ok(newest_release(list, current_version(), Install::current()))
 }
@@ -272,13 +272,25 @@ fn look(manual: bool, dialog: bool, cx: &mut App) {
             }
             Err(e) => {
                 if manual {
-                    set_status(Status::Error(e.to_string()), cx);
-                    toast(cx, tf!("Could not check for updates: {0}", e));
+                    let why = check_failed(&format!("{e:#}"));
+                    set_status(Status::Error(why.clone()), cx);
+                    toast(cx, tf!("Could not check for updates: {0}", why));
                 }
             }
         });
     })
     .detach();
+}
+
+/// Why a check failed and what helps, in a few words.
+fn check_failed(e: &str) -> String {
+    if e.contains("HTTP 403") || e.contains("HTTP 429") {
+        "GitHub is busy. Try again in an hour".into()
+    } else if e.starts_with("HTTP ") {
+        format!("GitHub had a problem ({e})")
+    } else {
+        "GitHub can't be reached. Check your connection, or open Releases below".into()
+    }
 }
 
 /// Startup check, as soon as the first page is up. Also cleans up the installer of the
@@ -722,6 +734,23 @@ mod tests {
         let sha = Sha256::digest(&body).iter().map(|b| format!("{b:02x}")).collect();
         let a = Asset { name: "bbm-tube-setup.exe".into(), url: String::new(), size: body.len() as u64, sha256: Some(sha) };
         (dir, body, a)
+    }
+
+    #[test]
+    fn a_check_is_tried_again_and_its_failure_explained() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/r", l.local_addr().unwrap());
+        let h = std::thread::spawn(move || {
+            // the first connection is dropped, the second one answered
+            drop(l.accept().unwrap());
+            let (mut c, _) = l.accept().unwrap();
+            for _ in BufReader::new(c.try_clone().unwrap()).lines().map(Result::unwrap).take_while(|l| !l.is_empty()) {}
+            c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]").unwrap();
+        });
+        assert_eq!(http::get_json_patiently(&url).unwrap(), serde_json::json!([]));
+        h.join().unwrap();
+        assert!(check_failed("HTTP 403").contains("busy"));
+        assert!(!check_failed("GET https://api.github.com/x: io: timed out").contains("https"));
     }
 
     #[test]
