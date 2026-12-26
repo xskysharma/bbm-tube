@@ -175,6 +175,7 @@ private fun settingsCategories(context: Context) = phoneCategories(context).let 
 
 private fun phoneCategories(context: Context) = listOf(
     SettingsCategory("general", context.getString(R.string.settings_category_general), context.getString(R.string.settings_category_general_summary), Icons.Outlined.Palette),
+    SettingsCategory("about", context.getString(R.string.settings_category_about), context.getString(R.string.settings_category_about_summary), Icons.Outlined.Info),
     SettingsCategory("content", context.getString(R.string.settings_category_content), context.getString(R.string.settings_category_content_summary), Icons.Outlined.Visibility),
     SettingsCategory("player", context.getString(R.string.settings_category_player), context.getString(R.string.settings_category_player_summary), Icons.Outlined.PlayCircle),
     SettingsCategory("gestures", context.getString(R.string.settings_category_gestures), context.getString(R.string.settings_category_gestures_summary), Icons.Outlined.SwipeVertical),
@@ -189,7 +190,6 @@ private fun phoneCategories(context: Context) = listOf(
     SettingsCategory("privacy", context.getString(R.string.settings_category_privacy), context.getString(R.string.settings_category_privacy_summary), Icons.Outlined.PrivacyTip),
     SettingsCategory("backup", context.getString(R.string.settings_category_backup), context.getString(R.string.settings_category_backup_summary), Icons.Outlined.FileUpload),
     SettingsCategory("network", context.getString(R.string.settings_category_network), context.getString(R.string.settings_category_network_summary), Icons.Outlined.Lan),
-    SettingsCategory("about", context.getString(R.string.settings_category_about), context.getString(R.string.settings_category_about_summary), Icons.Outlined.Info),
 )
 
 private val ACCENTS = listOf(
@@ -509,10 +509,15 @@ private fun playerItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
 }
 
 private fun gestureItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
-    val seeks = listOf(5, 10, 15, 20, 30)
+    val seeks = listOf(0, 5, 10, 15, 20, 30)
     return listOf(
         PrefItem.Group(e.context.getString(R.string.settings_group_taps)),
-        PrefItem.Choice("Double-tap to seek", seeks.map { "$it seconds" }, seeks.indexOf(s.doubleTapSeekSec).coerceAtLeast(1), description = "Double-tap the left or right side of the player to jump back or ahead. Tap again to add more.") { e.set(K.doubleTapSeekSec, seeks[it]) },
+        PrefItem.Choice(
+            "Double-tap to seek",
+            seeks.map { if (it == 0) "Off" else "$it seconds" },
+            seeks.indexOf(s.doubleTapSeekSec).takeIf { it >= 0 } ?: seeks.indexOf(10),
+            description = "Double-tap the left or right side to jump back or ahead. When off, the seek buttons still jump 10 seconds.",
+        ) { e.set(K.doubleTapSeekSec, seeks[it]) },
         PrefItem.Toggle("Hold for speed", "Touch and hold the player to play faster", "Holding does nothing", s.holdForSpeed) { e.set(K.holdForSpeed, it) },
         floatChoice("Hold speed", HOLD_SPEEDS, s.holdSpeed, { Format.speed(it) }, enabled = s.holdForSpeed) { e.set(K.holdSpeed, it) },
         PrefItem.Group(e.context.getString(R.string.settings_group_swipe_controls)),
@@ -1210,10 +1215,10 @@ private fun CategoryPage(cat: SettingsCategory, s: AppSettings, env: SettingsEnv
 
 /** Which categories share a card in the list. */
 private val CATEGORY_CARDS = listOf(
-    listOf("general", "content", "player", "gestures", "captions", "shorts"),
+    listOf("general", "about", "content", "player", "gestures", "captions", "shorts"),
     listOf("downloads", "engine", "bells"),
     listOf("sponsorblock", "ryd", "dearrow"),
-    listOf("privacy", "backup", "network", "about"),
+    listOf("privacy", "backup", "network"),
 )
 
 /** A category's icon, stitched like the app's badge. */
