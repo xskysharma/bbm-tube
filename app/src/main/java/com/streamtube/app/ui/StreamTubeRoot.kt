@@ -795,9 +795,22 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
 
                 SnackbarHost(
                     snackbar,
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = if (overHalf) navInset + 8.dp else barHeight + miniSpace + 8.dp),
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = if (overHalf) navInset + 8.dp else barHeight + miniSpace +
+                        (if (showBottomBar && !television && !inShorts) SeekGap + 62.dp else 8.dp)),
                 ) { data ->
-                    com.streamtube.app.ui.components.MessagePanel(data.visuals.message, data.visuals.actionLabel) { data.performAction() }
+                    val message = data.visuals.message
+                    if (!television && (message == "Download started" || message.endsWith(" downloads queued"))) {
+                        // Subscribe to byte updates only during this short notice.
+                        val rows by container.downloads.downloads.collectAsState(emptyList())
+                        val running = rows.firstOrNull { it.status == com.streamtube.app.data.db.DownloadEntity.RUNNING }
+                        Column(Modifier.widthIn(max = 360.dp).padding(horizontal = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            com.streamtube.app.ui.components.MessagePanel(message, "View") { data.performAction() }
+                            val fraction = running?.progress ?: 0f
+                            if (fraction > 0f) androidx.compose.material3.LinearProgressIndicator(
+                                progress = { fraction.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(0.62f).height(3.dp))
+                            else androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(0.62f).height(3.dp))
+                        }
+                    } else com.streamtube.app.ui.components.MessagePanel(message, data.visuals.actionLabel) { data.performAction() }
                 }
             }
 
