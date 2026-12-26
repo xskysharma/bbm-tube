@@ -386,7 +386,9 @@ impl Render for HistoryPage {
             })));
         }
         // the list column: the page less the side column and the gap
-        let view_w: f32 = (width - px(352.)).into();
+        // without the room for both, the search and the buttons stand above the list
+        let stacked = width < px(1000.);
+        let view_w: f32 = if stacked { width } else { width - px(352.) }.into();
         let list = match self.tab {
             HistTab::Account => self.account_list(&q, view_w, window, cx),
             HistTab::Device => self.device_list(&q, view_w, window, cx),
@@ -394,11 +396,9 @@ impl Render for HistoryPage {
         };
         let side = div()
             .flex()
-            .flex_col()
-            .gap_4()
-            .w(px(320.))
             .flex_none()
-            .child(div().flex().items_center().gap_2().border_b_1().border_color(p.border).pb_1().child(icon("search").size_4().text_color(p.text2)).child(Input::new(&self.filter).appearance(false).cleanable(true)))
+            .map(|d| if stacked { d.w_full().flex_wrap().items_center().gap_2() } else { d.flex_col().gap_4().w(px(320.)) })
+            .child(div().flex().when(stacked, |d| d.flex_1().min_w(px(200.))).items_center().gap_2().border_b_1().border_color(p.border).pb_1().child(icon("search").size_4().text_color(p.text2)).child(Input::new(&self.filter).appearance(false).cleanable(true)))
             .child(
                 pill("h-clear", Some("trash-2"), "Clear all watch history", cx).on_click(|_, window, cx| {
                     confirm("Clear watch history?", "All watch history on this device and resume positions will be deleted.", "Clear", window, cx, |_, cx| {
@@ -430,7 +430,7 @@ impl Render for HistoryPage {
                     .gap_4()
                     .child(section_title(translate("History"), cx).text_3xl())
                     .child(tabs)
-                    .child(div().flex().gap_8().child(list).child(side)),
+                    .map(|d| if stacked { d.child(side).child(div().flex().child(list)) } else { d.child(div().flex().gap_8().child(list).child(side)) }),
             ),
         )
         .into_any_element()

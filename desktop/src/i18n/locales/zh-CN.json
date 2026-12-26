@@ -1129,5 +1129,6 @@
   "Nothing is downloading": "没有正在进行的下载",
   "No videos yet": "还没有视频",
   "Folder unavailable": "文件夹不可用",
-  "The connection stopped sending the video.": "连接已停止传送视频。"
+  "The connection stopped sending the video.": "连接已停止传送视频。",
+  "1 file on this computer": "此电脑上有 1 个文件"
 }

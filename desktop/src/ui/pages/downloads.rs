@@ -126,7 +126,7 @@ fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
                         .flex_1()
                         .min_w_0()
                         .child(div().text_3xl().font_weight(FontWeight::EXTRA_BOLD).text_color(p.text).child(if video + audio > 0 { size_label(video + audio) } else { t("Nothing saved yet").to_string() }))
-                        .child(div().text_sm().text_color(p.text2).child(if done.is_empty() { t("Videos and music you save stay on this computer").to_string() } else { tf!("{0} files on this computer", done.len()) })),
+                        .child(div().text_sm().text_color(p.text2).child(if done.is_empty() { t("Videos and music you save stay on this computer").to_string() } else if done.len() == 1 { t("1 file on this computer").to_string() } else { tf!("{0} files on this computer", done.len()) })),
                 )
                 .when(!graph.is_empty() && jobs.iter().any(|j| j.status == JobStatus::Running), |d| {
                     d.child(

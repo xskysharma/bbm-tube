@@ -80,6 +80,12 @@ const SIDEBAR_REMS: f32 = 16.25;
 /// full menu over the page, as it does on watch pages.
 const RAIL_BELOW: f32 = 1000.0;
 pub(crate) const NO_SIDEBAR_BELOW: f32 = 760.0;
+
+/// The title bar has no room for the microphone, so the foot of the sidebar has it.
+fn narrow_bar(window: &Window) -> bool {
+    let width = window.viewport_size().width;
+    width < px(NO_SIDEBAR_BELOW) || width < window.rem_size() * 47.5
+}
 /// What a page keeps free at its foot for the bar of a narrow window.
 pub(crate) const BAR_ROOM: f32 = liquid::BAR_HEIGHT + 2. * liquid::GAP;
 /// Height of the capsules in the top bar, in rem.
@@ -4380,7 +4386,7 @@ impl AppView {
         let rem = window.rem_size();
         let roomy = width >= rem * 66.;
         let wide = width >= rem * 60.;
-        let narrow = width < px(NO_SIDEBAR_BELOW) || width < rem * 47.5;
+        let narrow = narrow_bar(window);
         // one capsule of glass for each group of buttons
         let group = |d: Div| p.pane(d.flex().flex_none().items_center().gap(px(2.)).h(rems(CAPSULE)).px(rems(0.25)).rounded_full(), false);
         let tool = |id: &'static str, name: &'static str, tip: &'static str, cx: &App| {
@@ -4866,7 +4872,9 @@ impl AppView {
                 .children(pills)
                 .children(rows.into_iter().flatten())
                 .child(div().flex_1())
-                .child(div().flex().flex_none().justify_center().pb_2().child(liquid::voice_bead("r-voice", 3., cx).on_click(|_, window, cx| window.defer(cx, open_voice))));
+                .when(narrow_bar(window), |d| {
+                    d.child(div().flex().flex_none().justify_center().pb_2().child(liquid::voice_bead("r-voice", 3., cx).on_click(|_, window, cx| window.defer(cx, open_voice))))
+                });
             return div().flex_none().h_full().pl(px(liquid::GAP)).pb(px(liquid::GAP)).child(rail).into_any_element();
         }
         // one row: icon (or avatar) + label, YouTube-like density
@@ -5069,8 +5077,9 @@ impl AppView {
         if !tall {
             col = col.child(sep()).children(quick.take());
         }
-        // always in view, whatever the list above is scrolled to: the quick switches, and search and voice in one capsule
-        let ask = div()
+        // always in view, whatever the list above is scrolled to: the quick switches, and search and voice in one
+        // capsule while the title bar has no room for them
+        let ask = narrow_bar(window).then(|| div()
             .flex()
             .flex_none()
             .items_center()
@@ -5106,7 +5115,7 @@ impl AppView {
                 this.drawer_open = false;
                 window.defer(cx, open_voice);
                 cx.notify();
-            })));
+            }))));
         let pane = div().relative().flex().flex_col().w(rems(SIDEBAR_REMS)).h_full().rounded(px(liquid::PANE_RADIUS)).overflow_hidden().map(|d| if over_page { p.float(d) } else { p.pane(d, true) });
         div().flex_none().h_full().pl(px(liquid::GAP)).pb(px(liquid::GAP)).child(
                 pane.children(self.render_behind(liquid::PANE_RADIUS, cx))
@@ -5123,8 +5132,8 @@ impl AppView {
                             // the pills lie under the rows and scroll with them
                             .child(div().relative().flex_none().w_full().children(pills).child(col)),
                     )
-                    .children(quick.map(|q| div().flex_none().mx_2p5().pt_2().border_t_1().border_color(p.border).child(q)))
-                    .child(ask),
+                    .children(quick.map(|q| div().flex_none().mx_2p5().pt_2().when(ask.is_none(), |d| d.pb_2p5()).border_t_1().border_color(p.border).child(q)))
+                    .children(ask),
             ).into_any_element()
     }
 

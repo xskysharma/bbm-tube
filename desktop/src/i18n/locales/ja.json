@@ -1129,5 +1129,6 @@
   "Nothing is downloading": "ダウンロード中の項目はありません",
   "No videos yet": "動画はまだありません",
   "Folder unavailable": "フォルダーを利用できません",
-  "The connection stopped sending the video.": "接続が途切れ、動画を受信できなくなりました。"
+  "The connection stopped sending the video.": "接続が途切れ、動画を受信できなくなりました。",
+  "1 file on this computer": "このパソコンに1個のファイル"
 }

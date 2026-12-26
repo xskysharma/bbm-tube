@@ -550,7 +550,7 @@ impl Default for Settings {
             caption_bg_opacity: 75,
             caption_edge: "outline-shadow".into(),
             caption_align: "center".into(),
-            controls_hide_ms: 2500,
+            controls_hide_ms: 1500,
             show_storyboard: true,
             sb_user_id: String::new(),
             show_heatmap: true,

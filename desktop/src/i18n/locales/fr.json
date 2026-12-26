@@ -1129,5 +1129,6 @@
   "Nothing is downloading": "Aucun téléchargement en cours",
   "No videos yet": "Aucune vidéo pour le moment",
   "Folder unavailable": "Dossier indisponible",
-  "The connection stopped sending the video.": "La connexion n'envoie plus la vidéo."
+  "The connection stopped sending the video.": "La connexion n'envoie plus la vidéo.",
+  "1 file on this computer": "1 fichier sur cet ordinateur"
 }

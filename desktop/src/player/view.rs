@@ -2181,7 +2181,7 @@ impl PlayerView {
         let hide_time = narrow && vol_open && bar_w < 400.0;
         let compact = bar_w > 0.0 && bar_w < 760.0;
         let label_jump = bar_w >= 900.0;
-        let ctl_h = if compact { px(30.) } else { px(36.) };
+        let ctl_h = if compact { px(28.) } else { px(32.) };
 
         // seek bar: one segment per chapter (2px gaps), hovered chapter grows
         let active = hover.is_some() || self.drag_seek.is_some();
@@ -2389,7 +2389,7 @@ impl PlayerView {
                 .rounded_full()
                 .cursor_pointer()
                 .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
-                .child(icon(name).size(if compact { px(17.) } else { px(20.) }).text_color(white()))
+                .child(icon(name).size(if compact { px(16.) } else { px(18.) }).text_color(white()))
         };
         let vol_icon = if muted || volume <= 0.0 { "volume-x" } else if volume < 50.0 { "volume-1" } else { "volume-2" };
         let vol_frac = if muted { 0.0 } else { (volume / 100.0).min(1.0) as f32 };
@@ -2720,7 +2720,7 @@ impl PlayerView {
                 })))
             })
             // the link to this very moment; a live stream has none
-            .when(!is_live && !narrow && time >= 1., |d| {
+            .when(!is_live && bar_w >= 380. && time >= 1., |d| {
                 let playing = self.player.clone();
                 let at = format_duration(time as u64);
                 d.child(
@@ -2779,7 +2779,7 @@ impl PlayerView {
             .flex()
             .flex_col()
             .px_3()
-            .pt(px(30.))
+            .pt(px(16.))
             // room under the capsule
             .pb(if compact { px(8.) } else { px(12.) })
             // only where the video itself has rounded corners (#377)
@@ -2835,7 +2835,7 @@ impl PlayerView {
                     .justify_between()
                     // one slim capsule for all of them; the accent stays on the line above
                     .map(glass)
-                    .h(ctl_h + px(6.))
+                    .h(ctl_h + px(4.))
                     .px(px(4.))
                     .rounded_full()
                     // keep clicks on the control row from reaching the click-to-pause layer,

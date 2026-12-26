@@ -1129,5 +1129,6 @@
   "Nothing is downloading": "沒有正在進行的下載",
   "No videos yet": "還沒有影片",
   "Folder unavailable": "資料夾無法使用",
-  "The connection stopped sending the video.": "連線已停止傳送影片。"
+  "The connection stopped sending the video.": "連線已停止傳送影片。",
+  "1 file on this computer": "此電腦上有 1 個檔案"
 }
