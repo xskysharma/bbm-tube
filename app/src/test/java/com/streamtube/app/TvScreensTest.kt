@@ -25,6 +25,7 @@ import com.streamtube.app.player.Progress
 import com.streamtube.app.ui.ActivityHooks
 import com.streamtube.app.ui.LocalTelevision
 import com.streamtube.app.ui.StreamTubeRoot
+import com.streamtube.app.ui.screens.watch.captionToShow
 import com.streamtube.app.ui.screens.watch.nextSpeed
 import com.streamtube.app.ui.screens.watch.upNextList
 import com.streamtube.app.ui.tvScale
@@ -373,6 +374,124 @@ class TvScreensTest {
         show("streamtube://open/notifications"); settle(1_500); shot("notices")
         repeat(4) { press(KeyEvent.KEYCODE_DPAD_DOWN) }; shot("notices_down")
         assertTrue("the remote is lost", compose.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    private fun key(action: Int, code: Int, repeat: Int = 0) = compose.runOnUiThread { compose.activity.dispatchKeyEvent(KeyEvent(0L, 0L, action, code, repeat)) }
+    private fun hold(code: Int, repeats: Int) { for (i in 0..repeats) key(KeyEvent.ACTION_DOWN, code, i) }
+
+    /** Every seek of the video, and none that only moves the mark on the timeline. */
+    private fun seeks(): List<Long> {
+        val all = mutableListOf<Long>()
+        compose.runOnUiThread {
+            c.player.player.addListener(object : androidx.media3.common.Player.Listener {
+                override fun onPositionDiscontinuity(oldPosition: androidx.media3.common.Player.PositionInfo, newPosition: androidx.media3.common.Player.PositionInfo, reason: Int) {
+                    if (reason == androidx.media3.common.Player.DISCONTINUITY_REASON_SEEK) all += newPosition.positionMs
+                }
+            })
+        }
+        return all
+    }
+
+    @Test fun holdingRightSeeksOnceAndBackCancels() {
+        playing(); show()
+        val seeks = seeks()
+        hold(KeyEvent.KEYCODE_DPAD_RIGHT, 6)
+        assertEquals("the video waits while the key is held", emptyList<Long>(), seeks.toList())
+        key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT); settle(800)
+        assertEquals("one seek, three steps on", listOf(104_000L), seeks.toList())
+
+        hold(KeyEvent.KEYCODE_DPAD_RIGHT, 6)
+        settle(100); shot("player_scrub")
+        back(200)
+        hold(KeyEvent.KEYCODE_DPAD_RIGHT, 0); settle(100); back(200)
+        key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT); settle(2_000)
+        assertEquals("Back leaves the video where it was", listOf(104_000L), seeks.toList())
+        assertTrue("and the controls stay", compose.onAllNodes(hasContentDescription("Stop")).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test fun numberKeysJump() {
+        playing(); show()
+        val seeks = seeks()
+        press(KeyEvent.KEYCODE_5)
+        assertEquals(listOf(106_500L), seeks.toList())
+        assertEquals(null, com.streamtube.app.ui.screens.watch.digitOf(KeyEvent.KEYCODE_DPAD_UP))
+        assertEquals(9, com.streamtube.app.ui.screens.watch.digitOf(KeyEvent.KEYCODE_NUMPAD_9))
+    }
+
+    @Test fun controlsStayHiddenWhilePaused() {
+        playing(); show()
+        val controls = { compose.onAllNodes(hasContentDescription("Stop")).fetchSemanticsNodes().size }
+        assertEquals(1, controls())
+        back(2_500)
+        assertEquals("hidden, and they stay so", 0, controls())
+        assertTrue("still the full screen: ${remoteOn()}", focused("Video. OK"))
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        assertEquals("up brings them back", 1, controls())
+    }
+
+    @Test fun chaptersAboveTheTimeline() {
+        playing(); show()
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        shot("player_chapters")
+        assertTrue("the chapter that plays has the remote: ${remoteOn()}", focused("Chorus"))
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue("down leads back: ${remoteOn()}", remoteOn().isNotEmpty() && !focused("Chorus"))
+    }
+
+    @Test fun shortsWithTheRemote() {
+        com.streamtube.app.ui.screens.shorts.ShortsViewModel.forTests = videos.map { it.copy(isShort = true, durationSec = 30) }
+        try {
+            runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
+            show(); settle(1_500)
+            repeat(4) { if (!focused("Home")) press(KeyEvent.KEYCODE_DPAD_UP) }
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertTrue("Shorts is next to Home: ${remoteOn()}", focused("Shorts"))
+            press(KeyEvent.KEYCODE_DPAD_CENTER); settle(2_000)
+            assertTrue("the first Short takes the remote: ${remoteOn()}", focused("Short: ${videos[0].title}"))
+            press(KeyEvent.KEYCODE_DPAD_UP)
+            assertTrue("up from it leads to the menu: ${remoteOn()}", focused("Shorts"))
+            press(KeyEvent.KEYCODE_DPAD_DOWN); settle(600)
+            assertTrue("down lands on the page: ${remoteOn()}", focused("Short: ${videos[0].title}"))
+            press(KeyEvent.KEYCODE_DPAD_DOWN); settle(800)
+            shot("shorts")
+            assertTrue("down shows the next one: ${remoteOn()}", focused("Short: ${videos[1].title}"))
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertFalse("right leads to its buttons: ${remoteOn()}", focused("Short: ") || remoteOn().isEmpty())
+            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            assertTrue("left leads back: ${remoteOn()}", focused("Short: ${videos[1].title}"))
+        } finally { com.streamtube.app.ui.screens.shorts.ShortsViewModel.forTests = null }
+    }
+
+    @Test fun anOpenPageTakesTheRemoteAgain() {
+        show(); open("Settings")
+        compose.onNode(hasContentDescription("Settings") and androidx.compose.ui.test.hasClickAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        settle(400)
+        assertTrue("the remote is on Settings: ${remoteOn()}", focused("Settings"))
+        press(KeyEvent.KEYCODE_DPAD_CENTER); settle(1_000)
+        assertFalse("OK leads into the open page: ${remoteOn()}", focused("Settings") || remoteOn().isEmpty())
+    }
+
+    @Test fun nowPlayingLeadsToTheDock() {
+        runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
+        show(); settle(1_500)
+        playing(); settle(800)
+        back(); if (!onTheDock()) back()
+        repeat(8) { if (!focused("Home")) press(KeyEvent.KEYCODE_DPAD_UP) }
+        assertTrue("up leads to the menu: ${remoteOn()}", focused("Home"))
+        repeat(7) { if (!focused("Now playing")) press(KeyEvent.KEYCODE_DPAD_LEFT) }
+        shot("bar_now_playing")
+        assertTrue("Now playing is in the bar: ${remoteOn()}", focused("Now playing"))
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue("it leads to the dock: ${remoteOn()}", onTheDock())
+    }
+
+    @Test fun captionsComeBackInTheirLanguage() {
+        val pick = ::captionToShow
+        val all = listOf("ar", "de", "en-GB").map { com.streamtube.app.player.TrackOption("t-$it", it, it) }
+        assertEquals("de", pick(all, com.streamtube.app.player.TrackOption("old", "German", "de"), "en")!!.language)
+        assertEquals("en-GB", pick(all, null, "en")!!.language)
+        assertEquals("ar", pick(all, null, "fr")!!.language)
+        assertEquals(null, pick(emptyList(), null, "en"))
     }
 
     @Test fun speedsAndUpNext() {

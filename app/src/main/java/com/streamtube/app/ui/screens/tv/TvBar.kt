@@ -65,7 +65,7 @@ fun TvBar(
     BoxWithConstraints(
         modifier.fillMaxWidth().height(edgeY + TvBarHeight + 14.dp)
             .background(Brush.verticalGradient(0f to page.copy(alpha = 0.96f), 0.62f to page.copy(alpha = 0.8f), 1f to page.copy(alpha = 0f)))
-            .onPreviewKeyEvent { if (it.key != Key.DirectionDown) false else { if (it.type == KeyEventType.KeyDown) onLeave(); true } }
+            .onPreviewKeyEvent { if (it.key != Key.DirectionDown) false else { if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) onLeave(); true } }
             // The remote always lands on the place it is in, not on the button it used last.
             .focusProperties { onEnter = { runCatching { here.requestFocus() } } }.focusGroup(),
     ) {
@@ -75,9 +75,11 @@ fun TvBar(
         val text = if (room >= 1000.dp) 14.sp else 13.sp
         val side = if (room >= 1000.dp) 13.dp else 9.dp
         val kept = places.filterNot { (it.key == "downloads" && room < 872.dp) || (it.key == "history" && room < 790.dp) }
+        // While a video plays there is one place more; moving channels is in Settings as well.
+        val first = if (before.size > 4 && room < 872.dp) before.filterNot { it.key == "move" } else before
         Row(Modifier.padding(start = edgeX + TvBarGutter, end = edgeX + 24.dp, top = edgeY + 14.dp).fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
             com.streamtube.app.ui.components.AppLogo(Modifier.padding(end = 9.dp).semantics(mergeDescendants = true) { contentDescription = "BBM-Tube" })
-            Row(Modifier.capsule().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) { before.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) } }
+            Row(Modifier.capsule().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) { first.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) } }
             Spacer(Modifier.weight(1f))
             Row(
                 Modifier.capsule().padding(4.dp),

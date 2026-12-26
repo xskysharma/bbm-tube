@@ -155,6 +155,13 @@ class MainActivity : ComponentActivity(), ActivityHooks {
 
     // ------------------------------------------------------------ media session
 
+    /** The remote's Search key, on every page. */
+    override fun onSearchRequested(): Boolean {
+        if (!television) return super.onSearchRequested()
+        lifecycleScope.launch { links.emit("streamtube://open/search") }
+        return true
+    }
+
     override fun ensureMediaSession() {
         if (controllerFuture != null) return
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
