@@ -272,6 +272,24 @@ class TvScreensTest {
         shot("search_signs")
     }
 
+    /** The results take the whole page; the remote is never lost on the way there, nor back to the keyboard. */
+    @Test fun resultsAndBackToTheKeyboard() {
+        show("streamtube://open/search")
+        for (key in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER)) press(key)
+        repeat(3) { press(KeyEvent.KEYCODE_DPAD_DOWN) }; press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue("${remoteOn()}", focused("Search"))
+        press(KeyEvent.KEYCODE_DPAD_CENTER); settle(5_000)
+        shot("results_page")
+        assertTrue("the keyboard is gone", compose.onAllNodes(hasContentDescription("Space")).fetchSemanticsNodes().isEmpty())
+        assertTrue("the remote is somewhere", remoteOn().isNotEmpty())
+        repeat(6) { if (!focused("Edit") && !focused("Speak")) press(KeyEvent.KEYCODE_DPAD_UP) }
+        repeat(3) { if (!focused("Edit")) press(if (focused("Speak")) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_DOWN) }
+        assertTrue("Edit can be reached: ${remoteOn()}", focused("Edit"))
+        press(KeyEvent.KEYCODE_DPAD_CENTER); settle(600)
+        assertTrue("back on the letters: ${remoteOn()}", focused("g"))
+        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("gh")).fetchSemanticsNodes().isNotEmpty())
+    }
+
     /** From anywhere in the rows, Back is the short way to the buttons of the video below, then to the menu. */
     @Test fun backReachesTheDock() {
         runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
