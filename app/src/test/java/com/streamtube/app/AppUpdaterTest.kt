@@ -14,6 +14,13 @@ class AppUpdaterTest {
     private fun release(tag: String, vararg assets: String, extra: String = "") = """{"tag_name":"$tag","body":"## New\n- **Faster**"$extra,"assets":[${assets.joinToString(",")}]}"""
     private fun pick(vararg releases: String, current: String = "1.0.0") = AppUpdater.pick("[${releases.joinToString(",")}]", "me/tube", current, listOf("arm64-v8a", "armeabi-v7a"))
 
+    @Test fun tenComesAfterNineAndUpdatesDoNotDowngrade() {
+        val next = release("v2.10.0", asset("BBM-Tube-2.10.0.apk"))
+        assertEquals("2.10.0", pick(next, current = "2.9.9")?.version)
+        assertNull(pick(next, current = "2.10.0"))
+        assertNull(pick(next, current = "2.11.0"))
+    }
+
     @Test fun picksTheNewestReleaseForThisPhone() {
         val r = pick(
             release("v1.1.0", asset("BBM-Tube-1.1.0.apk")),
