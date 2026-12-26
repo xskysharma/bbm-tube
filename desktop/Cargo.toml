@@ -1,6 +1,6 @@
 [package]
 name = "bbm-tube"
-version = "2.0.7"
+version = "2.0.9"
 authors = ["Aakash Sharma"]
 edition = "2024"
 description = "BBM-Tube for the desktop: YouTube without ads or an account, with live rewind"
