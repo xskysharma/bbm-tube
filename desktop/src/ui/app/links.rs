@@ -53,6 +53,14 @@ fn playing_at(id: &str, cx: &App) -> Option<f64> {
     (!p.is_live() && !v.is_live && p.time >= 1.).then_some(p.time)
 }
 
+/// Copies the link to what `player` shows at this moment, for the button on its bar.
+pub fn copy_from(player: &Entity<crate::player::controller::Player>, cx: &mut App) {
+    let p = player.read(cx);
+    if let (Some(id), at) = (p.video.as_ref().map(|v| v.id.clone()), p.time) {
+        copy_at(&id, at, cx);
+    }
+}
+
 fn copy_at(id: &str, at: f64, cx: &mut App) {
     cx.write_to_clipboard(ClipboardItem::new_string(share_link(id, Some(at))));
     toast(cx, tf!("Link at {0} copied", crate::api::json::format_duration(at as u64)));

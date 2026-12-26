@@ -75,60 +75,13 @@ pub(crate) fn size_label(bytes: u64) -> String {
 
 pub(crate) fn rate_label(bytes_per_second: f64) -> String {
     if !bytes_per_second.is_finite() || bytes_per_second <= 0. {
-        return "—".to_string();
+        return "0 KB/s".to_string();
     }
     if bytes_per_second < 1e3 { format!("{:.0} B/s", bytes_per_second) }
     else if bytes_per_second < 1e6 { format!("{:.1} KB/s", bytes_per_second / 1e3) }
     else { format!("{:.1} MB/s", bytes_per_second / 1e6) }
 }
 
-
-/// Snapshot for the inline shelf. Only numbers leave the lock, never full jobs or paths.
-#[derive(Default)]
-pub(crate) struct Shelf {
-    pub active: usize,
-    pub paused: usize,
-    pub saved: usize,
-    pub completed_bytes: u64,
-    pub progress: f32,
-    pub speed: f64,
-}
-
-impl Shelf {
-    pub fn current(cx: &App) -> Option<Self> {
-        let downloads = cx.try_global::<Downloads>()?;
-        let jobs = downloads.jobs.lock();
-        (!jobs.is_empty()).then(|| Self::summarize(&jobs))
-    }
-
-    fn summarize(jobs: &[Job]) -> Self {
-        let mut shelf = Self::default();
-        for job in jobs {
-            match &job.status {
-                JobStatus::Running | JobStatus::Queued | JobStatus::Paused => {
-                    if job.status == JobStatus::Paused {
-                        shelf.paused += 1;
-                    } else {
-                        shelf.active += 1;
-                    }
-                    if job.progress.is_finite() {
-                        shelf.progress += job.progress.clamp(0., 1.);
-                    }
-                    if job.status == JobStatus::Running && job.speed.is_finite() {
-                        shelf.speed += job.speed.max(0.);
-                    }
-                }
-                JobStatus::Done(_) => {
-                    shelf.saved += 1;
-                    shelf.completed_bytes = shelf.completed_bytes.saturating_add(job.bytes);
-                }
-                _ => {}
-            }
-        }
-        shelf.progress /= (shelf.active + shelf.paused).max(1) as f32;
-        shelf
-    }
-}
 
 /// The big card on top: how much is saved, the folder, and the speed while something runs.
 fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
@@ -150,7 +103,6 @@ fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
             .child(div().text_color(p.text).font_weight(FontWeight::SEMIBOLD).child(size_label(n)))
     };
     let whole = (video + audio).max(1) as f32;
-    let dir2 = dir.clone();
     div()
         .flex()
         .flex_col()
@@ -174,7 +126,7 @@ fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
                         .flex_1()
                         .min_w_0()
                         .child(div().text_3xl().font_weight(FontWeight::EXTRA_BOLD).text_color(p.text).child(if video + audio > 0 { size_label(video + audio) } else { t("Nothing saved yet").to_string() }))
-                        .child(div().text_sm().text_color(p.text2).child(if done.is_empty() { t("Videos and music you save stay on this computer").to_string() } else { tf!("{0} files on this computer", done.len()) })),
+                        .child(div().text_sm().text_color(p.text2).child(if done.is_empty() { t("Videos and music you save stay on this computer").to_string() } else if done.len() == 1 { t("1 file on this computer").to_string() } else { tf!("{0} files on this computer", done.len()) })),
                 )
                 .when(!graph.is_empty() && jobs.iter().any(|j| j.status == JobStatus::Running), |d| {
                     d.child(
@@ -230,10 +182,7 @@ fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
                     })
                     .detach();
                 }))
-                .child(pill("dl-folder", Some("folder-open"), "Open folder", cx).on_click(move |_, _, _| {
-                    let _ = std::fs::create_dir_all(&dir2);
-                    let _ = open::that(&dir2);
-                })),
+                .child(pill("dl-folder", Some("folder-open"), "Open folder", cx).on_click(|_, _, cx| crate::ui::open_download_folder(cx))),
         )
 }
 
@@ -339,7 +288,7 @@ impl Render for DownloadsPage {
         // window on every frame while this page was open)
         let (jobs, graph) = cx.try_global::<Downloads>().map(|d| (d.jobs.lock().clone(), d.graph.iter().copied().collect::<Vec<_>>())).unwrap_or_default();
         let dir = store::settings_snapshot().download_dir.clone();
-        let ytdlp = crate::api::streams::ytdlp_path().is_some();
+        let ytdlp = crate::downloads::ytdlp_there();
         let list = Self::shown(&jobs, self.kind, self.order, &self.search.read(cx).value());
         let is = |f: fn(&JobStatus) -> bool| list.iter().copied().filter(|j| f(&j.status)).collect::<Vec<_>>();
         let active = is(|s| matches!(s, JobStatus::Queued | JobStatus::Running | JobStatus::Paused));
@@ -453,7 +402,7 @@ mod tests {
 
     #[test]
     fn slow_downloads_are_distinct_from_idle() {
-        assert_eq!(super::rate_label(0.), "—");
+        assert_eq!(super::rate_label(0.), "0 KB/s");
         assert_eq!(super::rate_label(400.), "400 B/s");
         assert_eq!(super::rate_label(12800.), "12.8 KB/s");
         assert_eq!(super::rate_label(2200000.), "2.2 MB/s");
@@ -474,19 +423,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn shelf_counts_only_active_rates_and_averages_pending_work() {
-        let mut jobs = [job(1, "one", "audio", 7), job(2, "two", "mp4", 5), job(3, "three", "audio", 10)];
-        jobs[0].status = JobStatus::Running;
-        jobs[0].speed = 20.;
-        jobs[0].progress = 0.5;
-        jobs[1].speed = 120.;
-        jobs[1].progress = f32::NAN;
-        jobs[2].status = JobStatus::Done("file".into());
-        let s = super::Shelf::summarize(&jobs);
-        assert_eq!((s.active, s.paused, s.saved, s.completed_bytes), (1, 1, 1, 10));
-        assert_eq!((s.progress, s.speed), (0.25, 20.));
-    }
 
     #[test]
     fn the_list_can_be_filtered_searched_and_ordered() {

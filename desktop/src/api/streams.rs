@@ -1162,6 +1162,13 @@ pub fn reset_ytdlp_cache() {
     *YTDLP_CACHED.lock() = None;
 }
 
+/// Whether yt-dlp was already looked for. Looking starts programs, and yt-dlp's own file takes
+/// seconds to start on Windows, so the window asks this first.
+pub fn ytdlp_looked_for() -> bool {
+    let custom = &crate::store::settings_snapshot().ytdlp_path;
+    YTDLP_CACHED.lock().as_ref().is_some_and(|(key, _)| key == custom)
+}
+
 pub fn ytdlp_path() -> Option<String> {
     static CACHED: &parking_lot::Mutex<Option<(String, Option<String>)>> = &YTDLP_CACHED;
     let custom = crate::store::settings_snapshot().ytdlp_path.clone();

@@ -441,7 +441,21 @@ const OBSERVED: &[(&str, c_int)] = &[
     ("container-fps", MPV_FORMAT_DOUBLE),
     ("core-idle", MPV_FORMAT_FLAG),
     ("audio-device-list", MPV_FORMAT_STRING),
+    // these are only kept for `last_*`, see `FOR_EVENTS`
+    ("frame-drop-count", MPV_FORMAT_DOUBLE),
+    ("decoder-frame-drop-count", MPV_FORMAT_DOUBLE),
+    ("current-ao", MPV_FORMAT_STRING),
+    ("current-tracks/video/image", MPV_FORMAT_STRING),
+    ("current-tracks/video/albumart", MPV_FORMAT_STRING),
 ];
+
+/// How many of [`OBSERVED`] are also sent on as events.
+const FOR_EVENTS: usize = 16;
+
+/// Properties that never change once mpv runs, read when it starts.
+const FIXED: &[&str] = &["sub-margin-x", "subrandr-version"];
+
+type Last = Arc<Mutex<std::collections::HashMap<&'static str, PropValue>>>;
 
 #[cfg(windows)]
 fn set_playback_awake(playing: bool) {
@@ -486,6 +500,24 @@ pub struct Mpv {
     h: Arc<Handle>,
     render: Arc<RenderShared>,
     threads: Mutex<Vec<std::thread::JoinHandle<()>>>,
+    /// what mpv last said about each observed property
+    last: Last,
+}
+
+/// Players that are being taken down on their own threads, see `Drop`.
+static CLOSING: AtomicU64 = AtomicU64::new(0);
+
+/// Waits until no player is being taken down any more, at most `limit`. For the end of the app.
+pub fn wait_closed(limit: std::time::Duration) {
+    let end = std::time::Instant::now() + limit;
+    while CLOSING.load(Ordering::SeqCst) > 0 && std::time::Instant::now() < end {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+/// Loads libmpv ahead of the first video, on the calling thread.
+pub fn warm_up() {
+    let _ = lib();
 }
 
 /// The shortest time between two rendered pictures (60 a second).
@@ -549,7 +581,14 @@ impl Mpv {
             (f.rc_set_update_callback)(rctx, Some(on_render_update), Arc::as_ptr(&render) as *mut c_void);
 
             let handle = Arc::new(Handle(h));
-            let mpv = Arc::new(Mpv { h: handle.clone(), render: render.clone(), threads: Mutex::new(Vec::new()) });
+            let mpv = Arc::new(Mpv { h: handle.clone(), render: render.clone(), threads: Mutex::new(Vec::new()), last: Last::default() });
+            // nothing plays yet, so these answer at once
+            for name in FIXED {
+                if let Some(v) = mpv.get_string(name) {
+                    mpv.last.lock().insert(name, PropValue::Str(v));
+                }
+            }
+            let last = mpv.last.clone();
 
             // event thread
             let ev_handle = handle.clone();
@@ -562,6 +601,16 @@ impl Mpv {
                         continue;
                     }
                     let e = &*e;
+                    // Reading a property waits for mpv's core, which can be busy for seconds with
+                    // opening or closing a stream. This thread may wait, the window may not.
+                    if matches!(e.event_id, EV_FILE_LOADED | EV_PLAYBACK_RESTART) {
+                        for name in ["time-pos", "container-fps"] {
+                            match read_f64(&ev_handle, name) {
+                                Some(v) => last.lock().insert(name, PropValue::Double(v)),
+                                None => last.lock().remove(name),
+                            };
+                        }
+                    }
                     match e.event_id {
                         0 => {}
                         EV_SHUTDOWN => {
@@ -601,7 +650,14 @@ impl Mpv {
                                 if name == "core-idle" {
                                     set_playback_awake(matches!(val.as_ref(), Some(PropValue::Flag(false))));
                                 }
-                                if let Some(v) = val {
+                                match &val {
+                                    // long lists that nobody asks for later
+                                    Some(PropValue::Double(_) | PropValue::Flag(_)) => drop(last.lock().insert(name, val.clone().expect("just matched"))),
+                                    Some(PropValue::Str(_)) if idx >= FOR_EVENTS => drop(last.lock().insert(name, val.clone().expect("just matched"))),
+                                    None => drop(last.lock().remove(name)),
+                                    _ => {}
+                                }
+                                if let Some(v) = val.filter(|_| idx < FOR_EVENTS) {
                                     ev_cb(MpvEvent::Prop(name, v));
                                 }
                             }
@@ -759,6 +815,7 @@ impl Mpv {
         if rc < 0 { Err(anyhow!("mpv command {:?}: {}", args.first(), err_str(rc))) } else { Ok(()) }
     }
 
+    #[cfg(test)]
     pub fn command_sync(&self, args: &[&str]) -> Result<()> {
         let (_, f) = lib()?;
         let cs: Vec<CString> = args.iter().map(|a| CString::new(*a).unwrap_or_default()).collect();
@@ -800,18 +857,31 @@ impl Mpv {
         }
     }
 
-    pub fn get_f64(&self, name: &str) -> Option<f64> {
-        let (_, f) = lib().ok()?;
-        let n = CString::new(name).ok()?;
-        let mut v: f64 = 0.0;
-        let t = std::time::Instant::now();
-        let rc = unsafe { (f.get_property)(self.h.0, n.as_ptr(), MPV_FORMAT_DOUBLE, &mut v as *mut f64 as *mut c_void) };
-        if crate::perf::on() && t.elapsed() > std::time::Duration::from_millis(30) {
-            eprintln!("[mpv] slow get {name}: {:?} on {:?}", t.elapsed(), std::thread::current().name());
+    /// What mpv last said about an observed number. Never waits, unlike [`Self::get_f64`].
+    pub fn last_f64(&self, name: &str) -> Option<f64> {
+        debug_assert!(OBSERVED.iter().any(|o| o.0 == name), "{name} is not observed");
+        match self.last.lock().get(name) {
+            Some(PropValue::Double(v)) => Some(*v),
+            _ => None,
         }
-        (rc >= 0).then_some(v)
     }
 
+    /// What mpv last said about an observed or fixed text. Never waits.
+    pub fn last_string(&self, name: &str) -> Option<String> {
+        debug_assert!(FIXED.contains(&name) || OBSERVED[FOR_EVENTS..].iter().any(|o| o.0 == name), "{name} is not kept");
+        match self.last.lock().get(name) {
+            Some(PropValue::Str(v)) => Some(v.clone()),
+            _ => None,
+        }
+    }
+
+    /// Waits for mpv's core, so never call it on the window's thread.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn get_f64(&self, name: &str) -> Option<f64> {
+        read_f64(&self.h, name)
+    }
+
+    /// Waits for mpv's core, so never call it on the window's thread.
     pub fn get_string(&self, name: &str) -> Option<String> {
         let (_, f) = lib().ok()?;
         let n = CString::new(name).ok()?;
@@ -830,6 +900,26 @@ impl Mpv {
     }
 }
 
+fn read_f64(h: &Handle, name: &str) -> Option<f64> {
+    let (_, f) = lib().ok()?;
+    let n = CString::new(name).ok()?;
+    let mut v: f64 = 0.0;
+    let t = std::time::Instant::now();
+    let rc = unsafe { (f.get_property)(h.0, n.as_ptr(), MPV_FORMAT_DOUBLE, &mut v as *mut f64 as *mut c_void) };
+    if crate::perf::on() && t.elapsed() > std::time::Duration::from_millis(30) {
+        eprintln!("[mpv] slow get {name}: {:?} on {:?}", t.elapsed(), std::thread::current().name());
+    }
+    (rc >= 0).then_some(v)
+}
+
+/// What is left to do for a player nobody uses any more. It waits for mpv to close its stream
+/// and its sound device, which takes as long as the network or the driver likes.
+struct Closing {
+    h: Arc<Handle>,
+    render: Arc<RenderShared>,
+    threads: Vec<std::thread::JoinHandle<()>>,
+}
+
 impl Drop for Mpv {
     fn drop(&mut self) {
         self.render.stop.store(true, Ordering::Relaxed);
@@ -839,6 +929,18 @@ impl Drop for Mpv {
             self.render.cv.notify_all();
         }
         let threads: Vec<_> = self.threads.lock().drain(..).collect();
+        let closing = Closing { h: self.h.clone(), render: self.render.clone(), threads };
+        CLOSING.fetch_add(1, Ordering::SeqCst);
+        // without a thread the player is left as it is: the end of the app takes it along
+        if std::thread::Builder::new().name("mpv-close".into()).spawn(move || closing.run()).is_err() {
+            CLOSING.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+}
+
+impl Closing {
+    fn run(mut self) {
+        let threads = std::mem::take(&mut self.threads);
         let mut it = threads.into_iter();
         let ev = it.next();
         // 1) join the render thread (it frees the render context)
@@ -846,7 +948,11 @@ impl Drop for Mpv {
             let _ = t.join();
         }
         // 2) ask the core to quit; the event thread exits on SHUTDOWN
-        let _ = self.command_sync(&["quit"]);
+        if let Ok((_, f)) = lib() {
+            let quit = c"quit";
+            let mut args = [quit.as_ptr(), std::ptr::null()];
+            unsafe { (f.command)(self.h.0, args.as_mut_ptr()) };
+        }
         if let Some(t) = ev {
             let _ = t.join();
         }
@@ -856,6 +962,9 @@ impl Drop for Mpv {
                 (f.terminate_destroy)(self.h.0);
             }
         }
+        // the update callback points at it until here
+        drop(self.render);
+        CLOSING.fetch_sub(1, Ordering::SeqCst);
     }
 }
 

@@ -32,6 +32,8 @@ pub struct PlaylistPage {
     filter: Option<Entity<gpui_kit::component::input::InputState>>,
     /// 0 playlist order, 1 title, 2 longest, 3 shortest, 4 channel
     sort: u8,
+    /// `undo::came_back` when the local list was read
+    came_back: u64,
 }
 
 impl PlaylistPage {
@@ -128,6 +130,7 @@ impl PlaylistPage {
             authed: false,
             filter: None,
             sort: 0,
+            came_back: store::undo::came_back(),
         }
     }
 
@@ -266,11 +269,8 @@ impl PlaylistPage {
         let done = format!("Removed {n} watched {}", if n == 1 { "video" } else { "videos" });
         match &self.source {
             Source::Local(lid) => {
-                for id in &ids {
-                    store::playlist_remove(*lid, id);
-                }
+                crate::ui::undo::remove_from_playlist(*lid, &ids, done, cx);
                 self.reload_local();
-                toast(cx, done);
                 cx.notify();
             }
             Source::Remote(pid) => {
@@ -302,9 +302,8 @@ impl PlaylistPage {
     fn remove_video(&mut self, video_id: String, cx: &mut Context<Self>) {
         match &self.source {
             Source::Local(lid) => {
-                store::playlist_remove(*lid, &video_id);
+                crate::ui::undo::remove_from_playlist(*lid, &[video_id], t("Removed from playlist"), cx);
                 self.reload_local();
-                toast(cx, t("Removed from playlist"));
                 cx.notify();
             }
             Source::Remote(pid) => {
@@ -370,6 +369,10 @@ impl PlaylistPage {
 
 impl Render for PlaylistPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.came_back != store::undo::came_back() {
+            self.came_back = store::undo::came_back();
+            self.reload_local();
+        }
         if let Some(filter) = &self.filter {
             localize_placeholder(filter, "Search in playlist", window, cx);
         }
@@ -592,7 +595,7 @@ impl Render for PlaylistPage {
                                     }))),
                             )
                             .child(icon_button(SharedString::from(format!("rm-{i}")), "trash-2", cx).on_click(cx.listener(move |this, _, _, cx| {
-                                store::playlist_remove(lid, &c);
+                                crate::ui::undo::remove_from_playlist(lid, std::slice::from_ref(&c), t("Removed from playlist"), cx);
                                 this.reload_local();
                                 cx.notify();
                             })))

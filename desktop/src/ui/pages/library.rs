@@ -256,9 +256,7 @@ impl HistoryPage {
         match kind {
             Remove::Account => self.remove_account_entry(id, cx),
             Remove::Device => {
-                store::history_remove(&id);
-                cx.default_global::<Watched>().0.remove(&id);
-                crate::ui::app::refresh_all_pages(cx);
+                cx.defer(move |cx| crate::ui::undo::remove_from_history(&id, cx));
             }
         }
     }
@@ -388,7 +386,9 @@ impl Render for HistoryPage {
             })));
         }
         // the list column: the page less the side column and the gap
-        let view_w: f32 = (width - px(352.)).into();
+        // without the room for both, the search and the buttons stand above the list
+        let stacked = width < px(1000.);
+        let view_w: f32 = if stacked { width } else { width - px(352.) }.into();
         let list = match self.tab {
             HistTab::Account => self.account_list(&q, view_w, window, cx),
             HistTab::Device => self.device_list(&q, view_w, window, cx),
@@ -396,11 +396,9 @@ impl Render for HistoryPage {
         };
         let side = div()
             .flex()
-            .flex_col()
-            .gap_4()
-            .w(px(320.))
             .flex_none()
-            .child(div().flex().items_center().gap_2().border_b_1().border_color(p.border).pb_1().child(icon("search").size_4().text_color(p.text2)).child(Input::new(&self.filter).appearance(false).cleanable(true)))
+            .map(|d| if stacked { d.w_full().flex_wrap().items_center().gap_2() } else { d.flex_col().gap_4().w(px(320.)) })
+            .child(div().flex().when(stacked, |d| d.flex_1().min_w(px(200.))).items_center().gap_2().border_b_1().border_color(p.border).pb_1().child(icon("search").size_4().text_color(p.text2)).child(Input::new(&self.filter).appearance(false).cleanable(true)))
             .child(
                 pill("h-clear", Some("trash-2"), "Clear all watch history", cx).on_click(|_, window, cx| {
                     confirm("Clear watch history?", "All watch history on this device and resume positions will be deleted.", "Clear", window, cx, |_, cx| {
@@ -432,7 +430,7 @@ impl Render for HistoryPage {
                     .gap_4()
                     .child(section_title(translate("History"), cx).text_3xl())
                     .child(tabs)
-                    .child(div().flex().gap_8().child(list).child(side)),
+                    .map(|d| if stacked { d.child(side).child(div().flex().child(list)) } else { d.child(div().flex().gap_8().child(list).child(side)) }),
             ),
         )
         .into_any_element()
@@ -687,11 +685,13 @@ pub struct LibraryPage {
     scroll: ScrollHandle,
     /// the signed-in account's YouTube playlists
     yt: Option<Load<Vec<crate::api::types::PlaylistItem>>>,
+    /// the first videos of the history, and the revision they were read at
+    history: Option<(u64, Vec<VideoItem>)>,
 }
 
 impl LibraryPage {
     pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let mut s = Self { scroll: ScrollHandle::new(), yt: None };
+        let mut s = Self { scroll: ScrollHandle::new(), yt: None, history: None };
         if crate::api::auth::signed_in() {
             s.yt = Some(Load::Loading);
             cx.spawn(async move |this, cx| {
@@ -771,7 +771,11 @@ impl Render for LibraryPage {
                 .into_any_element(),
         );
         let saved = store::saved_playlists();
-        let history: Vec<_> = store::history_list("", 12).into_iter().map(|h| h.video).collect();
+        let revision = store::history_revision();
+        if self.history.as_ref().is_none_or(|(at, _)| *at != revision) {
+            self.history = Some((revision, store::history_list("", 12).into_iter().map(|h| h.video).collect()));
+        }
+        let history = self.history.as_ref().map(|h| h.1.clone()).unwrap_or_default();
         let (_, hw) = grid_columns(width, 220.0, window.rem_size());
         page_scroll("lib-scroll", &self.scroll).child(
             div()

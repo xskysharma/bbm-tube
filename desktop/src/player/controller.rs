@@ -236,6 +236,8 @@ pub struct Player {
     streams_fetched_at: Option<Instant>,
     paused_since: Option<Instant>,
     stale_recovery_tried: bool,
+    /// a number for each time a file is opened, and for each time other streams are asked for
+    opening: u64,
     frame_progress: Option<FrameProgress>,
     hold_picture: Option<u64>,
     playback_timing: Option<(&'static str, Instant)>,
@@ -491,6 +493,7 @@ impl Player {
             streams_fetched_at: None,
             paused_since: None,
             stale_recovery_tried: false,
+            opening: 0,
             frame_progress: None,
             hold_picture: None,
             playback_timing: None,
@@ -856,7 +859,7 @@ impl Player {
             }
             MpvEvent::FileLoaded => {
                 // one read per file: the property event keeps it current afterwards
-                self.fps = self.mpv.as_ref().and_then(|m| m.get_f64("container-fps")).unwrap_or(0.0);
+                self.fps = self.mpv.as_ref().and_then(|m| m.last_f64("container-fps")).unwrap_or(0.0);
                 if self.video.as_ref().is_some_and(|v| v.is_short) {
                     self.cache_time = 0.0;
                 }
@@ -942,8 +945,8 @@ impl Player {
                                 self.step_down("the connection", cx);
                                 return;
                             }
-                            if !self.loading && !self.stale_recovery_tried {
-                                if self.streams_expired() {
+                            if !self.loading {
+                                if !self.stale_recovery_tried && self.streams_expired() {
                                     self.recover_stale_streams(cx);
                                 } else {
                                     self.schedule_buffering_watchdog(cx);
@@ -1048,7 +1051,7 @@ impl Player {
     fn live_resume(&mut self) -> Option<f64> {
         // the clock stands still while paused, but the broadcast moves on
         if self.live_timeline().is_some() {
-            if let Some(t) = self.mpv.as_ref().and_then(|m| m.get_f64("time-pos")) {
+            if let Some(t) = self.mpv.as_ref().and_then(|m| m.last_f64("time-pos")) {
                 self.on_clock(t);
             }
         }
@@ -1059,7 +1062,7 @@ impl Player {
     fn seek_live(&mut self, t: f64, mode: &str) -> bool {
         let window = match self.live_timeline() {
             Some((window, offset)) => {
-                self.on_clock(self.mpv.as_ref().and_then(|m| m.get_f64("time-pos")).unwrap_or(self.time - offset));
+                self.on_clock(self.mpv.as_ref().and_then(|m| m.last_f64("time-pos")).unwrap_or(self.time - offset));
                 let raw = t.clamp(0.0, window) - offset;
                 let ranges = self.cache_ranges.as_deref().unwrap_or_default();
                 let newest = ranges.iter().map(|r| r.1).fold(f64::MIN, f64::max);
@@ -1143,7 +1146,7 @@ impl Player {
             return;
         }
         let live = video.is_live || self.streams.as_ref().is_some_and(|info| info.is_live);
-        let position = self.mpv.as_ref().and_then(|mpv| mpv.get_f64("time-pos")).unwrap_or(self.time);
+        let position = self.mpv.as_ref().and_then(|mpv| mpv.last_f64("time-pos")).unwrap_or(self.time);
         // a live stream has no start to loop back to (youtube.com offers no Loop there)
         let looping = self.loop_video && !live;
         if live && self.live_rejoins < 5 {
@@ -1211,7 +1214,7 @@ impl Player {
             cx.background_executor().timer(Duration::from_secs(1)).await;
             let _ = this.update(cx, |p, _| {
                 let Some(mpv) = p.mpv.as_ref().filter(|_| p.video.is_some() && !p.loading) else { return };
-                if mpv.get_string("current-ao").is_none_or(|ao| ao.is_empty()) {
+                if mpv.last_string("current-ao").is_none_or(|ao| ao.is_empty()) {
                     mpv.set("aid", "auto");
                     let _ = mpv.command(&["ao-reload"]);
                 }
@@ -1405,12 +1408,12 @@ impl Player {
             return false;
         }
         // Still-image tracks and very low frame rates have legitimate gaps.
-        let fps = mpv.get_f64("container-fps").unwrap_or(0.0);
+        let fps = mpv.last_f64("container-fps").unwrap_or(0.0);
         if fps > 0.0 && advanced < 2.0 / fps {
             progress.min_advance = 2.0 / fps;
             return false;
         }
-        if ["current-tracks/video/image", "current-tracks/video/albumart"].iter().any(|p| mpv.get_string(p).as_deref() == Some("yes")) {
+        if ["current-tracks/video/image", "current-tracks/video/albumart"].iter().any(|p| mpv.last_string(p).as_deref() == Some("yes")) {
             self.frame_progress = None;
             return false;
         }
@@ -1535,9 +1538,9 @@ impl Player {
     pub(crate) fn save_progress(&mut self, force: bool) {
         if let Some(v) = &self.video {
             if self.time > 0.0 || (force && (self.playback_ready || self.last_progress_save > 0.0 || self.eof)) {
-                // the periodic save goes to a background thread; a forced one (switching
-                // videos, the end, quitting) is written before going on
-                store::history_progress_queued(&v.id, self.time, self.duration, force);
+                // written by a background thread; only the end of the app waits for it
+                // (`store::flush`). Until then `store::playback_position` knows it already
+                store::history_progress_queued(&v.id, self.time, self.duration, false);
                 self.last_progress_save = self.time;
             }
         }
@@ -1586,6 +1589,8 @@ impl Player {
     }
 
     pub fn play(&mut self, video: VideoItem, start: Option<f64>, cx: &mut Context<Self>) {
+        // a saved file opened without a connection still says what it is
+        let video = if video.title.is_empty() { crate::downloads::saved_item(&video.id, cx).unwrap_or(video) } else { video };
         // only the blocked video itself goes the long way round; the next one goes the usual way again
         let around = self.detour_for.as_deref() == Some(video.id.as_str());
         if !around {
@@ -1662,7 +1667,7 @@ impl Player {
         self.sync_idle(cx);
         let s = store::settings_snapshot();
         let id = video.id.clone();
-        let saved = crate::downloads::saved_video(&id, cx);
+        let saved = crate::downloads::saved_videos(&id, cx);
         let prefer_saved = crate::downloads::take_preferred(&id);
         let refresh = if s.resume_playback && start.is_none() && !video.is_short {
             crate::ui::history::refresh_for_playback(cx)
@@ -1698,7 +1703,7 @@ impl Player {
         }
         cx.spawn(async move |this, cx| {
             let streams_id = id.clone();
-            let res = blocking(move || match saved {
+            let res = blocking(move || match saved.into_iter().find(|p| std::path::Path::new(p).is_file()) {
                 Some(path) if prefer_saved => Ok(saved_info(path)),
                 // no connection, or YouTube has taken the video down: the downloaded file still plays
                 Some(path) => streams::get_streams(&streams_id).or_else(|_| Ok(saved_info(path))),
@@ -1865,6 +1870,7 @@ impl Player {
         self.buffering = false;
         self.preloaded_until = 0.0;
         self.fallback_tried = true;
+        self.opening += 1;
         let Some(id) = self.video.as_ref().map(|v| v.id.clone()) else { return };
         streams::invalidate(&id);
         let serial = self.load_serial;
@@ -2012,6 +2018,7 @@ impl Player {
             self.error = Some(e.to_string());
         } else {
             self.preloaded_until = opening;
+            self.schedule_opening_watchdog(cx);
         }
         cx.notify();
     }
@@ -2077,7 +2084,7 @@ impl Player {
         let Some(mpv) = &self.mpv else { return };
         // mpv's own side margin, read once before it is ever changed
         static MARGIN_X: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-        let default_margin = MARGIN_X.get_or_init(|| mpv.get_string("sub-margin-x").unwrap_or_else(|| "25".into()));
+        let default_margin = MARGIN_X.get_or_init(|| mpv.last_string("sub-margin-x").unwrap_or_else(|| "25".into()));
         let (align, side) = caption_align_x(key);
         mpv.set("sub-align-x", align);
         mpv.set("sub-margin-x", &side.map_or_else(|| default_margin.clone(), |m| m.to_string()));
@@ -2134,7 +2141,7 @@ impl Player {
             let c = translated.as_ref().unwrap_or(c);
             let url = if !info.is_live {
                 // mpv 0.42+ built with subrandr renders YouTube's styled srv3 captions; others get plain text.
-                crate::player::proxy::local_caption(c, mpv.get_string("subrandr-version").is_some())
+                crate::player::proxy::local_caption(c, mpv.last_string("subrandr-version").is_some())
             } else if crate::store::proxy_setting().is_some() {
                 crate::player::proxy::local_pass(&c.url)
             } else {
@@ -2225,7 +2232,7 @@ impl Player {
             return;
         }
         let Some(m) = &self.mpv else { return };
-        let dropped = m.get_f64("frame-drop-count").unwrap_or(0.0) + m.get_f64("decoder-frame-drop-count").unwrap_or(0.0);
+        let dropped = m.last_f64("frame-drop-count").unwrap_or(0.0) + m.last_f64("decoder-frame-drop-count").unwrap_or(0.0);
         if self.smooth.dropped(dropped, self.fps, now) {
             self.step_down("this computer", cx);
         }
@@ -2300,11 +2307,25 @@ impl Player {
             .unwrap_or(0.0)
     }
 
-    /// Playback details for the "Stats for nerds" overlay, read from mpv.
-    pub fn stats(&self) -> Vec<(&'static str, String)> {
-        let Some(m) = &self.mpv else { return Vec::new() };
-        let f = |k: &str| m.get_f64(k);
-        let st = |k: &str| m.get_string(k).filter(|s| !s.is_empty());
+    /// Reads what [`Self::stats`] shows from mpv, on another thread: each value waits for its core.
+    pub fn read_stats(&self) -> impl std::future::Future<Output = StatValues> + use<> {
+        let mpv = self.mpv.clone();
+        blocking(move || {
+            let Some(m) = mpv else { return StatValues::default() };
+            STAT_KEYS.iter().filter_map(|k| Some((*k, m.get_string(k).filter(|v| !v.is_empty())?))).collect()
+        })
+    }
+
+    /// Playback details for the "Stats for nerds" overlay, from what [`Self::read_stats`] found.
+    pub fn stats(&self, values: &StatValues) -> Vec<(&'static str, String)> {
+        if self.mpv.is_none() {
+            return Vec::new();
+        }
+        let st = |k: &str| {
+            debug_assert!(STAT_KEYS.contains(&k), "{k} is not read");
+            values.get(k).cloned()
+        };
+        let f = |k: &str| st(k).and_then(|v| v.parse::<f64>().ok());
         let mut out: Vec<(&'static str, String)> = Vec::new();
         if let Some(v) = &self.video {
             let source = self.streams.as_ref().map(|s| s.source).unwrap_or("");
@@ -2353,7 +2374,7 @@ impl Player {
         if let Some(sp) = f("cache-speed") {
             out.push(("Connection speed", tf!("{0} Kbps", format_args!("{:.0}", sp * 8.0 / 1000.0))));
         }
-        if let Some(mb) = m.get_f64("demuxer-cache-state/fw-bytes") {
+        if let Some(mb) = f("demuxer-cache-state/fw-bytes") {
             out.push(("Buffered data", tf!("{0} MB", format_args!("{:.1}", mb / 1048576.0))));
         }
         out.push(("Volume", format!("{:.0}%{}", self.volume, if self.muted { translate(" (muted)") } else { "" })));
@@ -2711,16 +2732,55 @@ impl Player {
         let long_pause = self.paused_since.is_some_and(|t| t.elapsed() >= Duration::from_secs(10 * 60));
         let delay = if long_pause { Duration::from_secs(6) } else { Duration::from_secs(14) };
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(delay).await;
+            let mut at_time = at_time;
+            // looked at again while it still waits: a pause in between or a second or two that
+            // did arrive must not leave it waiting for ever
+            loop {
+                cx.background_executor().timer(delay).await;
+                let go_on = this.update(cx, |p, cx| {
+                    if p.load_serial != serial || !p.buffering || p.loading || p.error.is_some() || p.video.is_none() {
+                        return false;
+                    }
+                    let stuck = !p.paused && (p.time - at_time).abs() < 0.25;
+                    at_time = p.time;
+                    if !stuck {
+                        return true;
+                    }
+                    if !p.stale_recovery_tried {
+                        p.recover_stale_streams(cx);
+                    } else if !p.fallback_tried {
+                        p.fallback_to_ytdlp(cx);
+                    } else {
+                        p.error = Some(translate("The connection stopped sending the video.").into());
+                        cx.notify();
+                    }
+                    false
+                });
+                if !matches!(go_on, Ok(true)) {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// mpv says when a file is open or has failed. Should it say neither, the video would load for
+    /// ever: get other streams then, and in the end say so.
+    fn schedule_opening_watchdog(&mut self, cx: &mut Context<Self>) {
+        self.opening += 1;
+        let (serial, opening) = (self.load_serial, self.opening);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(45)).await;
             let _ = this.update(cx, |p, cx| {
-                if p.load_serial == serial
-                    && p.buffering
-                    && !p.paused
-                    && !p.loading
-                    && !p.stale_recovery_tried
-                    && (p.time - at_time).abs() < 0.25
-                {
-                    p.recover_stale_streams(cx);
+                if p.load_serial != serial || p.opening != opening || !p.loading || p.video.is_none() {
+                    return;
+                }
+                if p.fallback_tried {
+                    p.loading = false;
+                    p.error = Some(translate("The connection stopped sending the video.").into());
+                    cx.notify();
+                } else {
+                    p.fallback_to_ytdlp(cx);
                 }
             });
         })
@@ -2732,6 +2792,7 @@ impl Player {
     fn recover_stale_streams(&mut self, cx: &mut Context<Self>) {
         let Some(id) = self.video.as_ref().map(|v| v.id.clone()) else { return };
         self.stale_recovery_tried = true;
+        self.opening += 1;
         let is_live = self.streams.as_ref().is_some_and(|s| s.is_live);
         let resume = if is_live {
             self.live_resume()
@@ -2896,32 +2957,33 @@ impl Player {
 
     pub fn screenshot(&mut self, cx: &mut Context<Self>) {
         if let Some(m) = &self.mpv {
+            let m = m.clone();
             let dir = dirs::picture_dir().unwrap_or_else(std::env::temp_dir).join("BBM-Tube");
-            let _ = std::fs::create_dir_all(&dir);
             let name = format!("{}-{}", self.video.as_ref().map(|v| v.id.as_str()).unwrap_or("frame"), self.time as u64);
-            // several shots within one second each keep their own file
-            let path = std::iter::once(format!("{name}.png"))
-                .chain((2..).map(|n| format!("{name}-{n}.png")))
-                .map(|n| dir.join(n))
-                .find(|p| !p.exists())
-                .unwrap_or_else(|| dir.join(format!("{name}.png")));
-            match m.command(&["screenshot-to-file", &path.to_string_lossy(), "video"]) {
-                // also on the clipboard, ready to paste into a chat or a document
-                Ok(_) => cx
-                    .spawn(async move |_, cx| {
-                        let file = path.clone();
-                        let png = cx.background_executor().spawn(async move { finished_png(&file, std::time::Duration::from_secs(5)) }).await;
-                        cx.update(|cx| match png {
-                            Some(png) => {
-                                cx.write_to_clipboard(ClipboardItem::new_image(&Image::from_bytes(ImageFormat::Png, png)));
-                                toast(cx, tf!("Screenshot saved to {0} and copied", path.display()));
-                            }
-                            None => toast(cx, tf!("Couldn't save the screenshot: {0}", path.display())),
-                        });
-                    })
-                    .detach(),
-                Err(e) => toast(cx, tf!("Couldn't save the screenshot: {0}", e)),
-            }
+            cx.spawn(async move |_, cx| {
+                let shot = blocking(move || {
+                    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                    // several shots within one second each keep their own file
+                    let path = std::iter::once(format!("{name}.png"))
+                        .chain((2..).map(|n| format!("{name}-{n}.png")))
+                        .map(|n| dir.join(n))
+                        .find(|p| !p.exists())
+                        .unwrap_or_else(|| dir.join(format!("{name}.png")));
+                    m.command(&["screenshot-to-file", &path.to_string_lossy(), "video"]).map_err(|e| e.to_string())?;
+                    let png = finished_png(&path, std::time::Duration::from_secs(5)).ok_or_else(|| path.display().to_string())?;
+                    Ok::<_, String>((path, png))
+                });
+                let shot = shot.await;
+                cx.update(|cx| match shot {
+                    // also on the clipboard, ready to paste into a chat or a document
+                    Ok((path, png)) => {
+                        cx.write_to_clipboard(ClipboardItem::new_image(&Image::from_bytes(ImageFormat::Png, png)));
+                        toast(cx, tf!("Screenshot saved to {0} and copied", path.display()));
+                    }
+                    Err(e) => toast(cx, tf!("Couldn't save the screenshot: {0}", e)),
+                });
+            })
+            .detach();
         }
     }
 
@@ -2974,6 +3036,36 @@ impl Player {
         self.segments.iter().find(|s| s.action == "poi" || s.category == "poi_highlight")
     }
 }
+
+/// mpv's answers to [`STAT_KEYS`].
+pub type StatValues = std::collections::HashMap<&'static str, String>;
+
+const STAT_KEYS: &[&str] = &[
+    "video-params/w",
+    "video-params/h",
+    "container-fps",
+    "estimated-vf-fps",
+    "frame-drop-count",
+    "decoder-frame-drop-count",
+    "estimated-frame-number",
+    "video-codec",
+    "video-params/hw-pixelformat",
+    "video-params/pixelformat",
+    "hwdec-current",
+    "video-params/colormatrix",
+    "video-params/primaries",
+    "video-params/gamma",
+    "audio-codec-name",
+    "audio-codec",
+    "audio-params/samplerate",
+    "audio-params/channel-count",
+    "video-bitrate",
+    "audio-bitrate",
+    "demuxer-cache-duration",
+    "cache-speed",
+    "demuxer-cache-state/fw-bytes",
+    "avsync",
+];
 
 /// Applies changed settings to the running player.
 pub fn apply_settings(cx: &mut App) {

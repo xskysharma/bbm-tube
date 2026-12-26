@@ -286,8 +286,8 @@ impl Preview {
             // a late frame of the previous video
             return;
         }
-        self.pos = m.get_f64("time-pos").unwrap_or(self.pos);
-        self.dur = m.get_f64("duration").unwrap_or(self.dur);
+        self.pos = m.last_f64("time-pos").unwrap_or(self.pos);
+        self.dur = m.last_f64("duration").unwrap_or(self.dur);
         if self.id.is_none() {
             return;
         }

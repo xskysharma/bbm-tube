@@ -1,9 +1,10 @@
 //! Application shell: routing, top bar, sidebar, overlays, keyboard shortcuts.
 use super::pages::*;
+mod fold;
 mod links;
 mod notices;
 mod side;
-pub use links::{open_link, open_share_menu, paste_link};
+pub use links::{copy_from, open_link, open_share_menu, paste_link};
 pub use notices::{notify_page, open_notice};
 pub use side::set_first_card;
 use crate::i18n::{t, tf};
@@ -79,6 +80,12 @@ const SIDEBAR_REMS: f32 = 16.25;
 /// full menu over the page, as it does on watch pages.
 const RAIL_BELOW: f32 = 1000.0;
 pub(crate) const NO_SIDEBAR_BELOW: f32 = 760.0;
+
+/// The title bar has no room for the microphone, so the foot of the sidebar has it.
+fn narrow_bar(window: &Window) -> bool {
+    let width = window.viewport_size().width;
+    width < px(NO_SIDEBAR_BELOW) || width < window.rem_size() * 47.5
+}
 /// What a page keeps free at its foot for the bar of a narrow window.
 pub(crate) const BAR_ROOM: f32 = liquid::BAR_HEIGHT + 2. * liquid::GAP;
 /// Height of the capsules in the top bar, in rem.
@@ -1709,7 +1716,6 @@ pub struct AppView {
     side: side::Side,
     /// sidebar subscriptions list: all channels instead of the first few
     subs_expanded: bool,
-    shelf_folded: bool,
     /// downloads dropdown under the topbar button
     dl_panel: bool,
     /// the list under the bell, while it is open
@@ -2139,7 +2145,6 @@ impl AppView {
             bar_lens: (0, 0),
             side: Default::default(),
             subs_expanded: false,
-            shelf_folded: false,
             dl_panel: false,
             notices: None,
             space_down: false,
@@ -3836,8 +3841,9 @@ impl AppView {
             let (line, color, running) = match &j.status {
                 JobStatus::Queued => (t("Waiting…").to_string(), p.text2, true),
                 JobStatus::Running => (format!("{:.0}%{}", j.progress * 100.0, j.detail.split("at").nth(1).map(|s| format!(", {}", s.trim())).unwrap_or_default()), p.text2, true),
-                JobStatus::Done(path) => (
-                    std::fs::metadata(path).map(|m| tf!("{0} MB, {1}", format_args!("{:.1}", m.len() as f64 / 1e6), j.format)).unwrap_or_else(|_| t("File missing").into()),
+                JobStatus::Done(_) => (
+                    // measured when it ended or was loaded, not on every frame
+                    if j.bytes > 0 { tf!("{0} MB, {1}", format_args!("{:.1}", j.bytes as f64 / 1e6), j.format) } else { t("File missing").into() },
                     p.text2,
                     false,
                 ),
@@ -3981,10 +3987,8 @@ impl AppView {
                                     .py_2()
                                     .border_t_1()
                                     .border_color(p.border)
-                                    .child(footer_btn("dlp-folder", "Open folder").on_click(|_, _, _| {
-                                        let d = store::settings_snapshot().download_dir.clone();
-                                        let _ = std::fs::create_dir_all(&d);
-                                        let _ = open::that(d);
+                                    .child(footer_btn("dlp-folder", "Open folder").on_click(|_, _, cx| {
+                                        crate::ui::open_download_folder(cx);
                                     }))
                                     .child(footer_btn("dlp-page", "Open downloads page").on_click(cx.listener(|this, _, window, cx| {
                                         this.dl_panel = false;
@@ -4382,7 +4386,7 @@ impl AppView {
         let rem = window.rem_size();
         let roomy = width >= rem * 66.;
         let wide = width >= rem * 60.;
-        let narrow = width < px(NO_SIDEBAR_BELOW) || width < rem * 47.5;
+        let narrow = narrow_bar(window);
         // one capsule of glass for each group of buttons
         let group = |d: Div| p.pane(d.flex().flex_none().items_center().gap(px(2.)).h(rems(CAPSULE)).px(rems(0.25)).rounded_full(), false);
         let tool = |id: &'static str, name: &'static str, tip: &'static str, cx: &App| {
@@ -4701,10 +4705,7 @@ impl AppView {
                 })];
                 if let Some((cid, name)) = unsub.clone() {
                     items.push(MenuItem::new("user-minus", t("Unsubscribe"), move |_, cx| {
-                        store::unsubscribe(&cid);
-                        crate::ui::cards::sync_subscription(cid.clone(), false, cx);
-                        toast(cx, tf!("Unsubscribed from {0}", name));
-                        cx.refresh_windows();
+                        crate::ui::undo::unsubscribe(&cid, &name, cx);
                     }));
                 }
                 open_menu(ev.position, items, window, cx);
@@ -4871,7 +4872,9 @@ impl AppView {
                 .children(pills)
                 .children(rows.into_iter().flatten())
                 .child(div().flex_1())
-                .child(div().flex().flex_none().justify_center().pb_2().child(liquid::voice_bead("r-voice", 3., cx).on_click(|_, window, cx| window.defer(cx, open_voice))));
+                .when(narrow_bar(window), |d| {
+                    d.child(div().flex().flex_none().justify_center().pb_2().child(liquid::voice_bead("r-voice", 3., cx).on_click(|_, window, cx| window.defer(cx, open_voice))))
+                });
             return div().flex_none().h_full().pl(px(liquid::GAP)).pb(px(liquid::GAP)).child(rail).into_any_element();
         }
         // one row: icon (or avatar) + label, YouTube-like density
@@ -4900,11 +4903,10 @@ impl AppView {
                 .on_hover(cx.listener(move |this, over: &bool, window, cx| this.hover_row(y, *over, fly, window, cx)))
                 .child(div().flex().flex_none().items_center().justify_center().size(rems(1.875)).child(lead))
                 .child(side_text(div().flex_1().min_w_0().truncate().child(label), active, &p))
-                .when_some(fly.filter(|_| !over_page), |d, kind| d.child(fly_arrow(kind, y, active, cx)))
         };
         let ic = |name: &str, active: bool| side_icon(liquid::line_icon(name), rems(1.25), active, &p);
         let entry = |id: &'static str, name: &'static str, label: &str, r: Route, active: bool, cx: &mut Context<Self>| {
-            Self::bind_sidebar_nav(row(id.into(), ic(name, active), t(label).to_string(), active, (name == "subscriptions").then_some(FlyKind::Subscriptions), cx), r, None, cx)
+            Self::bind_sidebar_nav(row(id.into(), ic(name, active), t(label).to_string(), active, None, cx), r, None, cx)
         };
         const HEADING: f32 = 2.25;
         let heading = |title: &str| {
@@ -4936,8 +4938,15 @@ impl AppView {
             .pt_2p5()
             .pb_4()
             .child(entry("s-home", "home", "Home", Route::Home, route == Route::Home, cx))
-            .when(!s.hide_shorts, |d| d.child(entry("s-shorts", "shorts", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)))
-            .child(entry("s-subs", "subscriptions", "Subscriptions", Route::Subscriptions, route == Route::Subscriptions, cx))
+            .when(!s.hide_shorts, |d| d.child(entry("s-shorts", "shorts", "Shorts", Route::Shorts(None), matches!(route, Route::Shorts(_)), cx)));
+        let active = route == Route::Subscriptions;
+        let arrow = self.fold_arrow(fold::Fold::Subscriptions, active, cx);
+        col = col.child(entry("s-subs", "subscriptions", "Subscriptions", Route::Subscriptions, active, cx).child(arrow));
+        if let Some((list, height)) = self.render_fold(fold::Fold::Subscriptions, cx) {
+            at.set(at.get() + rem * height);
+            col = col.child(list);
+        }
+        col = col
             .child(sep())
             .child(Self::bind_sidebar_nav(
                 {
@@ -4981,72 +4990,14 @@ impl AppView {
             let active = route == liked;
             col = col.child(entry("s-account-liked", "liked", "Liked videos", liked, active, cx));
         }
-        col = col.child(entry("s-dl", "downloads", "Downloads", Route::Downloads, route == Route::Downloads, cx));
-
-        // The queue opens beneath its destination. Reserve the exact height before laying
-        // out later rows so the animated selection always lands under the right label.
-        if route == Route::Downloads && !over_page {
-            if let Some(queue) = downloads::Shelf::current(cx) {
-                let pending = queue.active + queue.paused;
-                let folded = self.shelf_folded;
-                let height = if folded { 2.5 } else { 5.5 };
-                at.set(at.get() + rem * height);
-                let value = if pending == 0 {
-                    format!("{} · {}", t("Saved"), queue.saved)
-                } else if queue.active == 0 {
-                    format!("{} · {}", t("Paused"), queue.paused)
-                } else {
-                    format!("{} · {:.0}%", t("In progress"), queue.progress * 100.)
-                };
-                let summary = div().id("s-queue-toggle").flex().flex_none().items_center()
-                    .h(rems(2.)).px_2().gap_2().cursor_pointer().rounded_full()
-                    .hover(move |d| d.bg(p.hover))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.shelf_folded ^= true;
-                        cx.notify();
-                    }))
-                    .child(div().flex_1().min_w_0().truncate().text_sm().font_weight(FontWeight::SEMIBOLD).child(value))
-                    .child(icon(if folded { "chevron-down" } else { "chevron-up" }).size_4().text_color(p.text));
-                let violet: Hsla = rgb(0x897aff).into();
-                let mut shelf = p.pane(div().flex().flex_col().flex_1().min_w_0().rounded(px(liquid::LENS_RADIUS)), false)
-                    .text_color(p.text).child(summary);
-                if !folded {
-                    let badge = if queue.active > 0 {
-                        downloads::rate_label(queue.speed)
-                    } else if pending > 0 {
-                        format!("{:.0}%", queue.progress * 100.)
-                    } else {
-                        downloads::size_label(queue.completed_bytes)
-                    };
-                    let action = |id: &'static str, ic: &'static str, label: &'static str| {
-                        icon_button(id, ic, cx).size(rems(2.))
-                            .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(t(label)).build(window, cx))
-                    };
-                    let controls = div().flex().items_center().px_2().flex_1().min_w_0()
-                        .child(div().flex_1().min_w_0().truncate().text_xs().text_color(p.text).child(badge))
-                        .when(queue.active > 0, |d| d.child(action("s-pause", "pause", "Pause all")
-                            .on_click(|_, _, cx| crate::downloads::pause_all(cx))))
-                        .when(queue.paused > 0, |d| d.child(action("s-resume", "play", "Resume all")
-                            .on_click(|_, _, cx| crate::downloads::resume_all(cx))))
-                        .when(!s.download_dir.is_empty(), |d| d.child(action("s-folder", "folder-open", "Open folder")
-                            .on_click(|_, _, cx| {
-                                let path = store::settings_snapshot().download_dir.clone();
-                                if !std::path::Path::new(&path).is_dir() || open::that_detached(path).is_err() {
-                                    toast(cx, t("Folder unavailable").to_string());
-                                }
-                            })));
-                    let fill = if pending > 0 { queue.progress } else if queue.saved > 0 { 1. } else { 0. };
-                    shelf = shelf.child(div().mx_2().h(px(3.)).rounded_full().bg(p.border)
-                        .child(div().h_full().w(relative(fill)).rounded_full()
-                            .bg(linear_gradient(90., linear_color_stop(p.accent, 0.), linear_color_stop(violet, 1.)))))
-                        .child(controls);
-                }
-                let frame = div().flex().flex_none().h(rems(height)).py(rems(0.25)).child(shelf);
-                col = col.child(liquid::arrive(frame, if folded { "s-folded" } else { "s-expanded" }, 0));
-            }
+        let active = route == Route::Downloads;
+        let arrow = self.fold_arrow(fold::Fold::Downloads, active, cx);
+        col = col.child(entry("s-dl", "downloads", "Downloads", Route::Downloads, active, cx).child(arrow));
+        // its height is reserved before the rows below, so that the pill lands on the right one
+        if let Some((list, height)) = self.render_fold(fold::Fold::Downloads, cx) {
+            at.set(at.get() + rem * height);
+            col = col.child(list);
         }
-
-
         if !subs.is_empty() {
             const SHOWN: usize = 7;
             col = col.child(sep()).child(
@@ -5126,8 +5077,9 @@ impl AppView {
         if !tall {
             col = col.child(sep()).children(quick.take());
         }
-        // always in view, whatever the list above is scrolled to: the quick switches, and search and voice in one capsule
-        let ask = div()
+        // always in view, whatever the list above is scrolled to: the quick switches, and search and voice in one
+        // capsule while the title bar has no room for them
+        let ask = narrow_bar(window).then(|| div()
             .flex()
             .flex_none()
             .items_center()
@@ -5163,7 +5115,7 @@ impl AppView {
                 this.drawer_open = false;
                 window.defer(cx, open_voice);
                 cx.notify();
-            })));
+            }))));
         let pane = div().relative().flex().flex_col().w(rems(SIDEBAR_REMS)).h_full().rounded(px(liquid::PANE_RADIUS)).overflow_hidden().map(|d| if over_page { p.float(d) } else { p.pane(d, true) });
         div().flex_none().h_full().pl(px(liquid::GAP)).pb(px(liquid::GAP)).child(
                 pane.children(self.render_behind(liquid::PANE_RADIUS, cx))
@@ -5180,8 +5132,8 @@ impl AppView {
                             // the pills lie under the rows and scroll with them
                             .child(div().relative().flex_none().w_full().children(pills).child(col)),
                     )
-                    .children(quick.map(|q| div().flex_none().mx_2p5().pt_2().border_t_1().border_color(p.border).child(q)))
-                    .child(ask),
+                    .children(quick.map(|q| div().flex_none().mx_2p5().pt_2().when(ask.is_none(), |d| d.pb_2p5()).border_t_1().border_color(p.border).child(q)))
+                    .children(ask),
             ).into_any_element()
     }
 
@@ -5733,8 +5685,9 @@ impl AppView {
                             .child(icon(if pl.protected { "lock" } else { "globe-lock" }).size_4().text_color(p.text3))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if store::playlist_contains(pl.id, &v2.id) {
-                                    store::playlist_remove(pl.id, &v2.id);
-                                    toast(cx, tf!("Removed from {0}", pl.name));
+                                    // refreshing the pages needs this view, which is in use here
+                                    let (list, id, text) = (pl.id, v2.id.clone(), tf!("Removed from {0}", pl.name));
+                                    cx.defer(move |cx| crate::ui::undo::remove_from_playlist(list, &[id], text, cx));
                                 } else {
                                     store::playlist_add(pl.id, &v2);
                                     toast(cx, tf!("Saved to playlist “{0}”", pl.name));
@@ -6421,33 +6374,33 @@ fn build_page(route: &Route, window: &mut Window, cx: &mut App) -> AnyView {
 
 /// Shows a download in the system file manager.
 pub fn reveal_in_folder(path: &str, cx: &mut App) {
-    let path = std::path::Path::new(path);
-    if !path.exists() {
-        toast(cx, t("File not found (moved or deleted)"));
-        return;
-    }
-    if path.is_dir() {
-        let _ = open::that(path);
-        return;
-    }
-    #[cfg(windows)]
-    {
-        // SHOpenFolderAndSelectItems can block and run its own message loop (it shows
-        // an error dialog when Explorer can't open the folder). That must not happen on
-        // GPUI's thread, so it runs on its own thread with its own COM apartment.
-        let path = path.to_path_buf();
-        let _ = std::thread::Builder::new().name("reveal-in-folder".into()).spawn(move || {
-            if !select_in_explorer(&path) {
-                if let Some(folder) = path.parent() {
-                    let _ = open::that(folder);
-                }
+    let path = std::path::PathBuf::from(path);
+    cx.spawn(async move |cx| {
+        // a disk that sleeps or a network folder can take seconds to answer. On Windows
+        // SHOpenFolderAndSelectItems can also block and run its own message loop, so it gets
+        // a thread of its own with its own COM apartment.
+        let found = blocking(move || {
+            if !path.exists() {
+                return false;
             }
+            if path.is_dir() {
+                let _ = open::that_detached(&path);
+                return true;
+            }
+            #[cfg(windows)]
+            if select_in_explorer(&path) {
+                return true;
+            }
+            if let Some(folder) = path.parent() {
+                let _ = open::that_detached(folder);
+            }
+            true
         });
-    }
-    #[cfg(not(windows))]
-    if let Some(folder) = path.parent() {
-        let _ = open::that(folder);
-    }
+        if !found.await {
+            cx.update(|cx| toast(cx, t("File not found (moved or deleted)")));
+        }
+    })
+    .detach();
 }
 
 #[cfg(windows)]

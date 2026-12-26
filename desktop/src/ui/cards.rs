@@ -286,7 +286,7 @@ fn video_menu_items_with(v: &VideoItem, save_to_watch_later: bool) -> Vec<MenuIt
     }));
     let id2 = v.id.clone();
     extras.push(MenuItem::new("globe", t("Open on YouTube"), move |_, _| {
-        let _ = open::that(format!("https://www.youtube.com/watch?v={id2}"));
+        crate::ui::open_outside(format!("https://www.youtube.com/watch?v={id2}"));
     }));
     let hid = v.clone();
     items.push(MenuItem::new("eye-off", t("Hide video"), move |_, cx| hide_video(&hid, cx)));
@@ -312,9 +312,7 @@ fn video_menu_items_with(v: &VideoItem, save_to_watch_later: bool) -> Vec<MenuIt
     if is_watched_in_history(&v.id) {
         let id3 = v.id.clone();
         items.push(MenuItem::new("eye-off", t("Remove from history"), move |_, cx| {
-            store::history_remove(&id3);
-            cx.default_global::<Watched>().0.remove(&id3);
-            cx.refresh_windows();
+            crate::ui::undo::remove_from_history(&id3, cx);
         }));
     }
     items.extend(extras);
@@ -400,7 +398,7 @@ fn hide_button(id: SharedString, v: &VideoItem, cx: &App) -> Stateful<Div> {
 }
 
 fn is_watched_in_history(id: &str) -> bool {
-    store::progress_map().contains_key(id)
+    store::in_history(id)
 }
 
 fn more_button(id: SharedString, v: &VideoItem, cx: &App) -> Stateful<Div> {
@@ -880,7 +878,7 @@ pub fn channel_menu_items(c: &ChannelItem) -> Vec<MenuItem> {
             copy_to_clipboard(format!("https://www.youtube.com/channel/{id}"), cx)
         }),
         MenuItem::new("globe", t("Open on YouTube"), move |_, _| {
-            let _ = open::that(format!("https://www.youtube.com/channel/{id2}"));
+            crate::ui::open_outside(format!("https://www.youtube.com/channel/{id2}"));
         }),
     ];
     let (id, name) = (c.id.clone(), c.name.clone());
@@ -1002,8 +1000,7 @@ pub(crate) fn set_subscribed(c: &ChannelItem, on: bool, cx: &mut App) {
         drop(last);
         toast(cx, tf!("Subscribed to {0}", c.name));
     } else {
-        store::unsubscribe(&c.id);
-        toast(cx, tf!("Unsubscribed from {0}", c.name));
+        return crate::ui::undo::unsubscribe(&c.id, &c.name, cx);
     }
     sync_subscription(c.id.clone(), on, cx);
     cx.refresh_windows();

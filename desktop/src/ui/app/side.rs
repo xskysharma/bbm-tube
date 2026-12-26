@@ -146,6 +146,7 @@ pub(super) struct Side {
     fly_plan: Option<Task<()>>,
     epoch: usize,
     pub(super) scroll: ScrollHandle,
+    pub(super) fold: fold::Folds,
 }
 
 /// Where a list of `rows` rows starts so that it ends inside the window. All in pixels.

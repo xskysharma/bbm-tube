@@ -379,6 +379,7 @@ pub struct PlayerView {
     player: Entity<Player>,
     /// Repaints "Stats for nerds" every second while it's open (one task, not one per frame)
     stats_tick: Option<Task<()>>,
+    stats: super::controller::StatValues,
     pub mini: bool,
     /// shown in the picture-in-picture window
     pub pip: bool,
@@ -429,6 +430,7 @@ impl PlayerView {
         let sub = cx.observe(&player, |_, _, cx| cx.notify());
         Self {
             stats_tick: None,
+            stats: Default::default(),
             player,
             mini,
             pip: false,
@@ -1150,7 +1152,7 @@ impl Render for PlayerView {
                                         .child(translate("Open on YouTube"))
                                         .on_click(move |_, _, cx| {
                                             cx.stop_propagation();
-                                            let _ = open::that_detached(&url);
+                                            crate::ui::open_outside(url.as_str());
                                         }),
                                 )
                             }),
@@ -1435,12 +1437,12 @@ impl PlayerView {
                                 if let Some(route) = crate::ui::app::route_from_link(url) {
                                     crate::ui::app::navigate(route, window, cx);
                                 } else {
-                                    let _ = open::that_detached(url);
+                                    crate::ui::open_outside(url);
                                 }
                             }
                             Action::Web(url) => {
                                 this.player.update(cx, |p, cx| p.set_paused(true, cx));
-                                let _ = open::that_detached(url);
+                                crate::ui::open_outside(url);
                             }
                         }
                         this.poke(cx);
@@ -1589,11 +1591,6 @@ fn context_items(player: &Entity<Player>, pip: bool, cx: &App) -> Vec<crate::ui:
     let live = pl.is_live();
     let can_step = pl.video.is_some() && !pl.loading && !pl.audio_only;
     let fill = ui.windowed;
-    let debug = {
-        let mut lines = vec![format!("BBM-Tube {}", crate::updater::current_version())];
-        lines.extend(pl.stats().into_iter().map(|(k, v)| format!("{k}: {v}")));
-        lines.join("\n")
-    };
     let mut items = Vec::new();
     // youtube.com has no Loop for live streams
     if !live {
@@ -1657,8 +1654,19 @@ fn context_items(player: &Entity<Player>, pip: bool, cx: &App) -> Vec<crate::ui:
             );
         }));
     }
+    let p_debug = player.clone();
     items.push(MenuItem::new("bug", translate("Copy debug info"), move |_, cx| {
-        crate::ui::copy_text_to_clipboard(debug.clone(), cx);
+        let player = p_debug.clone();
+        let values = player.read(cx).read_stats();
+        cx.spawn(async move |cx| {
+            let values = values.await;
+            cx.update(|cx| {
+                let mut lines = vec![format!("BBM-Tube {}", crate::updater::current_version())];
+                lines.extend(player.read(cx).stats(&values).into_iter().map(|(k, v)| format!("{k}: {v}")));
+                crate::ui::copy_text_to_clipboard(lines.join("\n"), cx);
+            });
+        })
+        .detach();
     }));
     {
         // fetch the streams again and carry on from the same moment
@@ -2173,7 +2181,7 @@ impl PlayerView {
         let hide_time = narrow && vol_open && bar_w < 400.0;
         let compact = bar_w > 0.0 && bar_w < 760.0;
         let label_jump = bar_w >= 900.0;
-        let ctl_h = if compact { px(30.) } else { px(36.) };
+        let ctl_h = if compact { px(28.) } else { px(32.) };
 
         // seek bar: one segment per chapter (2px gaps), hovered chapter grows
         let active = hover.is_some() || self.drag_seek.is_some();
@@ -2381,7 +2389,7 @@ impl PlayerView {
                 .rounded_full()
                 .cursor_pointer()
                 .hover(|s| s.bg(hsla(0., 0., 1., 0.24)))
-                .child(icon(name).size(if compact { px(17.) } else { px(20.) }).text_color(white()))
+                .child(icon(name).size(if compact { px(16.) } else { px(18.) }).text_color(white()))
         };
         let vol_icon = if muted || volume <= 0.0 { "volume-x" } else if volume < 50.0 { "volume-1" } else { "volume-2" };
         let vol_frac = if muted { 0.0 } else { (volume / 100.0).min(1.0) as f32 };
@@ -2711,6 +2719,19 @@ impl PlayerView {
                     cx.notify();
                 })))
             })
+            // the link to this very moment; a live stream has none
+            .when(!is_live && bar_w >= 380. && time >= 1., |d| {
+                let playing = self.player.clone();
+                let at = format_duration(time as u64);
+                d.child(
+                    ctl_btn("c-link", "link")
+                        .tooltip(move |window, cx| component::tooltip::Tooltip::new(crate::i18n::tf!("Copy link at {0}", at)).build(window, cx))
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            crate::ui::app::copy_from(&playing, cx);
+                        }),
+                )
+            })
             .child(ctl_btn("c-settings", "settings").when(self.menu.is_none(), |b| b.tooltip(|window, cx| component::tooltip::Tooltip::new(translate("Settings")).build(window, cx))).on_click(cx.listener(|this, _, _, cx| {
                 // a mouse-down here already closed an open menu (outside click); don't reopen it
                 let just_closed = this.menu_closed_at.elapsed() < std::time::Duration::from_millis(400);
@@ -2758,7 +2779,7 @@ impl PlayerView {
             .flex()
             .flex_col()
             .px_3()
-            .pt(px(30.))
+            .pt(px(16.))
             // room under the capsule
             .pb(if compact { px(8.) } else { px(12.) })
             // only where the video itself has rounded corners (#377)
@@ -2814,7 +2835,7 @@ impl PlayerView {
                     .justify_between()
                     // one slim capsule for all of them; the accent stays on the line above
                     .map(glass)
-                    .h(ctl_h + px(6.))
+                    .h(ctl_h + px(4.))
                     .px(px(4.))
                     .rounded_full()
                     // keep clicks on the control row from reaching the click-to-pause layer,
@@ -2854,13 +2875,15 @@ impl PlayerView {
 
     /// The "Stats for nerds" panel; refreshes itself every second while open.
     fn render_stats(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let rows = self.player.read(cx).stats();
+        let rows = self.player.read(cx).stats(&self.stats);
         if self.stats_tick.is_none() {
             self.stats_tick = Some(cx.spawn(async move |this, cx| loop {
-                cx.background_executor().timer(Duration::from_millis(1000)).await;
+                let Ok(values) = this.read_with(cx, |this, cx| this.player.read(cx).read_stats()) else { break };
+                let values = values.await;
                 let open = this.update(cx, |this, cx| {
                     let open = this.player.read(cx).show_stats;
                     if open {
+                        this.stats = values;
                         cx.notify();
                     } else {
                         this.stats_tick = None;
@@ -2870,6 +2893,7 @@ impl PlayerView {
                 if !matches!(open, Ok(true)) {
                     break;
                 }
+                cx.background_executor().timer(Duration::from_millis(1000)).await;
             }));
         }
         let player = self.player.clone();

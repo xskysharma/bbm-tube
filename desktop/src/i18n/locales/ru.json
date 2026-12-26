@@ -1123,5 +1123,12 @@
   "Hides counts, badges and the dot on the bell until you turn it off": "Скрывает числа, значки и точку на колокольчике, пока вы его не выключите",
   "Reduce motion": "Меньше движения",
   "Shows changes at once instead of gliding. On as well when the system asks for it": "Показывает изменения сразу, без скольжения. Действует и тогда, когда об этом просит система",
-  "See all": "Показать все"
+  "See all": "Показать все",
+  "Paused": "Приостановлено",
+  "Resume": "Продолжить",
+  "Nothing is downloading": "Ничего не скачивается",
+  "No videos yet": "Видео пока нет",
+  "Folder unavailable": "Папка недоступна",
+  "The connection stopped sending the video.": "Соединение перестало передавать видео.",
+  "1 file on this computer": "1 файл на этом компьютере"
 }

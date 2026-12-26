@@ -76,11 +76,22 @@ fn state() -> &'static Mutex<Option<Stored>> {
             s.history_key = Some(rand::random());
             persist(&stored);
         }
+        *SHOWN.write() = stored.clone();
         Mutex::new(stored)
     })
 }
 
+/// The account in use, for readers. Every page asks whether someone is signed in while it is drawn,
+/// and [`state`] stays locked while a history merge writes to the database.
+static SHOWN: parking_lot::RwLock<Option<Stored>> = parking_lot::RwLock::new(None);
+
+fn shown() -> parking_lot::RwLockReadGuard<'static, Option<Stored>> {
+    state(); // read from the disk the first time
+    SHOWN.read()
+}
+
 fn persist(s: &Option<Stored>) {
+    SHOWN.write().clone_from(s);
     match s {
         Some(v) => crate::store::kv_set("auth", &serde_json::to_string(v).unwrap_or_default()),
         None => crate::store::kv_set("auth", ""),
@@ -88,11 +99,11 @@ fn persist(s: &Option<Stored>) {
 }
 
 pub fn has_stored_account() -> bool {
-    state().lock().as_ref().map(|s| !s.refresh_token.is_empty()).unwrap_or(false)
+    shown().as_ref().map(|s| !s.refresh_token.is_empty()).unwrap_or(false)
 }
 
 pub fn stored_account() -> Option<Account> {
-    state().lock().as_ref().and_then(|s| s.account.clone())
+    shown().as_ref().and_then(|s| s.account.clone())
 }
 
 pub fn signed_in() -> bool {
@@ -103,8 +114,7 @@ pub(crate) fn session_identity() -> Option<Arc<()>> {
     if crate::incognito::active() {
         return None;
     }
-    state()
-        .lock()
+    shown()
         .as_ref()
         .filter(|s| !s.refresh_token.is_empty())
         .map(|s| s.session.clone())
@@ -310,7 +320,7 @@ pub fn access_token() -> Option<String> {
     if crate::incognito::active() {
         return None;
     }
-    let cur = state().lock().clone()?;
+    let cur = shown().clone()?;
     access_token_for(cur)
 }
 
@@ -407,7 +417,7 @@ impl HistorySession {
         if crate::incognito::active() {
             return Err(anyhow!("not signed in"));
         }
-        let session = state().lock().as_ref().filter(|s| Arc::ptr_eq(&s.session, &self.identity)).cloned();
+        let session = shown().as_ref().filter(|s| Arc::ptr_eq(&s.session, &self.identity)).cloned();
         session.and_then(access_token_for).ok_or_else(|| anyhow!("not signed in"))
     }
 

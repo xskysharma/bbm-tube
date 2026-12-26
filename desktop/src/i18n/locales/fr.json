@@ -1123,5 +1123,12 @@
   "Hides counts, badges and the dot on the bell until you turn it off": "Masque les nombres, les pastilles et le point sur la cloche jusqu'à ce que vous le désactiviez",
   "Reduce motion": "Réduire les animations",
   "Shows changes at once instead of gliding. On as well when the system asks for it": "Affiche les changements d'un coup, sans glissement. S'applique aussi quand le système le demande",
-  "See all": "Tout voir"
+  "See all": "Tout voir",
+  "Paused": "En pause",
+  "Resume": "Reprendre",
+  "Nothing is downloading": "Aucun téléchargement en cours",
+  "No videos yet": "Aucune vidéo pour le moment",
+  "Folder unavailable": "Dossier indisponible",
+  "The connection stopped sending the video.": "La connexion n'envoie plus la vidéo.",
+  "1 file on this computer": "1 fichier sur cet ordinateur"
 }

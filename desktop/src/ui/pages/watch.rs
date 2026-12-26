@@ -155,6 +155,18 @@ fn jump_to(t: f64, window: &mut Window, cx: &mut App) {
     scroll_page_key("home", false, window);
 }
 
+/// The page of a video that only the download list still knows.
+fn saved_page(v: VideoItem) -> WatchInfo {
+    WatchInfo {
+        id: v.id,
+        title: v.title,
+        views_text: v.views_text.unwrap_or_default(),
+        date_text: v.published_text.unwrap_or_default(),
+        channel: ChannelItem { id: v.channel_id.unwrap_or_default(), name: v.channel_name, avatar: v.channel_avatar, ..Default::default() },
+        ..Default::default()
+    }
+}
+
 impl WatchPage {
     pub(crate) fn scroll_to(&self, y: Pixels) {
         self.scroll.set_offset(point(px(0.), y));
@@ -578,6 +590,12 @@ impl WatchPage {
         cx.spawn(async move |this, cx| {
             let info = blocking(move || innertube::watch_page(&id, pid.as_deref())).await;
             let _ = this.update(cx, |this, cx| {
+                // Offline, or taken down: a downloaded video keeps its page, with what was saved with it.
+                let info = match (info, crate::downloads::saved_item(&this.id, cx)) {
+                    (Ok(w), Some(v)) if w.title.is_empty() => Ok(saved_page(v)),
+                    (Err(_), Some(v)) => Ok(saved_page(v)),
+                    (info, _) => info,
+                };
                 match info {
                     Ok(w) => {
                         let s = store::settings_snapshot();
@@ -2616,7 +2634,7 @@ fn channel_menu_items(channel: &ChannelItem, subscribed: bool) -> Vec<crate::ui:
         }));
         let yt_id = channel.id.clone();
         items.push(crate::ui::app::MenuItem::new("globe", translate("Open on YouTube"), move |_, _| {
-            let _ = open::that(format!("https://www.youtube.com/channel/{yt_id}"));
+            crate::ui::open_outside(format!("https://www.youtube.com/channel/{yt_id}"));
         }));
         let sub_ch = channel.clone();
         let (sub_icon, sub_label) = if subscribed {

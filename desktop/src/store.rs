@@ -10,6 +10,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+pub mod undo;
+
 /// Interface scale (1.0 = 100%): smallest, largest, step and default.
 pub const UI_SCALE_MIN: f32 = 0.5;
 pub const UI_SCALE_MAX: f32 = 1.5;
@@ -548,7 +550,7 @@ impl Default for Settings {
             caption_bg_opacity: 75,
             caption_edge: "outline-shadow".into(),
             caption_align: "center".into(),
-            controls_hide_ms: 2500,
+            controls_hide_ms: 1500,
             show_storyboard: true,
             sb_user_id: String::new(),
             show_heatmap: true,
@@ -721,13 +723,80 @@ pub fn update_settings(f: impl FnOnce(&mut Settings)) {
     let _w = WRITE.lock();
     let mut s = (*settings_snapshot()).clone();
     f(&mut s);
-    let _ = write_settings_file(&s);
-    let _ = save_setting_json("settings", &s);
-    let mut current = settings_lock().write();
-    if current.history_enabled != s.history_enabled {
-        HISTORY_RECORDING_REVISION.fetch_add(1, Ordering::Relaxed);
+    {
+        let mut current = settings_lock().write();
+        if current.history_enabled != s.history_enabled {
+            HISTORY_RECORDING_REVISION.fetch_add(1, Ordering::Relaxed);
+        }
+        *current = Arc::new(s);
     }
-    *current = Arc::new(s);
+    SETTINGS_UNSAVED.store(true, Ordering::SeqCst);
+    wake_saver();
+}
+
+/// The settings file and the database are written by a thread of their own: a slow disk or a virus
+/// scan must not hold the window for every step of the volume. Quick changes end in one write.
+fn wake_saver() {
+    static SAVER: OnceLock<Option<std::sync::mpsc::SyncSender<()>>> = OnceLock::new();
+    let saver = SAVER.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<()>(1);
+        std::thread::Builder::new()
+            .name("settings-saver".into())
+            .spawn(move || {
+                while rx.recv().is_ok() {
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                    flush();
+                }
+            })
+            .ok()
+            .map(|_| tx)
+    });
+    match saver {
+        // a full channel means that a write is on its way, and it takes the newest settings
+        Some(tx) => drop(tx.try_send(())),
+        None => flush(),
+    }
+}
+
+/// Values that [`kv_set_later`] took and the saver hasn't written yet.
+static KV_UNSAVED: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+
+/// Like [`kv_set`], written by the saver: for what the window changes itself.
+pub fn kv_set_later(key: &str, v: String) {
+    KV_UNSAVED.lock().get_or_insert_default().insert(key.to_string(), v);
+    wake_saver();
+}
+
+static SETTINGS_UNSAVED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Writes everything that is still waiting, playback positions included. For the end of the app.
+pub fn flush_all() {
+    history_progress_queued("", 0.0, 0.0, true);
+    flush();
+    checkpoint();
+}
+
+/// Writes settings and small values that are still waiting to disk now.
+pub fn flush() {
+    static WRITE: Mutex<()> = Mutex::new(());
+    let _w = WRITE.lock();
+    if SETTINGS_UNSAVED.swap(false, Ordering::SeqCst) {
+        let s = settings_snapshot();
+        if let Err(e) = write_settings_file(&s) {
+            eprintln!("bbm-tube: could not save the settings: {e}");
+        }
+        let _ = save_setting_json("settings", &*s);
+    }
+    // written before they are forgotten, so that a read in between finds one or the other
+    let waiting = KV_UNSAVED.lock().clone().unwrap_or_default();
+    for (key, v) in waiting {
+        let _ = save_setting_json(&key, &v);
+        if let Some(all) = &mut *KV_UNSAVED.lock() {
+            if all.get(&key) == Some(&v) {
+                all.remove(&key);
+            }
+        }
+    }
 }
 
 /// Whether mpv can use this proxy itself (it only speaks HTTP proxies).
@@ -995,7 +1064,7 @@ pub(crate) fn db() -> &'static Mutex<Connection> {
         let conn = open_checked(&data_dir().join("bbm-tube.db"));
         // WAL mode is crash-safe with synchronous=NORMAL and avoids an fsync
         // on every 5-second playback progress save.
-        conn.execute_batch(&format!("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; {TABLES}"))
+        conn.execute_batch(&format!("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA wal_autocheckpoint=8000; {TABLES}"))
         .expect("init db");
         migrate_history_sync(&conn);
         // built-in playlists
@@ -1011,13 +1080,42 @@ pub(crate) fn db() -> &'static Mutex<Connection> {
     })
 }
 
+/// A connection for reading. The window reads while other threads write (a history merge, the
+/// feed of hundreds of channels), and with the one writing connection every read waited for them.
+/// In WAL mode readers see the last finished write and never wait.
+pub(crate) fn reader() -> parking_lot::MutexGuard<'static, Connection> {
+    static POOL: OnceLock<Vec<Mutex<Connection>>> = OnceLock::new();
+    let main = db();
+    let pool = POOL.get_or_init(|| {
+        let path = data_dir().join("bbm-tube.db");
+        let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        (0..3)
+            .map_while(|_| {
+                let conn = Connection::open_with_flags(&path, flags).ok()?;
+                // the first read shows whether this connection works at all
+                conn.query_row("SELECT COUNT(*) FROM playlists", [], |r| r.get::<_, i64>(0)).ok()?;
+                Some(Mutex::new(conn))
+            })
+            .collect()
+    });
+    pool.iter().find_map(|c| c.try_lock()).unwrap_or_else(|| pool.first().unwrap_or(main).lock())
+}
+
+/// Moves finished writes from the log into the database file. It waits for the disk, so it runs on
+/// background threads; the limit in [`db`] is only there for when none of them comes by.
+pub(crate) fn checkpoint() {
+    if let Ok(conn) = Connection::open(data_dir().join("bbm-tube.db")) {
+        let _ = conn.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()));
+    }
+}
+
 pub fn init() {
     let _ = db();
     let _ = settings_snapshot();
 }
 
 fn load_setting_json<T: for<'de> Deserialize<'de>>(key: &str) -> Option<T> {
-    let conn = db().lock();
+    let conn = reader();
     let v: Option<String> = conn
         .query_row("SELECT value FROM kv WHERE key=?1", [key], |r| r.get(0))
         .optional()
@@ -1047,10 +1145,16 @@ pub fn bump_generation() {
 }
 
 pub fn kv_get(key: &str) -> Option<String> {
+    if let Some(v) = KV_UNSAVED.lock().as_ref().and_then(|all| all.get(key).cloned()) {
+        return Some(v);
+    }
     load_setting_json(key)
 }
 
 pub fn kv_set(key: &str, v: &str) {
+    if let Some(all) = &mut *KV_UNSAVED.lock() {
+        all.remove(key);
+    }
     let _ = save_setting_json(key, &v);
 }
 
@@ -1094,7 +1198,7 @@ pub fn follows_any() -> bool {
 }
 
 fn read_subscriptions() -> Vec<Subscription> {
-    let conn = db().lock();
+    let conn = reader();
     let mut st = conn
         .prepare("SELECT channel_id, name, avatar, added_at FROM subscriptions ORDER BY name COLLATE NOCASE")
         .unwrap();
@@ -1171,7 +1275,7 @@ pub struct Profile {
 }
 
 pub fn profiles() -> Vec<Profile> {
-    let conn = db().lock();
+    let conn = reader();
     let mut st = conn.prepare("SELECT id, name, color FROM profiles ORDER BY id").unwrap();
     let mut ps: Vec<Profile> = st
         .query_map([], |r| Ok(Profile { id: r.get(0)?, name: r.get(1)?, color: r.get::<_, i64>(2)? as u32, channels: vec![] }))
@@ -1209,7 +1313,7 @@ pub fn set_profile_channel(profile_id: i64, channel_id: &str, member: bool) {
 // ───────────────────────── feed cache ─────────────────────────
 
 pub fn feed_cache_get(channel_id: &str) -> Option<(Vec<VideoItem>, i64)> {
-    let conn = db().lock();
+    let conn = reader();
     conn.query_row(
         "SELECT json, fetched_at FROM feed_cache WHERE channel_id=?1",
         [channel_id],
@@ -1364,6 +1468,9 @@ pub fn history_progress(video_id: &str, progress: f64, duration: f64) {
     }
 }
 
+/// Positions on their way to the disk; a read in between must not find the older one.
+static PROGRESS_UNSAVED: std::sync::LazyLock<Mutex<HashMap<String, (f64, f64)>>> = std::sync::LazyLock::new(Default::default);
+
 /// Like `history_progress`, on a background thread: the player saves progress every
 /// few seconds, and a slow disk must not stall the UI thread (it draws the video).
 /// Writes keep their order; with `wait`, this returns once the write (and every
@@ -1374,27 +1481,38 @@ pub fn history_progress_queued(video_id: &str, progress: f64, duration: f64, wai
     let tx = WORKER.get_or_init(|| {
         let (tx, rx) = std::sync::mpsc::channel::<Job>();
         let _ = std::thread::Builder::new().name("history-progress".into()).spawn(move || {
-            for (id, p, d, done) in rx {
+            for (n, (id, p, d, done)) in rx.into_iter().enumerate() {
                 history_progress(&id, p, d);
+                let mut waiting = PROGRESS_UNSAVED.lock();
+                if waiting.get(&id) == Some(&(p, d)) {
+                    waiting.remove(&id);
+                }
+                drop(waiting);
                 if let Some(done) = done {
                     let _ = done.send(());
+                }
+                if n % 60 == 30 {
+                    checkpoint();
                 }
             }
         });
         Mutex::new(tx)
     });
+    if !video_id.is_empty() && !crate::incognito::active() && settings_snapshot().history_enabled {
+        PROGRESS_UNSAVED.lock().insert(video_id.to_string(), (progress, duration));
+    }
     let (done_tx, done_rx) = std::sync::mpsc::channel();
     if tx.lock().send((video_id.to_string(), progress, duration, wait.then_some(done_tx))).is_err() {
         history_progress(video_id, progress, duration);
         return;
     }
     if wait {
-        let _ = done_rx.recv_timeout(std::time::Duration::from_secs(5));
+        let _ = done_rx.recv_timeout(std::time::Duration::from_secs(3));
     }
 }
 
 pub fn history_list(query: &str, limit: usize) -> Vec<HistoryEntry> {
-    let conn = db().lock();
+    let conn = reader();
     let mut st = conn
         .prepare("SELECT json, watched_at, progress, duration FROM history ORDER BY watched_at DESC")
         .unwrap();
@@ -1418,7 +1536,7 @@ pub fn history_list(query: &str, limit: usize) -> Vec<HistoryEntry> {
 
 /// The videos the watch history has saved as Shorts.
 pub fn history_short_ids() -> std::collections::HashSet<String> {
-    let conn = db().lock();
+    let conn = reader();
     let Ok(mut st) = conn.prepare("SELECT video_id FROM history WHERE json_extract(json, '$.is_short')") else {
         return Default::default();
     };
@@ -1427,12 +1545,21 @@ pub fn history_short_ids() -> std::collections::HashSet<String> {
 
 /// video_id -> (progress, duration)
 pub fn progress_map() -> HashMap<String, (f64, f64)> {
-    let conn = db().lock();
+    let conn = reader();
     let mut st = conn.prepare("SELECT video_id, progress, duration FROM history").unwrap();
     st.query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, f64>(1)?, r.get::<_, f64>(2)?))))
         .unwrap()
         .filter_map(Result::ok)
         .collect()
+}
+
+/// How many videos the watch history has.
+pub fn history_count() -> usize {
+    reader().query_row("SELECT COUNT(*) FROM history", [], |r| r.get::<_, i64>(0)).unwrap_or(0) as usize
+}
+
+pub fn in_history(video_id: &str) -> bool {
+    reader().query_row("SELECT 1 FROM history WHERE video_id=?1", [video_id], |_| Ok(())).is_ok()
 }
 
 /// A video counts as watched once 90% of its length has played. A video with
@@ -1444,7 +1571,7 @@ pub fn is_watched(progress: f64, duration: f64) -> bool {
 /// IDs of watched videos, for "Remove watched" in the queue. Reading the
 /// history table can take a moment, so callers do this off the UI thread.
 pub fn watched_ids() -> HashSet<String> {
-    let conn = db().lock();
+    let conn = reader();
     let mut st = conn
         .prepare("SELECT video_id FROM history WHERE duration > 0 AND progress >= duration * 0.9")
         .unwrap();
@@ -1452,7 +1579,10 @@ pub fn watched_ids() -> HashSet<String> {
 }
 
 pub fn playback_position(video_id: &str) -> Option<(f64, f64)> {
-    db().lock().query_row(
+    if let Some(p) = PROGRESS_UNSAVED.lock().get(video_id) {
+        return Some(*p);
+    }
+    reader().query_row(
         "SELECT progress, duration FROM history WHERE video_id=?1",
         [video_id],
         |row| Ok((row.get(0)?, row.get(1)?)),
@@ -1863,7 +1993,7 @@ pub fn search_history_add(q: &str) {
 }
 
 pub fn search_history(prefix: &str, limit: usize) -> Vec<String> {
-    let conn = db().lock();
+    let conn = reader();
     let mut st = conn
         .prepare("SELECT query FROM search_history WHERE query LIKE ?1 ORDER BY at DESC LIMIT ?2")
         .unwrap();
@@ -1902,7 +2032,7 @@ pub struct LocalPlaylist {
 }
 
 pub fn playlists() -> Vec<LocalPlaylist> {
-    let conn = db().lock();
+    let conn = reader();
     let mut st = conn
         .prepare(
             "SELECT p.id, p.name, p.protected, (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist_id=p.id),
@@ -1949,7 +2079,7 @@ pub fn playlist_delete(id: i64) {
 }
 
 pub fn playlist_items(id: i64) -> Vec<VideoItem> {
-    let conn = db().lock();
+    let conn = reader();
     let mut st = conn
         .prepare("SELECT json FROM playlist_items WHERE playlist_id=?1 ORDER BY position")
         .unwrap();
@@ -1981,7 +2111,7 @@ pub fn playlist_remove(id: i64, video_id: &str) {
 }
 
 pub fn playlist_contains(id: i64, video_id: &str) -> bool {
-    db().lock()
+    reader()
         .query_row(
             "SELECT 1 FROM playlist_items WHERE playlist_id=?1 AND video_id=?2",
             params![id, video_id],
@@ -2013,7 +2143,7 @@ pub fn playlist_move(id: i64, video_id: &str, delta: i64) {
 }
 
 pub fn saved_playlists() -> Vec<crate::api::types::PlaylistItem> {
-    let conn = db().lock();
+    let conn = reader();
     let mut st = conn.prepare("SELECT json FROM saved_playlists ORDER BY added_at DESC").unwrap();
     st.query_map([], |r| r.get::<_, String>(0))
         .unwrap()
@@ -2035,7 +2165,7 @@ pub fn save_playlist(p: &crate::api::types::PlaylistItem, save: bool) {
 }
 
 pub fn is_playlist_saved(id: &str) -> bool {
-    db().lock()
+    reader()
         .query_row("SELECT 1 FROM saved_playlists WHERE playlist_id=?1", [id], |_| Ok(()))
         .optional()
         .ok()
@@ -2049,7 +2179,7 @@ pub fn channel_speed(channel_id: &str) -> Option<f64> {
     if crate::incognito::active() {
         return None;
     }
-    db().lock()
+    reader()
         .query_row("SELECT speed FROM channel_speed WHERE channel_id=?1", [channel_id], |r| r.get(0))
         .optional()
         .ok()
@@ -2459,5 +2589,55 @@ mod followed_tests {
         update_channel("UCrefresh", "New name", Some("pic"));
         assert!(!is_subscribed("UCrefresh"));
         assert!(!subscriptions().iter().any(|s| s.channel_id == "UCrefresh"));
+    }
+}
+
+#[cfg(test)]
+mod quick_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    /// The window reads and changes settings while another thread holds the writing connection,
+    /// as a merge of thousands of history entries does. None of that may wait for it.
+    #[test]
+    fn a_long_write_does_not_hold_the_window() {
+        init();
+        let _ = reader();
+        kv_set("quick_read", "before");
+        let (held, ready) = std::sync::mpsc::channel();
+        let writer = std::thread::spawn(move || {
+            let mut conn = db().lock();
+            let tx = conn.transaction().unwrap();
+            tx.execute("INSERT INTO kv(key, value) VALUES ('quick_long', '1') ON CONFLICT(key) DO UPDATE SET value='1'", []).unwrap();
+            held.send(()).unwrap();
+            std::thread::sleep(Duration::from_millis(1500));
+            tx.commit().unwrap();
+        });
+        ready.recv().unwrap();
+        let start = Instant::now();
+        assert_eq!(kv_get("quick_read").as_deref(), Some("before"));
+        let _ = (playlists(), history_list("", 5), progress_map(), profiles());
+        kv_set_later("quick_later", "now".into());
+        assert_eq!(kv_get("quick_later").as_deref(), Some("now"));
+        history_progress_queued("quick_video", 12.0, 100.0, false);
+        update_settings(|_| {});
+        assert!(start.elapsed() < Duration::from_millis(700), "waited {:?}", start.elapsed());
+        writer.join().unwrap();
+        flush_all();
+        assert!(KV_UNSAVED.lock().as_ref().is_none_or(|all| !all.contains_key("quick_later")));
+        assert_eq!(kv_get("quick_later").as_deref(), Some("now"));
+        assert!(!SETTINGS_UNSAVED.load(Ordering::SeqCst) || settings_file().exists());
+    }
+
+    /// A position on its way to the disk is the one that counts, or going on right after a pause
+    /// would jump back to the one before it.
+    #[test]
+    fn a_position_counts_before_it_is_written() {
+        let v = VideoItem { id: "quick_position".into(), title: "x".into(), ..Default::default() };
+        history_add(&v);
+        history_progress(&v.id, 10.0, 100.0);
+        let _writing = db().lock();
+        history_progress_queued(&v.id, 40.0, 100.0, false);
+        assert_eq!(playback_position(&v.id), Some((40.0, 100.0)));
     }
 }

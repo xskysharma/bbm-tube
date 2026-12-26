@@ -9,6 +9,7 @@ pub mod pages;
 pub mod pip;
 pub mod slot;
 pub mod transcript_menu;
+pub mod undo;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod topbar_drag;
 pub mod widgets;
@@ -371,7 +372,40 @@ pub fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> im
     std::thread::spawn(move || {
         let _ = tx.send(f());
     });
-    async move { rx.await.expect("worker thread panicked") }
+    async move {
+        match rx.await {
+            Ok(v) => v,
+            // the work panicked (its message is in the log). What waits for it never gets an
+            // answer; passing the panic on would take the whole app down with it
+            Err(_) => std::future::pending().await,
+        }
+    }
+}
+
+/// Opens an address, a file or a folder in the system's own app. Never on the calling thread:
+/// on Linux `xdg-open` can stay until the program it started is closed again.
+pub fn open_outside(what: impl Into<std::ffi::OsString>) {
+    let what = what.into();
+    std::thread::spawn(move || {
+        if let Err(e) = open::that_detached(&what) {
+            eprintln!("bbm-tube: could not open {}: {e}", what.to_string_lossy());
+        }
+    });
+}
+
+/// Opens the download folder, and makes it first if it isn't there. Says so when it can't.
+pub fn open_download_folder(cx: &mut App) {
+    let dir = crate::store::settings_snapshot().download_dir.clone();
+    cx.spawn(async move |cx| {
+        let opened = blocking(move || {
+            let _ = std::fs::create_dir_all(&dir);
+            std::path::Path::new(&dir).is_dir() && open::that_detached(&dir).is_ok()
+        });
+        if !opened.await {
+            cx.update(|cx| toast(cx, crate::i18n::t("Folder unavailable")));
+        }
+    })
+    .detach();
 }
 
 // ───────────────────────── HTTP client for gpui img() ─────────────────────────
@@ -433,7 +467,7 @@ impl Global for Toasts {}
 /// shares or other programs' URL schemes.
 pub fn open_web(url: &str) {
     if is_web_url(url) {
-        let _ = open::that(url.trim());
+        crate::ui::open_outside(url.trim());
     }
 }
 

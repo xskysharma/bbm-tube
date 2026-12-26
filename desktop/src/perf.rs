@@ -54,3 +54,23 @@ pub fn mark(what: &str) {
         eprintln!("[startup] {:>6.1} ms  {what}", t0.elapsed().as_secs_f64() * 1000.0);
     }
 }
+
+/// Under `BBMTUBE_PERF`: says when the window's thread did not come by for more than 100 ms.
+pub fn watch_stalls(cx: &mut gpui_kit::App) {
+    if !on() {
+        return;
+    }
+    const BEAT: std::time::Duration = std::time::Duration::from_millis(20);
+    cx.spawn(async move |cx| {
+        let mut last = Instant::now();
+        loop {
+            cx.background_executor().timer(BEAT).await;
+            let late = last.elapsed().saturating_sub(BEAT);
+            if late.as_millis() > 100 {
+                eprintln!("[perf] window blocked for {} ms", late.as_millis());
+            }
+            last = Instant::now();
+        }
+    })
+    .detach();
+}

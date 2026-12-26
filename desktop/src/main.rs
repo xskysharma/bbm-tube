@@ -190,9 +190,15 @@ fn main() {
             })
             .expect("failed to open window");
             perf::mark("window open");
+            perf::watch_stalls(cx);
             ui::app_icon::apply(cx);
             links::register_scheme();
             notify::init(cx);
+            // libmpv and the download tools are ready before they are first asked for
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                player::mpv::warm_up();
+            });
             perf::mark("icon");
             if let Some(mut rx) = incoming {
                 cx.spawn(async move |cx| {
@@ -239,8 +245,11 @@ fn main() {
             .detach();
             cx.on_app_quit(|cx| {
                 flush_watch_history(cx);
+                store::flush_all();
                 async {}
             })
             .detach();
         });
+    // a player that still closes its stream would crash in the middle of the exit
+    player::mpv::wait_closed(std::time::Duration::from_secs(2));
 }
