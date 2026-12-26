@@ -107,6 +107,17 @@ impl Pal {
         all
     }
 
+    // Tiny inset edges instead of blur or scaling on every tile.
+    pub(super) fn relief(&self, highlighted: bool) -> Vec<BoxShadow> {
+        let glint = if highlighted { 0.55 } else if self.dark { 0.20 } else { 0.46 };
+        let low = if highlighted { 0.32 } else { 0.15 };
+        vec![edge(white().opacity(glint), 0., 1.), edge(black().opacity(low), 0., -1.)]
+    }
+
+    pub(super) fn engraved(&self) -> Vec<BoxShadow> {
+        vec![edge(black().opacity(0.26), 0., 1.), edge(white().opacity(0.24), 0., -1.)]
+    }
+
     /// The light along the upper edge of a chip or button.
     pub fn lit(&self) -> BoxShadow {
         edge(white().opacity(if self.dark { 0.12 } else { 0.7 }), 0., 1.)

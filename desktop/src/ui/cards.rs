@@ -193,6 +193,11 @@ pub fn thumbnail(v: &VideoItem, url: String, w: Pixels, h: Pixels, radius: Pixel
             }
         })
         .child(crate::player::preview::slot_marker(&v.id, cx))
+        // Paint the edge over the picture, behind badges. Absolute placement keeps
+        // the decoded image, preview bounds and scroll layout unchanged.
+        .child(div().id("video-rim").absolute().inset_0().rounded(radius)
+            .border_1().border_color(p.border).shadow(p.relief(false))
+            .group_hover("card", move |s| s.border_color(p.tint).shadow(p.relief(true))))
         .children(badge(v, cx))
         .when_some(progress.filter(|p| *p > 0.01), |d, pr| {
             d.child(
@@ -462,9 +467,8 @@ fn hover_backdrop(cx: &App) -> impl IntoElement {
         .left(px(-8.))
         .right(px(-8.))
         .rounded_3xl()
-        .bg(p.wash(0.20))
-        .border_1()
-        .border_color(p.accent.opacity(0.35))
+        .bg(p.wash(0.09))
+        .shadow(p.depth(false))
         .invisible()
         .group_hover("card", |s| s.visible())
 }
@@ -580,6 +584,7 @@ pub fn video_card(v: &VideoItem, width: Pixels, show_channel: bool, cx: &mut App
             }
             navigate(route.clone(), window, cx)
         })
+        .active(move |s| s.bg(p.pressed()).rounded_xl())
         .child(hover_backdrop(cx))
         .child(thumbnail(v, thumb, width, h, px(16.), cx))
         .when(s.hide_button_on_cards, |d| d.child(hide_button(SharedString::from(format!("vh-{}", v.id)), v, cx)))
@@ -686,6 +691,7 @@ fn shorts_card_inner(v: &VideoItem, width: Pixels, extra: MenuExtra, before_open
             before_open(cx);
             navigate(route.clone(), window, cx)
         })
+        .active(move |s| s.bg(p.pressed()).rounded_xl())
         .child(hover_backdrop(cx))
         .child(thumbnail(v, thumb, width, h, px(12.), cx))
         .when(s.hide_button_on_cards, |d| d.child(hide_button(SharedString::from(format!("sh-{}", v.id)), v, cx)))
@@ -733,6 +739,7 @@ pub fn video_row(v: &VideoItem, thumb_w: Pixels, cx: &mut App) -> AnyElement {
             }
             navigate(route.clone(), window, cx)
         })
+        .active(move |s| s.bg(p.pressed()).rounded_xl())
         .child(hover_backdrop(cx))
         .child(thumbnail(v, thumb, thumb_w, thumb_w * (9. / 16.), px(12.), cx))
         .child(
@@ -1022,7 +1029,7 @@ pub fn subscribe_button(id: SharedString, c: &ChannelItem, subscribed: bool, cx:
                 bell.with_transformation(Transformation::rotate(radians(swing)))
             })
             .into_any_element(),
-        None => bell.into_any_element(),
+        None => woven("bells", rems(1.)).into_any_element(),
     };
     div()
         .id(id)
@@ -1036,12 +1043,13 @@ pub fn subscribe_button(id: SharedString, c: &ChannelItem, subscribed: bool, cx:
         .cursor_pointer()
         .text_sm()
         .font_weight(FontWeight::MEDIUM)
+        .shadow(p.relief(false))
         .when(subscribed, move |d| {
             d.bg(p.chip)
                 .text_color(p.text)
                 .pr_3()
-                .hover(move |s| s.bg(p.hover))
-                .active(move |s| s.bg(p.pressed()))
+                .hover(move |s| s.bg(p.hover).shadow(p.relief(true)))
+                .active(move |s| s.bg(p.pressed()).shadow(p.engraved()))
                 .child(bell)
                 .child(t("Subscribed"))
                 .child(icon("chevron-down").size_4().text_color(p.text))
@@ -1130,6 +1138,8 @@ pub fn playlist_card(pl: &PlaylistItem, width: Pixels, cx: &mut App) -> AnyEleme
             }
             navigate(Route::Playlist(id.clone()), window, cx)
         })
+        .group("card")
+        .active(move |s| s.bg(p.pressed()).rounded_xl())
         .child(playlist_thumb(pl.thumbnail.clone(), pl.video_count_text.clone(), width, h, cx))
         .child(
             div()
@@ -1177,6 +1187,9 @@ pub fn playlist_thumb(thumb: Option<String>, count: Option<String>, w: Pixels, h
                 .overflow_hidden()
                 .bg(p.surface)
                 .when_some(thumb, |d, t| d.child(img(SharedString::from(t)).lazy().size_full().rounded(radius).object_fit(ObjectFit::Cover)))
+                .child(div().id("playlist-rim").absolute().inset_0().rounded(radius)
+                    .border_1().border_color(p.border).shadow(p.relief(false))
+                    .group_hover("card", move |s| s.border_color(p.tint).shadow(p.relief(true))))
                 .child(
                     div()
                         .absolute()
@@ -1211,6 +1224,8 @@ pub fn playlist_row(pl: &PlaylistItem, thumb_w: Pixels, cx: &mut App) -> AnyElem
             }
             navigate(Route::Playlist(id.clone()), window, cx)
         })
+        .group("card")
+        .active(move |s| s.bg(p.pressed()).rounded_xl())
         .child(playlist_thumb(pl.thumbnail.clone(), pl.video_count_text.clone(), thumb_w, thumb_w * (9. / 16.), cx))
         .child(
             div()

@@ -596,10 +596,13 @@ pub fn pill(id: impl Into<ElementId>, icon_name: Option<&str>, label: impl Into<
         .text_sm()
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.text)
-        .shadow(vec![p.lit()])
-        .hover(move |s| s.bg(p.hover))
-        .active(move |s| s.bg(p.pressed()))
-        .when_some(icon_name.map(str::to_string), |d, n| d.child(icon(&n).size_4().text_color(p.text)))
+        .shadow(p.relief(false))
+        .hover(move |s| s.bg(p.hover).shadow(p.relief(true)))
+        .active(move |s| s.bg(p.pressed()).shadow(p.engraved()))
+        .when_some(icon_name, |d, n| match woven_for(n) {
+            Some(name) => d.child(woven(name, rems(1.))),
+            None => d.child(icon(n).size_4().text_color(p.text)),
+        })
         .when(!label.is_empty(), |d| d.child(label))
 }
 
