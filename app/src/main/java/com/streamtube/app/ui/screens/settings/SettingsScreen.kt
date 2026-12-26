@@ -827,6 +827,30 @@ private fun noticeItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = buildL
     // A TV has no shade: there the list inside the app is what counts.
     if (!tv) add(PrefItem.Custom("Notifications on this device", "permission allow blocked") { com.streamtube.app.ui.screens.notices.PermissionRow() })
     add(PrefItem.Action("Open the notification centre", "Everything BBM-Tube told you, in one list", Icons.AutoMirrored.Outlined.ArrowForward) { e.actions.openNotices() })
+    add(PrefItem.Group("Background updates"))
+    add(PrefItem.Custom("App update progress", "update version resume install") { UpdateRow(e) })
+    add(PrefItem.Choice(
+        "Download new versions", listOf("Ask me first", "Wi-Fi only", "Any network"),
+        listOf("ask", "wifi", "any").indexOf(s.updateFetch).coerceAtLeast(0),
+        description = "Keep browsing during downloads. Installation always waits for you.",
+        enabled = s.checkUpdates, icon = Icons.Outlined.Download,
+    ) { e.set(K.updateFetch, listOf("ask", "wifi", "any")[it]) })
+    if (!tv) {
+        for ((channel, label) in listOf(
+            com.streamtube.app.data.notices.Notices.PROGRESS to "Download progress",
+            com.streamtube.app.data.notices.Notices.UPDATES to "Update alerts",
+        )) add(PrefItem.Action(label, "Manage in Android notification settings", Icons.Outlined.Tune) {
+            val ctx = e.context
+            com.streamtube.app.data.notices.Notices.channels(ctx)
+            val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, channel)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { ctx.startActivity(intent) }.onFailure {
+                com.streamtube.app.ui.screens.notices.openNoticeSettings(ctx)
+            }
+        })
+    }
     add(PrefItem.Group("Channels"))
     add(PrefItem.Custom("Bells", "channels none how many") { BellCount(e) })
     add(PrefItem.Action("Turn on every bell", "Hear about uploads from all channels in Subscriptions", Icons.Outlined.NotificationsActive) { e.scope.launch { com.streamtube.app.ui.screens.notices.bellsToast(e.c.bells.setAll(true), e.c, e.actions, e.context) } })
