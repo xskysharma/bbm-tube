@@ -130,7 +130,7 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
             if (k.action != KeyEvent.ACTION_DOWN || system) return@onPreviewKeyEvent false
             when {
                 k.keyCode == KeyEvent.KEYCODE_DEL -> { erase(); true }
-                k.keyCode == KeyEvent.KEYCODE_SEARCH || (typing && k.device?.isFullKeyboard == true && (k.keyCode == KeyEvent.KEYCODE_ENTER || k.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) -> { go(text); true }
+                k.keyCode == KeyEvent.KEYCODE_SEARCH || (typing && k.device?.keyboardType == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC && (k.keyCode == KeyEvent.KEYCODE_ENTER || k.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) -> { go(text); true }
                 k.unicodeChar in 32..Character.MAX_CODE_POINT && k.keyCode != KeyEvent.KEYCODE_ENTER -> { type(text + String(Character.toChars(k.unicodeChar))); true }
                 else -> false
             }
