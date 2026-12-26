@@ -2,10 +2,10 @@
   <img src="desktop/assets/logo.png" width="108" alt="BBM-Tube red stitched play logo">
 </p>
 <h1 align="center">BBM-Tube</h1>
-<p align="center"><strong>Version 2.0.9</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
+<p align="center"><strong>Version 2.0.10</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
 Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</strong></a></p>
 
-<p align="center"><a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/BBM-Tube-2.0.9.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/BBM-Tube-Android-TV-2.0.9.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/BBM-Tube-Setup-2.0.9.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/tag/v2.0.9"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
+<p align="center"><a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.10/BBM-Tube-2.0.10.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.10/BBM-Tube-Android-TV-2.0.10.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.10/BBM-Tube-Setup-2.0.10.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/tag/v2.0.10"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
 
 ## About BBM-Tube
 
@@ -37,7 +37,7 @@ On Android, one glass bottom bar holds Home, Shorts, Subs, You, Search and voice
 
 <table>
 <tr>
-<td width="50%" valign="top" align="center"><strong>Home on Android</strong><br><br><img src="docs/images/phone-home-2.0.7.jpg" width="100%" alt="BBM-Tube 2.0.7 Android Home screen with Continue watching and glass bottom bar"></td>
+<td width="50%" valign="top" align="center"><strong>Home on Android</strong><br><br><img src="docs/images/phone-home-2.0.10.png" width="100%" alt="BBM-Tube 2.0.10 Android Home screen with Premium badge, Continue watching and glass bottom bar"></td>
 <td width="50%" valign="top" align="center"><strong>Download choices</strong><br><br><img src="docs/images/phone-download-2.0.7.jpg" width="100%" alt="BBM-Tube 2.0.7 Android download sheet with quality, MP4 or MKV and subtitles choices"></td>
 </tr>
 </table>
@@ -46,34 +46,36 @@ On Android, one glass bottom bar holds Home, Shorts, Subs, You, Search and voice
 <tr><td width="50%" valign="top" align="center"><strong>About on Android</strong><br><br><img src="docs/images/phone-about-2.0.7.jpg" width="100%" alt="BBM-Tube 2.0.7 About page on Android, showing version, developer and update choices"></td>
 <td width="50%" valign="top" align="center"><strong>Move your channels</strong><br><br><img src="docs/images/phone-move-channels-2.0.7.jpg" width="100%" alt="BBM-Tube Move your channels QR scanner on Android"></td></tr>
 <tr><td colspan="2" align="center"><strong>Android TV</strong><br><br><img src="docs/images/tv-settings.webp" width="100%" alt="Settings of the Android TV app, with the side menu and the choices for fitting the TV"></td></tr>
+<tr><td colspan="2" align="center"><strong>Backup and import</strong><br><br><img src="docs/images/phone-backup-2.0.10.png" width="60%" alt="BBM-Tube 2.0.10 Move your channels backup and import page on Android"></td></tr>
 </table>
 
-## What's new in 2.0.9
+## What's new in 2.0.10
 
-- **Stuck videos recover.** A video that loses its connection reconnects by itself after ten seconds, and fetches new addresses if that is not enough. High-quality videos keep much more ready ahead, and a small ring shows whenever the player waits.
-- **A small, clear player.** Five beads of clear glass replace the large pane, and the timeline is a thin strip. The video stays bright and sharp behind them.
-- **Copy this moment.** One tap on the link button copies the video with the current time.
-- **A calmer download panel.** Three good answers first, each with its size, and every other quality one tap away.
-- **A better download manager.** A ring shows how much space videos and audio take, with the speed and the folder below it.
-- **Android TV that follows your remote.** Hold Left or Right to move along the timeline and let go to jump. Shorts, Up next, chapters and captions can all be reached, and **Now playing** brings you back to the video.
-- **Windows and Linux.** The window no longer waits for the disk, the library or the player. Subscriptions and Downloads open in place in the sidebar, removals offer **Undo**, the player bar is slimmer, and downloaded videos keep their title offline.
-- **Lighter on battery and memory.** Nothing is blurred over a moving picture any more, and slow work has left the thread that draws the screen.
-- **Reports you control.** **Settings** can share what the app was doing the last time it crashed or stopped answering. Nothing is sent by itself.
+- **A bar with room to breathe.** Four evenly spread places on clear glass. Slide a finger along it to glide from page to page.
+- **Search and voice under your thumb.** One glowing pill above the bar: Search on the left, Voice on the right.
+- **BBM-Tube Premium.** A violet badge stands beside the name on phones, TV, Windows and Linux. Everything in the app stays free.
+- **A fresher look.** Glass capsules instead of boxes, rounder pictures, larger titles and one palette drawn from your accent colour.
+- **Quicker from video to video.** The next video is read ahead on Wi-Fi.
+- **A new Downloads page.** One strip shows what videos and audio take beside the free space.
+- **Backup beside the QR code.** Save your channels or everything in one file, bring them in from YouTube, NewPipe, FreeTube or OPML, and let the app back up by itself.
+- **Smoother glass on Windows and Linux.** The light behind the glass is drawn once instead of for every frame.
+- **No missing uploads on Android.** Subscriptions stays complete even when YouTube's channel feed fails for a moment.
+- **A new keyboard on Android TV.** Search has a QWERTY keyboard with numbers, signs, voice, space and suggestions.
 
 ## Move your subscriptions
 
 Connect both devices to the same trusted Wi-Fi. Open the QR button, show the code on one device and scan it with the other. Choose which way to copy channels, or merge both lists. Existing subscriptions stay in place. Keep the pairing code private.
 
-## Get BBM-Tube 2.0.9
+## Get BBM-Tube 2.0.10
 
 | Download | Best for |
 | --- | --- |
-| [Android APK](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/BBM-Tube-2.0.9.apk) | Phones, foldables and tablets with Android 8 or later |
-| [Android TV APK](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/BBM-Tube-Android-TV-2.0.9.apk) | Android TV and Google TV with Android 8 or later |
-| [Windows installer](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/BBM-Tube-Setup-2.0.9.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
-| [Windows portable, x64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/BBM-Tube-2.0.9-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/BBM-Tube-2.0.9-Windows-ARM64-portable.zip) | Running without installing |
-| [Linux DEB](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/bbm-tube_2.0.9_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
-| [Linux AppImage](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/BBM-Tube-2.0.9-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
+| [Android APK](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.10/BBM-Tube-2.0.10.apk) | Phones, foldables and tablets with Android 8 or later |
+| [Android TV APK](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.10/BBM-Tube-Android-TV-2.0.10.apk) | Android TV and Google TV with Android 8 or later |
+| [Windows installer](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.10/BBM-Tube-Setup-2.0.10.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
+| [Windows portable, x64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.10/BBM-Tube-2.0.10-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.10/BBM-Tube-2.0.10-Windows-ARM64-portable.zip) | Running without installing |
+| [Linux DEB](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.10/bbm-tube_2.0.10_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
+| [Linux AppImage](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.10/BBM-Tube-2.0.10-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
 
 Install the matching package over your current version to keep your library.
 
@@ -94,7 +96,7 @@ Install the matching package over your current version to keep your library.
 
 ## Trust and compatibility
 
-Compare your file's SHA-256 hash with [the published checksums](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/SHA256SUMS.txt). [SECURITY.md](SECURITY.md) shows how. The Windows installer has no paid publisher certificate, so SmartScreen may warn about an unknown publisher. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
+Compare your file's SHA-256 hash with [the published checksums](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.10/SHA256SUMS.txt). [SECURITY.md](SECURITY.md) shows how. The Windows installer has no paid publisher certificate, so SmartScreen may warn about an unknown publisher. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
 
 ## Credits
 
