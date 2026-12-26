@@ -1,4 +1,4 @@
-name: BBM 2.0.7 source snapshot
+name: BBM glass refresh
 on:
   push:
     branches: [inspect-2100]
@@ -12,16 +12,33 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          ref: 530783b325cf31aca8dc6ba85f5105ba39144ee3
+          ref: e20565188f657c33ea212b848d279b477f6cd1f9
+      - name: Verify transfer, ordering, update and screen behavior
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          digest=$(curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 https://services.gradle.org/distributions/gradle-9.9.4-bin.zip.sha256)
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          printf '\ndistributionSha256Sum=%s\n' "$digest" >> gradle/wrapper/gradle-wrapper.properties
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"
+          chmod +x gradlew
+          ./gradlew --no-daemon --max-workers=2 -Proborazzi.test.record=true :app:testPhoneDebugUnitTest --tests '*AppUpdaterTest' --tests '*GlassTest' --tests '*NoticesTest' --tests '*.ScreensTest.downloadSheetSmall' --tests '*.ScreensTest.downloadSheet' --tests '*.ScreensTest.downloadSideways' --tests '*.ScreensTest.downloadTablet' --tests '*.ScreensTest.downloadOnTheTv' --tests '*.ScreensTest.downloads' --tests '*.ScreensTest.settingsBells' --tests '*SubOrderTest' --tests '*SubscriptionMixTest' --tests '*UpdateCardTest' --tests '*.ScreensTest.subscriptionsManager' --tests '*.ScreensTest.downloadOffersWhatTheVideoHas' --tests '*.ScreensTest.accountSignedOut' --tests '*ShortsDeckTest'
+          ./gradlew --no-daemon --max-workers=2 -Proborazzi.test.record=true :app:testTvDebugUnitTest --tests '*TvScreensTest.homeAnswersAfterSubscriptions' --tests '*TvScreensTest.backLeavesTheVideoInTheDock' --tests '*TvScreensTest.subscribeFromThePlayer'
+      - name: Check public production signing identity
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.0.7 -p 'BBM-Tube-2.0.7.apk'
+          echo '0e5baec704878081700a5f1abd7205ad53f380c23c5e2e68e9ba6dc3ab4da660  BBM-Tube-2.0.7.apk' | sha256sum -c -
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs BBM-Tube-2.0.7.apk | tee identity.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
         with:
-          name: sources-207
+          name: checks-207
           retention-days: 1
           path: |
-            app/src/**/*.kt
-            app/build.gradle.kts
-            desktop/src/**/*.rs
-            desktop/Cargo.*
-            .github/workflows/*.yml
-            README.md
-          include-hidden-files: true
+            identity.txt
+            app/screenshots/*.png
+            app/build/reports/tests/
