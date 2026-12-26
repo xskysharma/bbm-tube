@@ -31,8 +31,19 @@ The Windows and Linux app now has a calmer glass interface, a clear sidebar for 
   <img src="docs/images/desktop-channels-2.0.7.png" width="100%" alt="BBM-Tube 2.0.7 Your channels page on desktop">
 </p>
 
+### The new phone interface
+
+On Android, one glass bottom bar holds Home, Shorts, Subs, You, Search and voice. Continue watching sits at the top of Home, and downloading is clear and simple: choose Video or Sound only, pick a quality from 144p to 8K where available, choose MP4 or MKV, and add subtitles to the file if you wish.
+
 <table>
-<tr><td width="32%" valign="top" align="center"><strong>Phone</strong><br><br><img src="docs/images/settings-phone.webp" width="100%" alt="Settings on a phone, with stitched icons in the style of the logo"></td>
+<tr>
+<td width="50%" valign="top" align="center"><strong>Home on Android</strong><br><br><img src="docs/images/phone-home-2.0.7.jpg" width="100%" alt="BBM-Tube 2.0.7 Android Home screen with Continue watching and glass bottom bar"></td>
+<td width="50%" valign="top" align="center"><strong>Download choices</strong><br><br><img src="docs/images/phone-download-2.0.7.jpg" width="100%" alt="BBM-Tube 2.0.7 Android download sheet with quality, MP4 or MKV and subtitles choices"></td>
+</tr>
+</table>
+
+<table>
+<tr><td width="32%" valign="top" align="center"><strong>Phone settings</strong><br><br><img src="docs/images/settings-phone.webp" width="100%" alt="Settings on a phone, with stitched icons in the style of the logo"></td>
 <td width="68%" valign="top" align="center"><strong>Windows and Linux settings</strong><br><br><img src="docs/images/desktop-settings.webp" width="100%" alt="Settings of the desktop app, with stitched icons and a glass background in the accent colour"><br><br><img src="docs/images/desktop-downloads.webp" width="100%" alt="The Downloads page of the desktop app"></td></tr>
 <tr><td colspan="2" align="center"><strong>Android TV</strong><br><br><img src="docs/images/tv-settings.webp" width="100%" alt="Settings of the Android TV app, with the side menu and the choices for fitting the TV"></td></tr>
 </table>
