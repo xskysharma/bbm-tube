@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.outlined.Notifications
@@ -177,8 +178,7 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
         Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(start = 16.dp, end = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppLogo()
-        WhereItFits(Modifier.weight(1f)) { PremiumBadge(Modifier.padding(start = 7.dp, end = 2.dp)) }
+        AppLogo(Modifier.weight(1f), premium = true, under = true)
         extraActions()
         if (com.streamtube.app.ui.LocalSettings.current.incognito) {
             val c = com.streamtube.app.ui.LocalContainer.current
@@ -188,7 +188,8 @@ fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
             }) { Icon(Icons.Outlined.VisibilityOff, "Incognito is on. Turn it off", tint = MaterialTheme.colorScheme.primary) }
         }
         // Search and the microphone are in the bar at the foot of the screen.
-        Row(Modifier.height(42.dp).capsule().padding(horizontal = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(46.dp).capsule().padding(horizontal = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { actions.openDownloads() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.Download, "Downloads", Modifier.size(22.dp)) }
             IconButton(onClick = { actions.moveChannels() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.QrCodeScanner, "Move channels by QR code", Modifier.size(22.dp)) }
             NoticeBell()
             IconButton(onClick = { actions.openSettings() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.Settings, stringResource(R.string.action_settings), Modifier.size(22.dp)) }
