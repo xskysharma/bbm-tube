@@ -4463,8 +4463,11 @@ impl AppView {
                         .on_click(Self::open_route_click(Route::Home, cx))
                         .on_aux_click(Self::middle_click_new_tab(Route::Home, cx))
                         .child(crate::ui::logo(px(28.)))
-                        .when(wide, |d| d.child(crate::ui::wordmark(cx)))
-                        .when(width >= rem * 72., |d| d.child(crate::ui::premium_badge(cx).ml_1())),
+                        .when(wide, |d| d.child(
+                            div().flex().flex_col().items_start()
+                                .child(crate::ui::wordmark(cx).line_height(px(21.)))
+                                .child(crate::ui::premium_badge(cx).text_size(px(10.)).line_height(px(12.)).py_0())
+                        )),
                 )
             })
             // Native caption hit testing must leave the controls clickable.
