@@ -272,8 +272,10 @@ object FullBackup {
             db.history().upsert(HistoryEntry(h.video.id, h.video.title, h.video.channelName, h.video.channelUrl, h.video.thumbnail, h.video.durationSec, h.watchedAt, h.positionMs, h.count, h.isShort))
         }
         var lists = 0
+        // A list that is already here is filled up, not made a second time.
+        val mine = db.playlists().userPlaylists().associate { it.name to it.id }
         for (p in f.playlists) {
-            val pid = if (p.system != 0) p.id else db.playlists().insert(PlaylistEntity(name = p.name)).also { lists++ }
+            val pid = if (p.system != 0) p.id else mine[p.name] ?: db.playlists().insert(PlaylistEntity(name = p.name)).also { lists++ }
             val start = db.playlists().maxPosition(pid) + 1
             val existing = db.playlists().videosList(pid).map { it.videoId }.toSet()
             db.playlists().upsertVideos(p.videos.filter { it.id !in existing }.mapIndexed { i, v ->

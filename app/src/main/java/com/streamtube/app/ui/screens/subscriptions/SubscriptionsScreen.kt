@@ -157,6 +157,8 @@ fun SubscriptionsScreen() {
         return
     }
 
+    val showButtons = com.streamtube.app.ui.LocalShowButtons.current
+    LaunchedEffect(chip, groupName) { showButtons() }
     HideOnScrollScaffold(header = {
         Column {
             MainTopBar()

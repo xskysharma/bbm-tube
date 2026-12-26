@@ -133,7 +133,7 @@ fn store_bounds(b: Bounds<Pixels>, display: Option<String>) {
         "w": f32::from(b.size.width), "h": f32::from(b.size.height),
         "display": display,
     });
-    crate::store::kv_set(BOUNDS_KEY, &v.to_string());
+    crate::store::kv_set_later(BOUNDS_KEY, v.to_string());
 }
 
 /// The saved place, if its display is still connected and the window's middle

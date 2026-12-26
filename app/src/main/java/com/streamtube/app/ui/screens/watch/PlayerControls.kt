@@ -650,6 +650,11 @@ fun PlayerControls(
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.Center) {
                     TextButton(onClick = { manager.retry() }) { Text("Retry", color = Color.White, fontWeight = FontWeight.SemiBold) }
+                    if (com.streamtube.app.player.BOT_CHECK in err) {
+                        RetryOnNewNetwork(manager)
+                        val actions = com.streamtube.app.ui.LocalActions.current
+                        TextButton(onClick = { actions.openAccount() }) { Text("Sign in", color = Color.White, fontWeight = FontWeight.SemiBold) }
+                    }
                     if (regional) {
                         val actions = com.streamtube.app.ui.LocalActions.current
                         TextButton(onClick = { actions.openSettings("network") }) { Text("Network settings", color = Color.White) }
@@ -657,6 +662,25 @@ fun PlayerControls(
                 }
             }
         }
+    }
+}
+
+/** Tries once more when the device moves to another network while YouTube's question is on the screen. */
+@Composable
+internal fun RetryOnNewNetwork(manager: com.streamtube.app.player.PlayerManager) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.runtime.DisposableEffect(manager) {
+        val networks = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val before = networks?.activeNetwork
+        val watch = object : android.net.ConnectivityManager.NetworkCallback() {
+            private var tried = false
+            override fun onAvailable(network: android.net.Network) {
+                scope.launch { if (network != before && !tried) { tried = true; manager.retry() } }
+            }
+        }
+        val on = runCatching { networks?.registerDefaultNetworkCallback(watch) }.isSuccess
+        onDispose { if (on) runCatching { networks?.unregisterNetworkCallback(watch) } }
     }
 }
 

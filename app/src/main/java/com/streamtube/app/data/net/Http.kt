@@ -35,6 +35,8 @@ object NetworkOptions {
     /** Whether there is another way for a video that is blocked here. */
     val canDetour: Boolean get() = ready && onlyBlocked && !detour
 
+    /** Whether the playing video goes through the proxy that is kept for blocked ones. */
+    val detoured: Boolean get() = ready && onlyBlocked && detour
     fun detour(on: Boolean) {
         if (detour == on) return
         detour = on

@@ -91,7 +91,7 @@ pub fn save_window_bounds(window: &Window, cx: &App) {
         "maximized": maximized,
         "display": display,
     });
-    store::kv_set("window", &v.to_string());
+    store::kv_set_later("window", v.to_string());
 }
 
 struct WatchHistoryFlushed;

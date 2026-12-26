@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.watch
 
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.CloseFullscreen
@@ -306,6 +307,11 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
             Column(Modifier.align(Alignment.Center).padding(horizontal = gutter), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(message, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 TvRound(Icons.Rounded.Refresh, "Try again", named = true) { manager.retry() }
+                if (com.streamtube.app.player.BOT_CHECK in message) {
+                    RetryOnNewNetwork(manager)
+                    val actions = com.streamtube.app.ui.LocalActions.current
+                    TvRound(Icons.Outlined.AccountCircle, "Sign in", named = true) { actions.openAccount() }
+                }
                 if (com.streamtube.app.player.BLOCKED_HERE in message) {
                     val actions = com.streamtube.app.ui.LocalActions.current
                     state.current?.title?.takeIf { it.isNotBlank() }?.let { t -> TvRound(Icons.Rounded.Search, "Find other uploads", named = true) { actions.openSearch(t) } }

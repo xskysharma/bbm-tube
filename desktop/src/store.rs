@@ -1361,6 +1361,14 @@ fn history_changed() {
     HISTORY_REVISION.fetch_add(1, Ordering::Relaxed);
 }
 
+/// Like `history_add`, on the thread that writes the positions, and before any of the same video.
+pub fn history_add_later(v: &VideoItem) {
+    if crate::incognito::active() || !settings_snapshot().history_enabled {
+        return;
+    }
+    let _ = history_worker().lock().send(HistoryJob::Add(Box::new(v.clone())));
+}
+
 pub fn history_add(v: &VideoItem) {
     if crate::incognito::active() || !settings_snapshot().history_enabled {
         return;
@@ -1471,17 +1479,25 @@ pub fn history_progress(video_id: &str, progress: f64, duration: f64) {
 /// Positions on their way to the disk; a read in between must not find the older one.
 static PROGRESS_UNSAVED: std::sync::LazyLock<Mutex<HashMap<String, (f64, f64)>>> = std::sync::LazyLock::new(Default::default);
 
-/// Like `history_progress`, on a background thread: the player saves progress every
-/// few seconds, and a slow disk must not stall the UI thread (it draws the video).
-/// Writes keep their order; with `wait`, this returns once the write (and every
-/// one queued before it) is done.
-pub fn history_progress_queued(video_id: &str, progress: f64, duration: f64, wait: bool) {
-    type Job = (String, f64, f64, Option<std::sync::mpsc::Sender<()>>);
-    static WORKER: OnceLock<Mutex<std::sync::mpsc::Sender<Job>>> = OnceLock::new();
-    let tx = WORKER.get_or_init(|| {
-        let (tx, rx) = std::sync::mpsc::channel::<Job>();
+enum HistoryJob {
+    Add(Box<VideoItem>),
+    Progress(String, f64, f64, Option<std::sync::mpsc::Sender<()>>),
+}
+
+/// The one thread that writes what was watched, in the order it came.
+fn history_worker() -> &'static Mutex<std::sync::mpsc::Sender<HistoryJob>> {
+    static WORKER: OnceLock<Mutex<std::sync::mpsc::Sender<HistoryJob>>> = OnceLock::new();
+    WORKER.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<HistoryJob>();
         let _ = std::thread::Builder::new().name("history-progress".into()).spawn(move || {
-            for (n, (id, p, d, done)) in rx.into_iter().enumerate() {
+            for (n, job) in rx.into_iter().enumerate() {
+                let (id, p, d, done) = match job {
+                    HistoryJob::Add(v) => {
+                        history_add(&v);
+                        continue;
+                    }
+                    HistoryJob::Progress(id, p, d, done) => (id, p, d, done),
+                };
                 history_progress(&id, p, d);
                 let mut waiting = PROGRESS_UNSAVED.lock();
                 if waiting.get(&id) == Some(&(p, d)) {
@@ -1497,12 +1513,20 @@ pub fn history_progress_queued(video_id: &str, progress: f64, duration: f64, wai
             }
         });
         Mutex::new(tx)
-    });
+    })
+}
+
+/// Like `history_progress`, on a background thread: the player saves progress every
+/// few seconds, and a slow disk must not stall the UI thread (it draws the video).
+/// Writes keep their order; with `wait`, this returns once the write (and every
+/// one queued before it) is done.
+pub fn history_progress_queued(video_id: &str, progress: f64, duration: f64, wait: bool) {
+    let tx = history_worker();
     if !video_id.is_empty() && !crate::incognito::active() && settings_snapshot().history_enabled {
         PROGRESS_UNSAVED.lock().insert(video_id.to_string(), (progress, duration));
     }
     let (done_tx, done_rx) = std::sync::mpsc::channel();
-    if tx.lock().send((video_id.to_string(), progress, duration, wait.then_some(done_tx))).is_err() {
+    if tx.lock().send(HistoryJob::Progress(video_id.to_string(), progress, duration, wait.then_some(done_tx))).is_err() {
         history_progress(video_id, progress, duration);
         return;
     }

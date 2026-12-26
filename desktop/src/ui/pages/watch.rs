@@ -626,7 +626,7 @@ impl WatchPage {
                                     p.channel_id = v.channel_id.clone();
                                 }
                                 p.video = Some(v.clone());
-                                store::history_add(&v);
+                                store::history_add_later(&v);
                                 // playlist queue
                                 if let Some(wp) = &w.playlist
                                     && !wp.items.is_empty()
@@ -2466,7 +2466,7 @@ pub(crate) fn autoplay_candidate(related: &[Item], s: &store::Settings) -> Optio
 /// the open page stays. Its own "Up next" is fetched in the background, so the
 /// one after it follows too.
 pub(crate) fn play_in_mini_player(playback: Entity<Player>, video: VideoItem, cx: &mut App) {
-    store::history_add(&video);
+    store::history_add_later(&video);
     playback.update(cx, |p, cx| {
         p.reset_queue();
         p.play(video.clone(), None, cx);

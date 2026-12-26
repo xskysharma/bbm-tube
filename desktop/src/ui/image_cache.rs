@@ -348,7 +348,9 @@ impl LruImageCache {
                             // a view that wasn't redrawn may still show a freed picture
                             if freed {
                                 crate::ui::app::refresh_all_pages(cx);
-                            } else if over {
+                            } else if over && attempt + 1 < TRIM_ATTEMPTS {
+                                // Not after the last one: what is on screen alone is over the budget then,
+                                // and drawing it again would start this anew, once a second and without end.
                                 cx.refresh_windows();
                             }
                         });

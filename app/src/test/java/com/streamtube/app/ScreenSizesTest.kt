@@ -245,6 +245,22 @@ class ScreenSizesTest {
         val search = compose.onNodeWithContentDescription("Search").fetchSemanticsNode().boundsInRoot
         org.junit.Assert.assertTrue("search ends at ${search.bottom} of $window", window - search.bottom > 150 * pixels)
     }
+    /** YouTube doubts the network: the viewer is told what helps, and can do it from there. */
+    @Test @Config(qualifiers = PHONE) fun notABot() {
+        playing(); show("not_a_bot_before")
+        @Suppress("UNCHECKED_CAST")
+        val state = c.player.javaClass.getDeclaredField("_state").apply { isAccessible = true }.get(c.player) as kotlinx.coroutines.flow.MutableStateFlow<com.streamtube.app.player.PlayerState>
+        state.value = state.value.copy(loading = false, error = "YouTube ${com.streamtube.app.player.BOT_CHECK}. This comes from YouTube, not from the app, and mostly passes after a while or on another network. Signing in with Google often helps.")
+        settle(600)
+        compose.onRoot().captureRoboImage("screenshots/size_not_a_bot.png")
+        compose.onNodeWithText("Retry").assertExists()
+        compose.onNodeWithText("Sign in").performClick(); settle(1_500)
+        compose.onRoot().captureRoboImage("screenshots/size_not_a_bot_account.png")
+    }
+    private fun accent(name: String, colour: Long, light: Boolean) { runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.accent, colour) }; try { bar(name, light) } finally { runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.accent, 0xFFFF0033) } } }
+    @Test @Config(qualifiers = PHONE) fun accentBlue() = accent("accent_blue", 0xFF2F7DF6, false)
+    @Test @Config(qualifiers = PHONE) fun accentYellow() = accent("accent_yellow", 0xFFFFC400, true)
+    @Test @Config(qualifiers = PHONE) fun accentWhite() = accent("accent_white", 0xFFF2F2F2, false)
     @Test @Config(qualifiers = PHONE) fun downloadsPhone() { downloads(); show("downloads_phone", "streamtube://open/downloads") }
     @Test @Config(qualifiers = COVER) fun downloadsCover() { downloads(); show("downloads_cover", "streamtube://open/downloads") }
     @Test @Config(qualifiers = TABLET) fun downloadsTablet() { downloads(); show("downloads_tablet", "streamtube://open/downloads") }

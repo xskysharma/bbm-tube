@@ -286,7 +286,7 @@ fun ShortCard(video: VideoItem, list: List<VideoItem>, modifier: Modifier = Modi
             .pressable(
                 onClick = { if (s.shortsInRegularPlayer) actions.playVideo(video) else actions.openShort(video, list) },
                 onLongClick = { actions.showVideoMenu(video) },
-                sink = 0.96f, highlight = false,
+                sink = 0.96f, corner = 24.dp, highlight = false,
             )
     ) {
         AsyncImage(

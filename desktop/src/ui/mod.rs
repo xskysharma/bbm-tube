@@ -155,7 +155,9 @@ impl Pal {
                 .or_insert_with(|| std::sync::Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(self.lights_picture())])))
                 .clone()
         });
-        Some(div().absolute().inset_0().overflow_hidden().child(img(ImageSource::Render(picture)).absolute().inset_0().size_full().object_fit(ObjectFit::Fill)))
+        Some(div().absolute().inset_0().overflow_hidden().child(img(ImageSource::Render(picture)).absolute()
+                // its outer half pixels stay outside: there the card would mix in whatever lies beside it in memory
+                .left(relative(-0.5 / 127.)).top(relative(-0.5 / 79.)).w(relative(128. / 127.)).h(relative(80. / 79.)).object_fit(ObjectFit::Fill)))
     }
 
     /// The backdrop with both lights on it, for a window of 1280 by 800 and near enough for any other.

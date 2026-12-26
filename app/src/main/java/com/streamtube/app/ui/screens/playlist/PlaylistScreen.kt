@@ -1,5 +1,7 @@
 package com.streamtube.app.ui.screens.playlist
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
@@ -150,7 +152,7 @@ fun PlaylistScreen(url: String) {
             state.error != null && state.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 ErrorState(state.error!!, onRetry = { vm.pager.load(refresh = true) })
             }
-            else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = com.streamtube.app.ui.sideRoom(), end = com.streamtube.app.ui.sideRoom(), bottom = 24.dp + LocalBarInset.current)) {
+            else -> LazyColumn(Modifier.fillMaxSize().then(if (com.streamtube.app.ui.LocalTelevision.current) Modifier.focusRestorer().focusGroup() else Modifier), state = listState, contentPadding = PaddingValues(start = com.streamtube.app.ui.sideRoom(), end = com.streamtube.app.ui.sideRoom(), bottom = 24.dp + LocalBarInset.current)) {
                 item(key = "header") {
                     if (d != null) PlaylistHeader(d, state.items, shuffling,
                         onPlay = { state.items.firstOrNull()?.let { actions.playVideo(it, state.items, d.name) } },

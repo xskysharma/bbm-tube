@@ -377,6 +377,7 @@ class TvScreensTest {
             compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; settle(1_500)
             shot("large_dock")
             assertTrue("Stop is in view", compose.onNode(hasContentDescription("Stop")).fetchSemanticsNode().boundsInRoot.width > 30f)
+            assertTrue("Settings is in view", compose.onNode(hasContentDescription("Settings")).fetchSemanticsNode().boundsInRoot.width > 30f)
             compose.runOnUiThread { c.player.stop() }; settle(600)
             for (n in listOf("Search", "Settings")) { open(n); shot("large_" + n.lowercase()) }
         } finally {

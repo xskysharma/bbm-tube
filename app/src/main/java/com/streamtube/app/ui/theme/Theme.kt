@@ -86,71 +86,81 @@ internal fun companion(accent: Color): Color {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(android.graphics.Color.rgb((accent.red * 255).toInt(), (accent.green * 255).toInt(), (accent.blue * 255).toInt()), hsv)
     // Reds go towards rose and the others to their cooler neighbour; both keep their glow.
+    // White or grey has no neighbour on the wheel: it goes with a quieter grey.
+    if (hsv[1] < 0.08f) return androidx.compose.ui.graphics.lerp(accent, if (accent.luminance() > 0.5f) Color.Black else Color.White, 0.16f)
     hsv[0] = (hsv[0] + (if (hsv[0] < 70f || hsv[0] > 330f) -22f else 28f) + 360f) % 360f
     hsv[1] = (hsv[1] * 0.80f).coerceAtLeast(0.40f)
-    return Color(android.graphics.Color.HSVToColor(hsv))
+    var c = Color(android.graphics.Color.HSVToColor(hsv))
+    // What is written on the accent is written on its companion too.
+    val ink = onColorFor(accent)
+    var step = 0
+    while (contrast(ink, c) < 3f && step++ < 20) c = androidx.compose.ui.graphics.lerp(c, if (ink == Color.White) Color.Black else Color.White, 0.06f)
+    return c
 }
 
 private fun darkScheme(accent: Color, amoled: Boolean): ColorScheme {
-    val bg = if (amoled) Color.Black else accent.copy(alpha = 0.03f).compositeOver(Color(0xFF0A0C13))
+    val bg = if (amoled) Color.Black else accent.copy(alpha = 0.03f).compositeOver(Color(0xFF0C0C10))
     // Raised surfaces carry a breath of the accent, so the whole app belongs to one colour.
-    fun raised(plain: Long) = accent.copy(alpha = 0.045f).compositeOver(Color(plain))
+    fun raised(plain: Long) = accent.copy(alpha = 0.055f).compositeOver(Color(plain))
     val accent = readable(accent, bg)
     return darkColorScheme(
         primary = accent,
         onPrimary = onColorFor(accent),
         primaryContainer = accent.copy(alpha = 0.22f).compositeOver(bg),
         onPrimaryContainer = Color.White,
-        secondary = Color(0xFF3EA6FF),
-        onSecondary = Color.Black,
-        secondaryContainer = Color(0xFF262A35),
-        onSecondaryContainer = Color(0xFFF5F6FA),
+        secondary = companion(accent),
+        onSecondary = onColorFor(accent),
+        secondaryContainer = (if (amoled) Color(0xFF232327) else raised(0xFF27272D)),
+        onSecondaryContainer = Color(0xFFF6F6F8),
         tertiary = accent,
         background = bg,
-        onBackground = Color(0xFFF5F6FA),
+        onBackground = Color(0xFFF6F6F8),
         surface = bg,
-        onSurface = Color(0xFFF5F6FA),
-        surfaceVariant = Color(0xFF262A35),
-        onSurfaceVariant = Color(0xFFC4C8D4),
+        onSurface = Color(0xFFF6F6F8),
+        surfaceVariant = (if (amoled) Color(0xFF232327) else raised(0xFF27272D)),
+        onSurfaceVariant = Color(0xFFC6C6CE),
         surfaceContainerLowest = bg,
-        surfaceContainerLow = if (amoled) Color(0xFF0C0C0F) else raised(0xFF121419),
-        surfaceContainer = if (amoled) Color(0xFF141417) else raised(0xFF191B22),
-        surfaceContainerHigh = if (amoled) Color(0xFF1D1D22) else raised(0xFF22252E),
-        surfaceContainerHighest = if (amoled) Color(0xFF27272E) else raised(0xFF2C303B),
-        inverseSurface = Color(0xFFF5F6FA),
+        surfaceContainerLow = if (amoled) Color(0xFF0C0C0F) else raised(0xFF131317),
+        surfaceContainer = if (amoled) Color(0xFF141417) else raised(0xFF1A1A1F),
+        surfaceContainerHigh = if (amoled) Color(0xFF1D1D22) else raised(0xFF24242A),
+        surfaceContainerHighest = if (amoled) Color(0xFF27272E) else raised(0xFF2F2F36),
+        inverseSurface = Color(0xFFF6F6F8),
         inverseOnSurface = Color(0xFF0A0E19),
-        outline = Color(0xFF465774),
-        outlineVariant = Color(0xFF29344A),
+        outline = accent.copy(alpha = 0.20f).compositeOver(Color(0xFF55555E)),
+        outlineVariant = accent.copy(alpha = 0.12f).compositeOver(Color(0xFF33333A)),
         error = Color(0xFFFF6B6B),
         scrim = Color.Black,
     )
 }
 
-private fun lightScheme(plain: Color, accent: Color = readable(plain, Color(0xFFF7F9FF))): ColorScheme = lightColorScheme(
+/** A neutral with a breath of the accent, so that the page belongs to the chosen colour. */
+private fun tinted(accent: Color, plain: Long, much: Float) = accent.copy(alpha = much).compositeOver(Color(plain))
+
+private fun lightScheme(plain: Color, accent: Color = readable(plain, tinted(plain, 0xFFFAFAFC, 0.022f))): ColorScheme = lightColorScheme(
     primary = accent,
     onPrimary = onColorFor(accent),
     primaryContainer = accent.copy(alpha = 0.14f).compositeOver(Color.White),
     onPrimaryContainer = Color(0xFF0A0E19),
-    secondary = Color(0xFF065FD4),
+    secondary = companion(accent),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFEDF1FA),
+    secondaryContainer = tinted(plain, 0xFFF2F2F5, 0.04f),
     onSecondaryContainer = Color(0xFF0A0E19),
     tertiary = accent,
-    background = Color(0xFFF7F9FF),
+    background = tinted(plain, 0xFFFAFAFC, 0.022f),
     onBackground = Color(0xFF0A0E19),
-    surface = Color(0xFFF7F9FF),
+    surface = tinted(plain, 0xFFFAFAFC, 0.022f),
     onSurface = Color(0xFF0A0E19),
-    surfaceVariant = Color(0xFFEDF1FA),
-    onSurfaceVariant = Color(0xFF505F78),
+    surfaceVariant = tinted(plain, 0xFFF2F2F5, 0.04f),
+    onSurfaceVariant = Color(0xFF5B5B66),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF4F7FD),
-    surfaceContainer = Color(0xFFEDF1FA),
-    surfaceContainerHigh = Color(0xFFE5ECF8),
-    surfaceContainerHighest = Color(0xFFDCE4F3),
+    surfaceContainerLow = tinted(plain, 0xFFF7F7F9, 0.03f),
+    surfaceContainer = tinted(plain, 0xFFF2F2F5, 0.04f),
+    surfaceContainerHigh = tinted(plain, 0xFFEBEBEF, 0.05f),
+    surfaceContainerHighest = tinted(plain, 0xFFE3E3E8, 0.06f),
     inverseSurface = Color(0xFF0A0E19),
     inverseOnSurface = Color.White,
     outline = Color(0xFFCCCCCC),
-    outlineVariant = Color(0xFFDCE4F3),
+    outlineVariant = tinted(plain, 0xFFE3E3E8, 0.06f),
     error = Color(0xFFCC0000),
 )
 
@@ -279,7 +289,7 @@ private fun AppColors(settings: AppSettings, dark: Boolean, content: @Composable
     val extra = ExtraColors(
         isDark = dark,
         textSecondary = scheme.onSurfaceVariant,
-        chip = if (dark) scheme.surfaceContainerHigh else Color(0xFFE9EDF7),
+        chip = if (dark) scheme.surfaceContainerHigh else scheme.surfaceContainerHigh,
         chipSelected = if (dark) Color(0xFFF3F6FF) else Color(0xFF0A0E19),
         onChipSelected = if (dark) Color(0xFF0A0E19) else Color.White,
         divider = if (dark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.1f),

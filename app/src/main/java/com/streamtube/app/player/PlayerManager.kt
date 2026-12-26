@@ -145,6 +145,9 @@ private const val AUTOPLAY_SECONDS = 5
 private const val MAX_RECOVERIES = 5
 
 /** How YouTube, NewPipe and yt-dlp all put it. */
+/** In the message shown when YouTube doubts this network. */
+const val BOT_CHECK = "wants to confirm that you're not a bot"
+
 internal const val BLOCKED_HERE = "in your country"
 
 class PlayerManager(
@@ -509,7 +512,8 @@ class PlayerManager(
         loadJob = scope.launch {
             try {
                 // Where it was left is looked up meanwhile.
-                val left = async { if (s.resumePlayback && startMs == null) runCatching { library.resumePosition(video.id) }.getOrDefault(0L) else 0L }
+                val saved = saving
+                val left = async { saved?.join(); if (s.resumePlayback && startMs == null) runCatching { library.resumePosition(video.id) }.getOrDefault(0L) else 0L }
                 val details = fetch(video.id)
                 if (s.heatmap && !details.isLive) scope.launch {
                     val curve = runCatching { com.streamtube.app.data.innertube.Heatmap.fetch(details.id) }.getOrDefault(emptyList())
@@ -743,7 +747,7 @@ class PlayerManager(
             name.contains("Private") -> "This video is private."
             blockedHere(e) -> "This video is blocked $BLOCKED_HERE. " +
                 if (com.streamtube.app.data.net.NetworkOptions.proxied) "Your proxy didn't help: it has to be in a country where the video is allowed." else "It can play through a VPN, or a proxy in a country where it is allowed."
-            name.contains("ReCaptcha") || msg.contains("bot", true) -> "YouTube asked to confirm you're not a bot. Try again in a little while, or switch networks."
+            name.contains("ReCaptcha") || msg.contains("bot", true) -> "YouTube $BOT_CHECK. This comes from YouTube, not from the app, and mostly passes after a while or on another network. Signing in with Google often helps."
             name.contains("ContentNotAvailable") -> youTubeReason(msg).ifBlank { "This video is unavailable." }
             e is java.io.IOException -> "Couldn't reach YouTube. Check your connection."
             else -> msg.ifBlank { "Something went wrong loading this video." }
@@ -1130,16 +1134,25 @@ class PlayerManager(
     }
 
     /** Reads the next video's details ahead, so it starts without a pause: soon after the start on Wi-Fi, near the end on mobile data. */
+    private var meteredLook = 0L
     private fun prefetchNext() {
         val s = _state.value
         val left = player.duration.takeIf { it != C.TIME_UNSET }?.minus(player.currentPosition) ?: return
         val next = s.upNext ?: return
-        if (s.offline || prefetched == next.id) return
+        // Once early and, should that have failed or be too long ago, once more near the end.
+        val mark = if (left > 30_000) next.id else next.id + "/end"
+        // Addresses read through the proxy for blocked videos would not fit the next one, which plays without it.
+        if (s.offline || prefetched == mark || com.streamtube.app.data.net.NetworkOptions.detoured) return
         if (left > 30_000) {
             // Only once this video itself has plenty in hand.
-            if (player.currentPosition < 8_000 || player.totalBufferedDuration < 15_000 || isMetered()) return
+            if (player.currentPosition < 8_000 || player.totalBufferedDuration < 15_000) return
+            // The network is asked now and then, not at every tick.
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - meteredLook < 10_000) return
+            meteredLook = now
+            if (isMetered()) return
         } else if (s.loop || !settings.current.autoplayNext) return
-        prefetched = next.id
+        prefetched = mark
         scope.launch { runCatching { yt.video(next.id) } }
     }
 
@@ -1183,6 +1196,7 @@ class PlayerManager(
         val pos = if (finished) 0L else player.currentPosition
         if (pos <= 0 && !finished) return
         lastSavedAt = System.currentTimeMillis()
-        scope.launch { library.savePosition(d.id, pos) }
+        saving = scope.launch { library.savePosition(d.id, pos) }
     }
+    private var saving: Job? = null
 }

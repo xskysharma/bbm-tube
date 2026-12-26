@@ -114,15 +114,18 @@ private fun Backups() {
     var said by rememberSaveable { mutableStateOf<String?>(null) }
     var failed by rememberSaveable { mutableStateOf(false) }
     // A backup of this app holds more than channels: which part comes back is asked.
-    var whole by remember { mutableStateOf<android.net.Uri?>(null) }
+    var whole by rememberSaveable { mutableStateOf<android.net.Uri?>(null) }
 
     /** In the app's own scope: closing the panel must not stop it half way. */
     fun work(doing: String, block: suspend () -> String) {
         busy = doing; said = null
         c.scope.launch {
-            val r = runCatching { block() }
+            val r = runCatching { withContext(Dispatchers.Default) { block() } }
             withContext(Dispatchers.Main) { failed = r.isFailure; said = r.getOrElse { "That didn't work: ${it.message ?: it::class.java.simpleName}" }; busy = null }
         }
+    }
+    fun pick(launch: () -> Unit) {
+        try { launch() } catch (_: android.content.ActivityNotFoundException) { failed = true; said = "This device has no file picker" }
     }
     suspend fun write(to: android.net.Uri, text: String) = withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(to, "wt")!!.use { it.write(text.toByteArray()) } }
     val saveChannels = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -156,12 +159,12 @@ private fun Backups() {
             return@Column
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FileTile(Icons.Rounded.Subscriptions, "Save channels", if (count == 0) "None yet" else channels(count), Modifier.weight(1f), enabled = busy == null && count > 0) { saveChannels.launch("bbm_tube_subscriptions.json") }
-            FileTile(Icons.Rounded.Inventory2, "Save everything", "History, playlists, settings", Modifier.weight(1f), enabled = busy == null) { saveAll.launch("bbm_tube_backup.json") }
+            FileTile(Icons.Rounded.Subscriptions, "Save channels", if (count == 0) "None yet" else channels(count), Modifier.weight(1f), enabled = busy == null && count > 0) { pick { saveChannels.launch("bbm_tube_subscriptions.json") } }
+            FileTile(Icons.Rounded.Inventory2, "Save everything", "History, playlists, settings", Modifier.weight(1f), enabled = busy == null) { pick { saveAll.launch("bbm_tube_backup.json") } }
         }
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(StreamTubeTheme.extra.glow.map { it.copy(alpha = 0.22f) }))
-                .clickable(enabled = busy == null) { open.launch(arrayOf("*/*")) }.padding(16.dp),
+                .clickable(enabled = busy == null) { pick { open.launch(arrayOf("*/*")) } }.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Rounded.FileOpen, null, Modifier.size(26.dp))
@@ -172,6 +175,7 @@ private fun Backups() {
             Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val auto = s.autoBackupDays > 0
+        val where = if (android.os.Build.VERSION.SDK_INT >= 29) "in Download/BBM-Tube/Backups" else "in the app's own folder, which goes with the app"
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                 .toggleable(auto, role = androidx.compose.ui.semantics.Role.Switch) { on -> c.scope.launch { c.settings.set(com.streamtube.app.data.prefs.K.autoBackupDays, if (on) 7 else 0) } }.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -180,7 +184,7 @@ private fun Backups() {
             Icon(Icons.Rounded.EventRepeat, null, Modifier.size(24.dp))
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text("Back up by itself", style = MaterialTheme.typography.titleSmall)
-                Text(if (auto) "Every ${if (s.autoBackupDays == 1) "day" else "${s.autoBackupDays} days"}, in Download/BBM-Tube/Backups" else "Every week, on this device", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (auto) "Every ${if (s.autoBackupDays == 1) "day" else "${s.autoBackupDays} days"}, $where" else "Every week, on this device", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             androidx.compose.material3.Switch(auto, null)
         }

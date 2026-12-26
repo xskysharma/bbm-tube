@@ -11,8 +11,11 @@ import com.streamtube.app.ui.screens.watch.VideoGlassBase
 import com.streamtube.app.ui.screens.watch.videoTint
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /** Text on glass can be read whatever picture lies behind it. */
+@RunWith(RobolectricTestRunner::class)
 class GlassTest {
     private val accents = listOf(0xFFFF0033, 0xFF1E88E5, 0xFF00C853, 0xFFFFD600, 0xFFFFFFFF, 0xFF7C4DFF, 0xFFFF6D00, 0xFF00E5FF).map { Color(it) }
 
@@ -46,6 +49,15 @@ class GlassTest {
     }
 
     /** The player's glass over a white picture: icons at 3:1, writing at 4.5:1. */
+    /** What stands on the accent stays easy to see from one end of its gradient to the other, for every accent. */
+    @Test fun theAccentAndItsCompanionCarryTheSameInk() {
+        for (bg in listOf(Color.Black, Color(0xFFFAFAFC))) for (plain in accents) {
+            val accent = com.streamtube.app.ui.theme.readable(plain, bg)
+            val ink = com.streamtube.app.ui.theme.onColorFor(accent); val other = com.streamtube.app.ui.theme.companion(accent)
+            for (t in listOf(0f, 0.5f, 1f)) org.junit.Assert.assertTrue("$plain on $bg at $t", com.streamtube.app.ui.theme.contrast(ink, androidx.compose.ui.graphics.lerp(accent, other, t)) >= 2.9f)
+        }
+    }
+
     @Test fun videoGlassKeepsItsContrast() {
         for (look in listOf("clear", "balanced", "solid")) for (writing in listOf(true, false)) {
             val ground = VideoGlassBase.copy(alpha = videoTint(look, writing)).compositeOver(Color.White)

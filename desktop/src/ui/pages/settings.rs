@@ -65,6 +65,8 @@ pub struct SettingsPage {
     inputs: Vec<(&'static str, &'static str, Entity<InputState>)>,
     keyword: Entity<InputState>,
     ytdlp_version: Option<String>,
+    /// whether there is a report of a freeze to copy
+    froze: bool,
     /// whether FFmpeg was found (None until checked)
     ffmpeg_found: Option<bool>,
     /// downloads::tools_generation() when the tools were last looked for
@@ -154,6 +156,7 @@ impl SettingsPage {
             inputs,
             keyword,
             ytdlp_version: None,
+            froze: crate::perf::frozen().is_some(),
             ffmpeg_found: None,
             tools_gen: crate::downloads::tools_generation(),
             open_dd: None,
@@ -444,7 +447,6 @@ fn accent_swatches(cur: u32, cx: &App) -> Div {
                 .on_click(move |_, window, cx| {
                     store::update_settings(|s| s.accent = c);
                     after_change("accent", window, cx);
-                    crate::ui::app_icon::apply(cx);
                 }),
         );
     }
@@ -1677,7 +1679,7 @@ impl SettingsPage {
             .child(row("Based on Stream Tube Desktop", "By Avaneesh Inamdar and contributors, under the MIT licence", pill("about-base", Some("external-link"), "Open", cx).on_click(|_, _, _| {
                 crate::ui::open_outside("https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop");
             }), cx))
-            .when(crate::perf::frozen().is_some(), |d| d.child(row("Copy the freeze report", "What the app was doing when it last stopped answering. Nothing is sent by itself.", pill("about-freeze", Some("copy"), "Copy", cx).on_click(|_, _, cx| {
+            .when(self.froze, |d| d.child(row("Copy the freeze report", "What the app was doing when it last stopped answering. Nothing is sent by itself.", pill("about-freeze", Some("copy"), "Copy", cx).on_click(|_, _, cx| {
                 if let Some(text) = crate::perf::frozen() {
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
                     toast(cx, t("Report copied"));
@@ -1711,6 +1713,7 @@ pub(crate) fn import_button(id: &'static str, cx: &App) -> Stateful<Div> {
                                             }
                                             cx.set_global(crate::ui::cards::Watched(store::progress_map()));
                                             apply_theme(None, cx);
+                            crate::player::controller::apply_settings(cx);
                                         });
                                     }
                                 }

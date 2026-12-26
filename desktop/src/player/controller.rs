@@ -220,6 +220,8 @@ pub struct Player {
     pub loop_video: bool,
     /// What mpv was last told of the settings, so that only a change reaches it.
     told: Vec<String>,
+    /// The captions' settings that were last followed.
+    captions_told: (bool, String),
     /// A-B repeat: the start and end of the looped section, in seconds.
     pub ab_a: Option<f64>,
     pub ab_b: Option<f64>,
@@ -481,6 +483,7 @@ impl Player {
             auto_crop: Default::default(),
             loop_video: s.loop_video,
             told: Vec::new(),
+            captions_told: (s.captions_enabled, s.captions_lang.clone()),
             ab_a: None,
             ab_b: None,
             loop_queue: false,
@@ -1666,7 +1669,7 @@ impl Player {
         // mpv can still redraw the stopped video's last picture (when the player moves to
         // another page's slot, say): hold it back until the new video's first picture
         self.hold_picture = Some(mpv.presented_frames());
-        store::history_add(&video);
+        store::history_add_later(&video);
         self.history_report = crate::api::web::PlaybackReport::new(video.id.clone(), serial);
         self.sync_idle(cx);
         let s = store::settings_snapshot();
@@ -1925,7 +1928,7 @@ impl Player {
         // The static loudness offset and per-video rotation belong to this video,
         // so refresh both filter chains before a new file starts.
         mpv.set("af", &audio_filter(&s.eq_preset, s.normalize_volume, info.loudness_db));
-        self.told = self.engine_settings(&s).into_iter().map(|(_, v)| v).collect();
+        self.told_sound(&s);
         mpv.set("vf", rotation_filter(self.rotation));
         let is_short = self.video.as_ref().is_some_and(|v| v.is_short) && !info.is_live;
         let selection = streams::playback_stream(
@@ -2101,7 +2104,6 @@ impl Player {
         }
     }
 
-    /// Re-applies settings that affect the current playback.
     /// What the settings ask of the engine.
     fn engine_settings(&self, s: &store::Settings) -> [(&'static str, String); 4] {
         [
@@ -2113,6 +2115,15 @@ impl Player {
         ]
     }
 
+    /// Notes that mpv has the current sound filters; the rest it was not told anew.
+    fn told_sound(&mut self, s: &store::Settings) {
+        let [_, (_, sound), ..] = self.engine_settings(s);
+        if let Some(t) = self.told.get_mut(1) {
+            *t = sound;
+        }
+    }
+
+    /// Re-applies settings that affect the current playback.
     pub fn apply_settings(&mut self, cx: &mut Context<Self>) {
         let s = store::settings_snapshot();
         self.loop_video = s.loop_video;
@@ -2132,16 +2143,15 @@ impl Player {
             if s.audio_only != self.audio_only {
                 self.set_audio_only(s.audio_only, cx);
             }
-            let want_caps = s.captions_enabled;
-            if want_caps {
-                let desired = self.streams.as_ref().and_then(|i| pick_caption(i, &s.captions_lang));
+            // Only when the captions' own settings changed: a track chosen by hand stays at any other switch.
+            let wanted = (s.captions_enabled, s.captions_lang.clone());
+            if self.captions_told != wanted {
+                self.captions_told = wanted;
+                let desired = s.captions_enabled.then(|| self.streams.as_ref().and_then(|i| pick_caption(i, &s.captions_lang))).flatten();
                 if desired != self.caption {
                     self.caption = desired;
                     self.apply_caption();
                 }
-            } else if self.caption.is_some() {
-                self.caption = None;
-                self.apply_caption();
             }
         }
         cx.notify();
@@ -2658,7 +2668,7 @@ impl Player {
         }
         let p = if EQ_PRESETS.iter().any(|&(k, _, _)| k == preset) { preset } else { "flat" };
         store::update_settings(|s| s.eq_preset = p.to_string());
-        self.told = self.engine_settings(&store::settings_snapshot()).into_iter().map(|(_, v)| v).collect();
+        self.told_sound(&store::settings_snapshot());
     }
 
     pub fn toggle_mute(&mut self) {

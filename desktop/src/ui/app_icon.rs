@@ -138,7 +138,7 @@ fn update_shortcuts(accent: u32) {
     // the exe's timestamp are part of what "already done" means
     let built = std::fs::metadata(&exe).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
     let exe = exe.display().to_string();
-    let key = format!("{exe}|{accent:06x}|{}|{built}", env!("CARGO_PKG_VERSION"));
+    let key = format!("{exe}|{}|{built}", env!("CARGO_PKG_VERSION"));
     if crate::store::kv_get("shortcut_icon").as_deref() == Some(key.as_str()) {
         return;
     }

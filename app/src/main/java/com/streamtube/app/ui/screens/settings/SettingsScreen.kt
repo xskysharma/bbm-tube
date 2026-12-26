@@ -656,7 +656,7 @@ private val BACKUP_DAYS = listOf(0 to "Off", 1 to "Every day", 7 to "Every week"
 private fun backupItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
     PrefItem.Choice(
         "Automatic backup", BACKUP_DAYS.map { it.second }, idx(BACKUP_DAYS, s.autoBackupDays),
-        description = "A full backup, watch history included, in Download/BBM-Tube/Backups. The newest five are kept." +
+        description = "A full backup, watch history included, " + (if (android.os.Build.VERSION.SDK_INT >= 29) "in Download/BBM-Tube/Backups" else "in the app's own folder, which goes with the app") + ". The newest five are kept." +
             if (s.lastAutoBackup > 0) " Last one: " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(s.lastAutoBackup) + "." else "",
     ) { e.set(K.autoBackupDays, BACKUP_DAYS[it].first) },
     PrefItem.Group(e.context.getString(R.string.settings_group_import)),
@@ -1099,7 +1099,7 @@ fun SettingsScreen(category: String?) {
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             busy = "Importing…"
-            val msg = runCatching { importSubscriptions(c, context, uri) }.getOrElse { "Import failed: ${it.message ?: it::class.java.simpleName}" }
+            val msg = runCatching { withContext(Dispatchers.Default) { importSubscriptions(c, context, uri) } }.getOrElse { "Import failed: ${it.message ?: it::class.java.simpleName}" }
             busy = null
             actions.toast(msg)
         }
@@ -1107,13 +1107,13 @@ fun SettingsScreen(category: String?) {
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             busy = "Restoring…"
-            val msg = runCatching {
+            val msg = runCatching { withContext(Dispatchers.Default) {
                 val text = readText(context, uri)
                 if (SubscriptionFormats.detect(text) != SubscriptionFormats.Format.StreamTube) error("This isn't a BBM-Tube backup")
                 val r = FullBackup.restore(text, c.db, c.settings)
                 c.bells.schedule()
                 "Restored ${r.subscriptions} new subscriptions, ${r.history} history entries and ${r.playlists} playlists"
-            }.getOrElse { "Restore failed: ${it.message ?: it::class.java.simpleName}" }
+            } }.getOrElse { "Restore failed: ${it.message ?: it::class.java.simpleName}" }
             busy = null
             actions.toast(msg)
         }
@@ -1129,7 +1129,7 @@ fun SettingsScreen(category: String?) {
                     ExportKind.NewPipe -> SubscriptionFormats.toNewPipe(subs)
                     ExportKind.Opml -> SubscriptionFormats.toOpml(subs)
                     ExportKind.Takeout -> SubscriptionFormats.toTakeoutCsv(subs)
-                    ExportKind.Full -> FullBackup.export(c.db, c.settings)
+                    ExportKind.Full -> withContext(Dispatchers.Default) { FullBackup.export(c.db, c.settings) }
                 }
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
@@ -1140,12 +1140,16 @@ fun SettingsScreen(category: String?) {
             actions.toast(msg)
         }
     }
+    // Some TVs have nothing to choose a file with.
+    fun pick(open: () -> Unit) {
+        try { open() } catch (_: ActivityNotFoundException) { pendingExport = null; actions.toast("This device has no file picker. Move your channels by QR code instead.") }
+    }
     val env = SettingsEnv(
         c, actions, scope, context,
         moveChannels = { actions.moveChannels() },
-        pickImport = { importLauncher.launch(arrayOf("*/*")) },
-        pickRestore = { restoreLauncher.launch(arrayOf("application/json", "*/*")) },
-        export = { kind -> pendingExport = kind; exportLauncher.launch(kind.fileName) },
+        pickImport = { pick { importLauncher.launch(arrayOf("*/*")) } },
+        pickRestore = { pick { restoreLauncher.launch(arrayOf("application/json", "*/*")) } },
+        export = { kind -> pendingExport = kind; pick { exportLauncher.launch(kind.fileName) } },
     )
 
     val categories = settingsCategories(context)

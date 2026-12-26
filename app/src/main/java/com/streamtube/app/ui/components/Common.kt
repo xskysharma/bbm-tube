@@ -136,10 +136,12 @@ fun ChipRow(
 @Composable
 fun Chip(label: String, selected: Boolean, leading: ImageVector? = null, woven: Int? = null, onClick: () -> Unit) {
     val extra = StreamTubeTheme.extra
-    val bg by androidx.compose.animation.animateColorAsState(if (selected) extra.chipSelected else extra.chip, tween(180), label = "chipBg")
-    val fg by androidx.compose.animation.animateColorAsState(if (selected) extra.onChipSelected else MaterialTheme.colorScheme.onSurface, tween(180), label = "chipFg")
-    Surface(shape = CircleShape, color = bg, contentColor = fg, modifier = Modifier.pressable(onClick = onClick, sink = 0.94f, corner = 19.dp, highlight = false)) {
-        Row((if (selected) Modifier else Modifier.faceted(CircleShape)).padding(start = if (woven != null) 7.dp else 17.dp, end = 17.dp).heightIn(min = 38.dp), verticalAlignment = Alignment.CenterVertically) {
+    val on by androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0f, tween(180), label = "chip")
+    val fg by androidx.compose.animation.animateColorAsState(if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, tween(180), label = "chipFg")
+    val glow = androidx.compose.runtime.remember(extra.glow) { androidx.compose.ui.graphics.Brush.linearGradient(extra.glow) }
+    Surface(shape = CircleShape, color = extra.chip, contentColor = fg, modifier = Modifier.pressable(onClick = onClick, sink = 0.94f, corner = 19.dp, highlight = false)) {
+        // Chosen, the glass fills with the accent.
+        Row(Modifier.drawBehind { if (on > 0f) drawRect(glow, alpha = on) }.faceted(CircleShape).padding(start = if (woven != null) 7.dp else 17.dp, end = 17.dp).heightIn(min = 38.dp), verticalAlignment = Alignment.CenterVertically) {
             if (woven != null) {
                 WovenIcon(woven, 24.dp)
                 Spacer(Modifier.width(7.dp))

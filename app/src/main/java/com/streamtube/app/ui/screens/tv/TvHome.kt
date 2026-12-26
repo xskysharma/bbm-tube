@@ -244,7 +244,7 @@ private fun TvHero(chosen: () -> VideoItem?, modifier: Modifier, textHeight: and
                 if (v != null) Column(Modifier.height(textHeight).fillMaxWidth(0.56f).padding(start = LocalTvRail.current + 22.dp, top = 30.dp, bottom = 16.dp), verticalArrangement = Arrangement.Bottom) {
                     if (v.isLive) Text(stringResource(R.string.meta_live_badge), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFFE5173F)).padding(horizontal = 8.dp, vertical = 3.dp))
-                    Text(v.title.replace('\n', ' '), color = MaterialTheme.colorScheme.onBackground, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, maxLines = if (textHeight < 200.dp) 2 else 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                    Text(v.title.replace('\n', ' '), color = MaterialTheme.colorScheme.onBackground, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, maxLines = ((textHeight - TvBarHeight - 73.dp) / 32.dp).toInt().coerceIn(1, 3), overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                     val res = androidx.compose.ui.platform.LocalContext.current.resources
                     Text(
                         Format.meta(v.channelName, if (v.viewCount < 0) null else if (v.isLive) Format.watching(res, v.viewCount) else Format.views(res, v.viewCount), Format.uploadTime(res, v.uploadedAt, v.uploadedText), Format.duration(v.durationSec)),

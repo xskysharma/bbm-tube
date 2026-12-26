@@ -72,6 +72,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -194,8 +195,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         var flyout by remember { mutableStateOf<Pair<Flyout, androidx.compose.ui.unit.Dp>?>(null) }
         var settingLinks by remember { mutableStateOf(false) }
         // Whether channels are being moved, and the code of the link that was opened for it.
-        var movingChannels by remember { mutableStateOf(false) }
-        var movingCode by remember { mutableStateOf<String?>(null) }
+        var movingChannels by rememberSaveable { mutableStateOf(false) }
+        var movingCode by rememberSaveable { mutableStateOf<String?>(null) }
         var searchBySpeech by remember { mutableStateOf<((String) -> Unit)?>(null) }
         var shortsSession by remember { mutableStateOf<ShortsSession?>(null) }
         val reselect = remember { kotlinx.coroutines.flow.MutableSharedFlow<Any>(extraBufferCapacity = 4) }
@@ -441,15 +442,18 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val haze = dev.chrisbanes.haze.rememberHazeState()
             // Reading on downwards clears the way: the round button leaves and the bar draws in a little.
             var reading by remember { mutableStateOf(false) }
-            LaunchedEffect(dest?.id) { reading = false }
+            val way = remember { floatArrayOf(0f) }
+            val showButtons = remember { { reading = false; way[0] = 0f } }
+            LaunchedEffect(dest?.id) { showButtons() }
+            // Sent to the top by its own tab, a page doesn't scroll under a finger.
+            LaunchedEffect(reselect) { reselect.collect { showButtons() } }
             val scrolls = remember {
                 object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-                    private var way = 0f
                     override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
                         val y = consumed.y
-                        if (y == 0f) { if (available.y > 0f) reading = false; return androidx.compose.ui.geometry.Offset.Zero }
-                        way = if (way * y < 0f) y else (way + y).coerceIn(-400f, 400f)
-                        if (way < -90f) reading = true else if (way > 40f) reading = false
+                        if (y == 0f) { if (available.y > 0f) reading = false else if (available.y < 0f) reading = true; return androidx.compose.ui.geometry.Offset.Zero }
+                        way[0] = if (way[0] * y < 0f) y else (way[0] + y).coerceIn(-400f, 400f)
+                        if (way[0] < -90f) reading = true else if (way[0] > 40f) reading = false
                         return androidx.compose.ui.geometry.Offset.Zero
                     }
                 }
@@ -590,7 +594,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 // theme, so the strip around its bar is too.
                 @Composable fun Above(height: androidx.compose.ui.unit.Dp, behindBar: Color = Color.Unspecified, content: @Composable () -> Unit) =
                     Box(Modifier.fillMaxSize().background(behindBar).padding(bottom = if (settings.glassBar) height else 0.dp)) { content() }
-                CompositionLocalProvider(LocalBarInset provides if (settings.glassBar && !television) BarHeight + BarGap + navInset + miniRoom else miniRoom) {
+                CompositionLocalProvider(LocalShowButtons provides showButtons, LocalBarInset provides if (settings.glassBar && !television) BarHeight + BarGap + navInset + miniRoom else miniRoom) {
                 NavHost(
                     navController = nav,
                     startDestination = start,
@@ -757,7 +761,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     if (!inShorts && dest != null && tabs.any { dest.hasRoute(it.route::class) }) SeekButtons(
                         away = reading, onSearch = { actions.openSearch() }, onVoice = { actions.listen() },
                         modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = barHeight + SeekGap)
-                            .offset { androidx.compose.ui.unit.IntOffset(((SeekSize + 40.dp) * open()).roundToPx(), -rise.roundToPx()) },
+                            .offset { androidx.compose.ui.unit.IntOffset(((SeekSize + 40.dp) * open() - (if (showPlayer) sheet.aside.dp else 0.dp)).roundToPx(), -rise.roundToPx()) },
                     )
                     flyout?.let { (which, centre) ->
                         val open = places.getOrNull(tabs.indexOfFirst { it.route == SubscriptionsRoute })?.open

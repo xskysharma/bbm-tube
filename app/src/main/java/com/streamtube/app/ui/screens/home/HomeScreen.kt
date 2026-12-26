@@ -234,6 +234,8 @@ fun HomeScreen() {
     val tabs = if (settings.hideExplore) vm.tabs.take(2) else vm.tabs
     var selected by rememberSaveable { mutableIntStateOf(0) }
     if (selected > tabs.lastIndex) selected = 0
+    val showButtons = com.streamtube.app.ui.LocalShowButtons.current
+    androidx.compose.runtime.LaunchedEffect(selected) { showButtons() }
     val tab = tabs[selected]
     val gridStates = vm.gridStates
     // Back on Home (or back from the player) after watching something: follow it.

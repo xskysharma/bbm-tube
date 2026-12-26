@@ -12,6 +12,9 @@ val LocalSettings = compositionLocalOf { AppSettings() }
 val LocalActions = staticCompositionLocalOf<AppActions> { error("No AppActions") }
 
 /** Room to leave at the end of a list for the floating bar that lies over it; 0 when the bar has a row of its own. */
+/** Brings the round buttons back: a page calls it when what it shows is changed without scrolling. */
+val LocalShowButtons = androidx.compose.runtime.staticCompositionLocalOf<() -> Unit> { {} }
+
 val LocalBarInset = compositionLocalOf { 0.dp }
 
 /** Navigation and app-wide actions any screen can trigger. */

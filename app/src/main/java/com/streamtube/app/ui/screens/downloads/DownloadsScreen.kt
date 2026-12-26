@@ -1,5 +1,7 @@
 package com.streamtube.app.ui.screens.downloads
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusRestorer
 import com.streamtube.app.ui.showChooser
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.graphics.Path
@@ -248,14 +250,15 @@ fun DownloadsScreen() {
             }
         }
         LazyVerticalGrid(
-            GridCells.Adaptive(320.dp), Modifier.fillMaxSize(),
+            GridCells.Adaptive(320.dp), Modifier.fillMaxSize().then(if (com.streamtube.app.ui.LocalTelevision.current) Modifier.focusRestorer().focusGroup() else Modifier),
             contentPadding = PaddingValues(start = side, end = side, top = 8.dp, bottom = 24.dp + LocalBarInset.current),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // On a TV, what lies below the last button is out of the remote's reach.
             val tv = television
             if (tv && groups.isEmpty) wide("empty") { Empty() }
-            wide("storage") { StorageCard(all, speeds) }
+            // On a TV the remote would land on its foot and push an empty page half out of sight.
+            if (!television || all.isNotEmpty()) wide("storage") { StorageCard(all, speeds) }
             if (all.isNotEmpty()) wide("filters") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     val counts = remember(all) { listOf(all.size, all.count { !it.audioOnly }, all.count { it.audioOnly }) }
@@ -421,7 +424,7 @@ private fun StorageCard(all: List<DownloadEntity>, speeds: List<Long>) {
             }
         }
         Row(
-            Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = pickFolder).heightIn(min = 44.dp).padding(horizontal = 4.dp),
+            Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = pickFolder).heightIn(min = 44.dp).padding(horizontal = if (com.streamtube.app.ui.LocalTelevision.current) 12.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -483,7 +486,7 @@ private fun FilterStrip(chosen: DownloadFilter, counts: List<Int>, pick: (Downlo
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(f.label, color = colour, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Text("${counts[i]}", Modifier.padding(start = 6.dp), color = colour, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), maxLines = 1)
+                if (androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.3f) Text("${counts[i]}", Modifier.padding(start = 6.dp), color = colour, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), maxLines = 1)
             }
         }
     }

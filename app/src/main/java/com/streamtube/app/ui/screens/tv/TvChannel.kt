@@ -1,5 +1,7 @@
 package com.streamtube.app.ui.screens.tv
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,7 +90,7 @@ fun TvChannelScreen(vm: ChannelViewModel, url: String, name: String?) {
     grid.OnNearEnd { pager?.loadMore() }
     val main = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(80); runCatching { main.requestFocus() } }
-    LazyVerticalGrid(if (shorts) GridCells.Adaptive(132.dp) else videoColumns(s), Modifier.fillMaxSize(), grid, contentPadding = PaddingValues(bottom = 48.dp)) {
+    LazyVerticalGrid(if (shorts) GridCells.Adaptive(132.dp) else videoColumns(s), Modifier.fillMaxSize().focusRestorer().focusGroup(), grid, contentPadding = PaddingValues(bottom = 48.dp)) {
         item(key = "head", span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp).fillMaxWidth().height(164.dp).clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {

@@ -4433,7 +4433,7 @@ impl AppView {
                         } else {
                             let ui = cx.global_mut::<UiState>();
                             ui.sidebar_open ^= true;
-                            store::kv_set("sidebar_open", &ui.sidebar_open.to_string());
+                            store::kv_set_later("sidebar_open", ui.sidebar_open.to_string());
                         }
                         cx.refresh_windows();
                     })))
@@ -5338,7 +5338,7 @@ impl AppView {
             // the video ends on the overlay, so no click follows it there
             self.mini_dragged = d.moved && !d.from_video;
             let (r, b, w) = self.mini_geom;
-            store::kv_set("mini_geom", &format!("{r:.0},{b:.0},{w:.0}"));
+            store::kv_set_later("mini_geom", format!("{r:.0},{b:.0},{w:.0}"));
         }
         cx.notify();
     }

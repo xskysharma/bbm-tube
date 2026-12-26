@@ -1,5 +1,7 @@
 package com.streamtube.app.ui.screens.library
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -152,7 +154,7 @@ fun LocalPlaylistScreen(id: Long) {
                 }
             }
         }
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = com.streamtube.app.ui.sideRoom(), end = com.streamtube.app.ui.sideRoom(), bottom = 24.dp + LocalBarInset.current)) {
+        LazyColumn(Modifier.fillMaxSize().then(if (com.streamtube.app.ui.LocalTelevision.current) Modifier.focusRestorer().focusGroup() else Modifier), state = listState, contentPadding = PaddingValues(start = com.streamtube.app.ui.sideRoom(), end = com.streamtube.app.ui.sideRoom(), bottom = 24.dp + LocalBarInset.current)) {
             item(key = "header", contentType = "header") {
                 com.streamtube.app.ui.components.PlaylistHeader(
                     Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
