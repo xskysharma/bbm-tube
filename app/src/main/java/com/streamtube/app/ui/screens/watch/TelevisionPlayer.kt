@@ -325,8 +325,7 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                 if (quick) TvQuickRow(manager, state, live, progress, quickFocus, gutter, settings, captions,
                     Modifier.onFocusChanged { if (inQuick && !it.hasFocus) quick = false; inQuick = it.hasFocus })
                 Row(Modifier.padding(horizontal = gutter), verticalAlignment = Alignment.CenterVertically) {
-                    TvTime(progress, scrub, state, live, seek, Modifier.weight(1f, false))
-                    Spacer(Modifier.weight(1f))
+                    TvTime(progress, scrub, state, live, seek, Modifier.weight(1f))
                     hint?.takeIf { lower }?.let { Text(it, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.16f)).padding(horizontal = 12.dp, vertical = 3.dp)) }
                 }
                 if (railed) {
