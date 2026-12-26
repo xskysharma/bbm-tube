@@ -68,14 +68,16 @@ half4 main(float2 at) {
 internal fun lensEffect(width: Float, height: Float, radius: Float, density: Float, dark: Boolean, s: RuntimeShader = RuntimeShader(LENS)): RenderEffect {
     s.setFloatUniform("size", width, height)
     s.setFloatUniform("radius", radius.coerceAtMost(minOf(width, height) / 2))
-    s.setFloatUniform("rim", 20f * density)
-    s.setFloatUniform("bend", 26f * density)
+    s.setFloatUniform("rim", 22f * density)
+    s.setFloatUniform("bend", 34f * density)
     s.setFloatUniform("dark", if (dark) 1f else 0f)
     return RenderEffect.createRuntimeShaderEffect(s, "content")
 }
 
 /** How much of its own colour the clear glass has: enough for white or black writing over any picture, see GlassTest. */
-internal fun liquidTint(look: String) = when (look) { "clear" -> 0.76f; "solid" -> 0.90f; else -> 0.80f }
+internal fun liquidTint(look: String, writing: Boolean = true) = if (writing) when (look) { "clear" -> 0.76f; "solid" -> 0.90f; else -> 0.80f }
+    // Large marks alone need less behind them than words do, so the page shows through far more.
+    else when (look) { "clear" -> 0.52f; "solid" -> 0.82f; else -> 0.60f }
 
 /** The chosen place in a bar: a veil of the text colour and one of the accent, which fades towards the foot. */
 internal fun beadInk() = 0.06f
@@ -85,7 +87,7 @@ internal fun liquidBase(dark: Boolean) = if (dark) Color(0xFF15161B) else Color(
 
 /** One pane of clear glass over what [state] sees. Only the glass: what stands on it is drawn on top, unbent. */
 @Composable
-fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = Modifier, sees: Boolean = true) {
+fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = Modifier, sees: Boolean = true, writing: Boolean = true) {
     val look = LocalSettings.current.glassLook
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val accent = StreamTubeTheme.extra.glow.last()
@@ -104,11 +106,11 @@ fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = 
                     if (lens != null && Build.VERSION.SDK_INT >= 33) renderEffect = lens.at(size.width, size.height, corner.toPx(), density)
                 }
                 .hazeEffect(state) {
-                    blurRadius = 7.dp
+                    blurRadius = if (writing) 7.dp else 5.dp
                     noiseFactor = 0f
                     inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(0.5f)
                     backgroundColor = base
-                    tints = listOf(HazeTint(base.copy(alpha = liquidTint(look))))
+                    tints = listOf(HazeTint(base.copy(alpha = liquidTint(look, writing))))
                     fallbackTint = HazeTint(base.copy(alpha = 0.95f))
                 },
         )

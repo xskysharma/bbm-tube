@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import com.streamtube.app.ui.components.glass
@@ -438,6 +439,22 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             val glassGap = if (glass) BarGap else 0.dp
             val barHeight = if (showBottomBar && !television) BarHeight + glassGap + navInset else navInset
             val haze = dev.chrisbanes.haze.rememberHazeState()
+            // Reading on downwards clears the way: the round button leaves and the bar draws in a little.
+            var reading by remember { mutableStateOf(false) }
+            LaunchedEffect(dest?.id) { reading = false }
+            val scrolls = remember {
+                object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                    private var way = 0f
+                    override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                        val y = consumed.y
+                        if (y == 0f) { if (available.y > 0f) reading = false; return androidx.compose.ui.geometry.Offset.Zero }
+                        way = if (way * y < 0f) y else (way + y).coerceIn(-400f, 400f)
+                        if (way < -90f) reading = true else if (way > 40f) reading = false
+                        return androidx.compose.ui.geometry.Offset.Zero
+                    }
+                }
+            }
+            val drawn = androidx.compose.animation.core.animateFloatAsState(if (reading) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 380f), label = "drawnIn")
             // Read where things are placed, not here: this whole screen would be built anew on each frame of the player's movement.
             val open = { if (hasPlayer) sheet.progress.value else 0f }
             val overHalf by remember(hasPlayer) { androidx.compose.runtime.derivedStateOf { hasPlayer && sheet.progress.value >= 0.5f } }
@@ -577,7 +594,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 NavHost(
                     navController = nav,
                     startDestination = start,
-                    modifier = Modifier.fillMaxSize().then(edge).then(if (television) Modifier.onFocusChanged { inPage = it.hasFocus }.focusRequester(pageFocus).focusGroup() else Modifier).then(if (sees) Modifier.hazeSource(haze) else Modifier).then(if (television) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
+                    modifier = Modifier.fillMaxSize().then(if (television) Modifier else Modifier.nestedScroll(scrolls)).then(edge).then(if (television) Modifier.onFocusChanged { inPage = it.hasFocus }.focusRequester(pageFocus).focusGroup() else Modifier).then(if (sees) Modifier.hazeSource(haze) else Modifier).then(if (television) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
                         .then(if (television) Modifier.padding(start = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else rail + 8.dp, end = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else 30.dp, top = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else if (barOnTop && !inShorts) com.streamtube.app.ui.screens.tv.TvBarHeight else 12.dp) else Modifier)
                         .padding(bottom = (if (settings.glassBar) 0.dp else barHeight) + miniSpace),
                     enterTransition = { enter(television) },
@@ -690,10 +707,11 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
 
                 if (showBottomBar && !television && !sheet.fullscreen) OverVideoTheme(settings, active = inShorts) {
                     val page = MaterialTheme.colorScheme.background
+                    val account by container.account.account.collectAsState(null)
                     val places = tabs.map { t ->
                         val name = t.route::class.qualifiedName
                         BarPlace(stringResource(t.label), if (t.route == SubscriptionsRoute) stringResource(R.string.nav_subs_short) else stringResource(t.label), t.icon, t.iconSelected,
-                            held = when (t.route) { SubscriptionsRoute -> { at -> flyout = Flyout.Subscriptions to at }; LibraryRoute -> { at -> flyout = Flyout.You to at }; else -> null }) {
+                            held = when (t.route) { SubscriptionsRoute -> { at -> flyout = Flyout.Subscriptions to at }; LibraryRoute -> { at -> flyout = Flyout.You to at }; else -> null }, picture = account?.avatar?.takeIf { t.route == LibraryRoute }) {
                             val onRoot = dest?.hasRoute(t.route::class) == true
                             when {
                                 // Already on the tab's main page: scroll it to the top (or refresh), like YouTube.
@@ -722,16 +740,25 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         // It slides away under the opening player; the shift is read while placing it, not while building it.
                         Modifier.align(Alignment.BottomCenter)
                             .offset { androidx.compose.ui.unit.IntOffset((barShift * (1f - open())).roundToPx(), ((barHeight + 12.dp) * open()).roundToPx()) }
+                            .then(if (glass) Modifier.graphicsLayer { val k = 1f - 0.07f * drawn.value; scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.85f) } else Modifier)
                             .then(if (glass) Modifier.padding(bottom = navInset + glassGap).width(barWidth) else Modifier.then(if (docked != 0) Modifier.width(barWidth) else Modifier.fillMaxWidth()).background(page)),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         if (!glass) Box(Modifier.fillMaxWidth().height(1.dp).background(StreamTubeTheme.extra.divider))
                         BottomBar(
                             places, tabs.indexOfFirst { it.route::class.qualifiedName == currentTab }.coerceAtLeast(0), settings.showNavLabels, haze.takeIf { glass }, sees = sees,
-                            onSearch = { actions.openSearch() }, onVoice = { actions.listen() }, modifier = if (glass) Modifier else Modifier.widthIn(max = 680.dp),
+                            modifier = if (glass) Modifier else Modifier.widthIn(max = 680.dp),
                         )
                         if (!glass) Spacer(Modifier.height(navInset))
                     }
+                    // The small window at the right stands under the button, never behind it.
+                    val rise by androidx.compose.animation.core.animateDpAsState(miniSpace + if (docked == 1) floatW * 9f / 16f + 10.dp - (if (Adaptive.miniBesideBar(screenWidth.dp, floatW)) BarHeight else 0.dp) else 0.dp, androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 380f), label = "rise")
+                    // On the bar's own pages only: the others have a search of their own, or buttons in that corner.
+                    if (!inShorts && dest != null && tabs.any { dest.hasRoute(it.route::class) }) SeekButtons(
+                        away = reading, glass = haze.takeIf { glass }, sees = sees, onSearch = { actions.openSearch() }, onVoice = { actions.listen() },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = barHeight + SeekGap)
+                            .offset { androidx.compose.ui.unit.IntOffset(((SeekSize + 40.dp) * open()).roundToPx(), -rise.roundToPx()) },
+                    )
                     flyout?.let { (which, centre) ->
                         val open = places.getOrNull(tabs.indexOfFirst { it.route == SubscriptionsRoute })?.open
                         BarFlyout(which, centre, barHeight, haze.takeIf { sees }, onSeeAll = { if (currentTab != SubscriptionsRoute::class.qualifiedName) open?.invoke() else actions.openSubscriptionsManager() }) { flyout = null }

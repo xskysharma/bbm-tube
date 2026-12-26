@@ -68,7 +68,6 @@ import com.streamtube.app.ui.components.ShortsShelfHeader
 import com.streamtube.app.ui.components.StateMessage
 import com.streamtube.app.ui.components.VideoCard
 import com.streamtube.app.ui.components.VideoCardSkeleton
-import com.streamtube.app.ui.components.ThickDivider
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import androidx.lifecycle.repeatOnLifecycle
@@ -260,7 +259,7 @@ fun HomeScreen() {
     HideOnScrollScaffold(header = {
         Column {
             MainTopBar()
-            ChipRow(tabs.map { stringResource(it.label) }, selected, { selected = it }, Modifier.padding(bottom = 8.dp), icons = tabs.map { it.icon }, before = { com.streamtube.app.ui.components.SparePill { sparing = true } })
+            ChipRow(tabs.map { stringResource(it.label) }, selected, { selected = it }, Modifier.padding(top = 6.dp, bottom = 16.dp), icons = tabs.map { it.icon }, before = { com.streamtube.app.ui.components.SparePill { sparing = true } })
         }
     }) { padding ->
         AnimatedContent(
@@ -368,10 +367,10 @@ private fun LazyGridScope.videoItems(items: List<ContentItem>, progress: Map<Str
 
 /** Continue watching: a row of the videos left part of the way, each going on where it stopped. */
 @Composable
-private fun ContinueShelf(videos: List<VideoItem>, progress: Map<String, Float>) = Column(Modifier.padding(bottom = 16.dp)) {
+private fun ContinueShelf(videos: List<VideoItem>, progress: Map<String, Float>) = Column(Modifier.padding(bottom = 30.dp)) {
     val actions = com.streamtube.app.ui.LocalActions.current
     com.streamtube.app.ui.components.SectionHeader(stringResource(R.string.home_continue))
-    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         items(videos.size, key = { videos[it].id }) { i ->
             val v = videos[i]
             val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
@@ -386,14 +385,11 @@ private fun ContinueShelf(videos: List<VideoItem>, progress: Map<String, Float>)
 
 @Composable
 fun ShortsShelf(shorts: List<VideoItem>) {
-    Column(Modifier.padding(bottom = 16.dp)) {
-        ThickDivider()
+    Column(Modifier.padding(top = 6.dp, bottom = 34.dp)) {
         ShortsShelfHeader()
-        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(shorts, key = { it.id }) { ShortCard(it, shorts, Modifier.width(168.dp)) }
         }
-        androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
-        ThickDivider()
     }
 }
 

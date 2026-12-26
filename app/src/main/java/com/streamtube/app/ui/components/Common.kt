@@ -116,7 +116,7 @@ fun ChipRow(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
     /** A stitched icon for some of the chips. */
     icons: List<Int?> = emptyList(),
     /** Something of its own before the chips. */
@@ -125,7 +125,7 @@ fun ChipRow(
     LazyRow(
         modifier = modifier,
         contentPadding = contentPadding,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (before != null) item(key = "before") { before() }
         items(labels.size) { i -> Chip(labels[i], i == selected, woven = icons.getOrNull(i)) { onSelect(i) } }

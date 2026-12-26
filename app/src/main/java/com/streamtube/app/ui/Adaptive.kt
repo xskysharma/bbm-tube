@@ -43,16 +43,18 @@ object Adaptive {
     /** Width of the bottom bar, and how far it moves aside. */
     data class Bar(val width: Dp, val shift: Dp)
 
-    private val BarMax = 640.dp
-    private val BarMin = 360.dp
+    private val BarMax = 420.dp
+    private val BarMin = 300.dp
     private val Gap = 12.dp
+    /** What the bar keeps free on each side: enough to see that it floats. */
+    private val BarSide = 22.dp
 
     /** Whether the mini player fits next to the bottom bar, instead of above it. */
     fun miniBesideBar(width: Dp, mini: Dp): Boolean = width - mini - Gap * 3 >= BarMin && width >= 600.dp
 
     /** The bar with the mini player resting at [side] (-1 left, 1 right, 0 elsewhere): it moves to the middle of the room that is left. */
     fun bar(width: Dp, mini: Dp, side: Int): Bar {
-        val centred = (width - Gap * 2).coerceIn(0.dp, BarMax)
+        val centred = (width - BarSide * 2).coerceIn(0.dp, BarMax)
         if (side == 0 || !miniBesideBar(width, mini)) return Bar(centred, 0.dp)
         val w = (width - mini - Gap * 3).coerceAtMost(BarMax)
         return Bar(w, (mini + 10.dp) / 2 * -side.toFloat())

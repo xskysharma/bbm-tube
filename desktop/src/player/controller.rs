@@ -218,6 +218,8 @@ pub struct Player {
     /// black bars found in recent frames, for the "Auto" aspect mode
     pub auto_crop: super::aspect::AutoCrop,
     pub loop_video: bool,
+    /// What mpv was last told of the settings, so that only a change reaches it.
+    told: Vec<String>,
     /// A-B repeat: the start and end of the looped section, in seconds.
     pub ab_a: Option<f64>,
     pub ab_b: Option<f64>,
@@ -478,6 +480,7 @@ impl Player {
             ambient_tick: 0,
             auto_crop: Default::default(),
             loop_video: s.loop_video,
+            told: Vec::new(),
             ab_a: None,
             ab_b: None,
             loop_queue: false,
@@ -744,6 +747,7 @@ impl Player {
         match created {
             Ok(m) => {
                 self.mpv = Some(m.clone());
+                self.told = self.engine_settings(&store::settings_snapshot()).into_iter().map(|(_, v)| v).collect();
                 self.engine_generation += 1;
                 self.apply_ab_loop();
                 let generation = self.engine_generation;
@@ -1921,6 +1925,7 @@ impl Player {
         // The static loudness offset and per-video rotation belong to this video,
         // so refresh both filter chains before a new file starts.
         mpv.set("af", &audio_filter(&s.eq_preset, s.normalize_volume, info.loudness_db));
+        self.told = self.engine_settings(&s).into_iter().map(|(_, v)| v).collect();
         mpv.set("vf", rotation_filter(self.rotation));
         let is_short = self.video.as_ref().is_some_and(|v| v.is_short) && !info.is_live;
         let selection = streams::playback_stream(
@@ -2097,20 +2102,30 @@ impl Player {
     }
 
     /// Re-applies settings that affect the current playback.
+    /// What the settings ask of the engine.
+    fn engine_settings(&self, s: &store::Settings) -> [(&'static str, String); 4] {
+        [
+            ("hwdec", store::hwdec_value(&s.hwdec).to_string()),
+            ("af", audio_filter(&s.eq_preset, s.normalize_volume, self.streams.as_ref().and_then(|i| i.loudness_db)).to_string()),
+            // the demuxer reads these when a video opens, so they apply from the next one
+            ("demuxer-max-bytes", cache_bytes(s).to_string()),
+            ("demuxer-readahead-secs", cache_secs(s).to_string()),
+        ]
+    }
+
     pub fn apply_settings(&mut self, cx: &mut Context<Self>) {
         let s = store::settings_snapshot();
         self.loop_video = s.loop_video;
+        // Only what really changed. mpv starts its decoder and the sound filters anew when it is told these,
+        // even with the same value, and a playing video stood still at every switch in Settings, glass included.
+        let now = self.engine_settings(&s);
         if let Some(m) = &self.mpv {
-            m.set("hwdec", store::hwdec_value(&s.hwdec));
-            m.set(
-                "af",
-                &audio_filter(&s.eq_preset, s.normalize_volume, self.streams.as_ref().and_then(|i| i.loudness_db)),
-            );
-        }
-        if let Some(m) = &self.mpv {
-            // the demuxer reads these when a video opens, so they apply from the next one
-            m.set("demuxer-max-bytes", cache_bytes(&s));
-            m.set("demuxer-readahead-secs", cache_secs(&s));
+            for (i, (name, value)) in now.iter().enumerate() {
+                if self.told.get(i) != Some(value) {
+                    m.set(name, value);
+                }
+            }
+            self.told = now.into_iter().map(|(_, v)| v).collect();
         }
         self.apply_caption_style();
         if self.video.is_some() {
@@ -2643,6 +2658,7 @@ impl Player {
         }
         let p = if EQ_PRESETS.iter().any(|&(k, _, _)| k == preset) { preset } else { "flat" };
         store::update_settings(|s| s.eq_preset = p.to_string());
+        self.told = self.engine_settings(&store::settings_snapshot()).into_iter().map(|(_, v)| v).collect();
     }
 
     pub fn toggle_mute(&mut self) {

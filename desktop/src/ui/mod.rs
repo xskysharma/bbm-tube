@@ -137,20 +137,55 @@ impl Pal {
 
     /// Two wide, soft lights behind the whole page, in the accent colour and its neighbour, which
     /// the glass on the page lets through.
+    ///
+    /// They are one small picture, worked out once for each look and stretched by the graphics card. As two
+    /// blurred shadows over most of the window they were worked out again for every pixel of every frame, and
+    /// a playing video asks for a frame up to 60 times a second: too much for a laptop's own graphics.
     pub fn lights(&self) -> Option<Div> {
         if self.light == 0. {
             return None;
         }
-        let spot = |c: Hsla, k: f32| {
-            div().absolute().size(px(1.)).shadow(vec![BoxShadow {
-                color: c.opacity(self.light * k), offset: point(px(0.), px(0.)), blur_radius: px(230.), spread_radius: px(250.), inset: false,
-            }])
+        thread_local! {
+            static MADE: std::cell::RefCell<std::collections::HashMap<[u32; 5], std::sync::Arc<RenderImage>>> = Default::default();
+        }
+        let key = |c: Hsla| u32::from(Rgba::from(c));
+        let picture = MADE.with(|m| {
+            m.borrow_mut()
+                .entry([key(self.accent), key(self.accent2), key(self.glow), key(self.bg), self.light.to_bits()])
+                .or_insert_with(|| std::sync::Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(self.lights_picture())])))
+                .clone()
+        });
+        Some(div().absolute().inset_0().overflow_hidden().child(img(ImageSource::Render(picture)).absolute().inset_0().size_full().object_fit(ObjectFit::Fill)))
+    }
+
+    /// The backdrop with both lights on it, for a window of 1280 by 800 and near enough for any other.
+    fn lights_picture(&self) -> image::RgbaImage {
+        const W: u32 = 128;
+        const H: u32 = 80;
+        const SCALE: f32 = 10.;
+        // how much of a wide, blurred square reaches a point at (x, y) from its middle
+        let reach = |x: f32, y: f32| {
+            let side = |d: f32| {
+                let g = |v: f32| 1. / (1. + (-1.702 * v / 230.).exp());
+                g(d + 251.) - g(d - 251.)
+            };
+            side(x) * side(y)
         };
-        Some(
-            div().absolute().inset_0().overflow_hidden()
-                .child(spot(self.accent, 1.).left(relative(0.16)).top(px(-60.)))
-                .child(spot(self.accent2, 0.85).left(relative(0.92)).top(relative(0.96))),
-        )
+        let over = |low: [f32; 3], c: Rgba, k: f32| [low[0] + (c.r - low[0]) * k, low[1] + (c.g - low[1]) * k, low[2] + (c.b - low[2]) * k];
+        let (glow, bg, one, two) = (Rgba::from(self.glow), Rgba::from(self.bg), Rgba::from(self.accent), Rgba::from(self.accent2));
+        // the same slant as `backdrop`
+        let (sin, cos) = 200f32.to_radians().sin_cos();
+        let (w, h) = (W as f32 * SCALE, H as f32 * SCALE);
+        let long = (w * sin).abs() + (h * cos).abs();
+        image::RgbaImage::from_fn(W, H, |i, j| {
+            let (x, y) = ((i as f32 + 0.5) * SCALE, (j as f32 + 0.5) * SCALE);
+            let along = ((x - w / 2.) * sin - (y - h / 2.) * cos) / long + 0.5;
+            let c = over([glow.r, glow.g, glow.b], bg, (along / 0.75).clamp(0., 1.));
+            let c = over(c, one, self.light * reach(x - w * 0.16, y + 60.));
+            let c = over(c, two, self.light * 0.85 * reach(x - w * 0.92, y - h * 0.96));
+            // blue first, as GPUI wants it
+            image::Rgba([(c[2] * 255.).round() as u8, (c[1] * 255.).round() as u8, (c[0] * 255.).round() as u8, 255])
+        })
     }
 
     /// Surfaces that carry a breath of the accent colour instead of plain grey.
@@ -246,7 +281,7 @@ impl Pal {
 }
 
 /// How bright a colour looks, from 0 to 1, as the contrast guidelines count it.
-fn luminance(c: Hsla) -> f32 {
+pub(crate) fn luminance(c: Hsla) -> f32 {
     let c = Rgba::from(c);
     let l = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
     0.2126 * l(c.r) + 0.7152 * l(c.g) + 0.0722 * l(c.b)

@@ -162,7 +162,7 @@ fun SubscriptionsScreen() {
             MainTopBar()
             if (!subs.isNullOrEmpty()) {
                 val list = remember(ordered, members) { ordered.filter { members == null || it.channelUrl in members } }
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(groupName?.takeIf { members != null } ?: "Your channels", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val fresh = list.count { isFresh(newest[it.channelUrl]) }
@@ -177,11 +177,11 @@ fun SubscriptionsScreen() {
                 val strip = androidx.compose.foundation.lazy.rememberLazyListState()
                 var stripFor by rememberSaveable { mutableStateOf("${settings.subOrder} $groupName") }
                 LaunchedEffect(settings.subOrder, groupName) { val now = "${settings.subOrder} $groupName"; if (stripFor != now) { stripFor = now; strip.scrollToItem(0) } }
-                LazyRow(Modifier.fillMaxWidth().padding(top = 4.dp), state = strip, contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                LazyRow(Modifier.fillMaxWidth().padding(top = 14.dp), state = strip, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(list, key = { it.channelUrl }) { s -> ChannelBubble(s, isFresh(newest[s.channelUrl])) { actions.openChannel(s.channelUrl, s.name) } }
                 }
                 // What to show and whose, in one row.
-                LazyRow(Modifier.padding(top = 4.dp, bottom = 10.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                LazyRow(Modifier.padding(top = 16.dp, bottom = 18.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     items(chips.size) { i -> Chip(chips[i], i == chip) { chip = i } }
                     item(key = "|") { Box(Modifier.width(1.dp).height(22.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f))) }
                     items(groups.keys.toList(), key = { "group $it" }) { name -> Chip(name, name == groupName && members != null) { groupName = if (groupName == name) null else name } }

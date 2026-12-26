@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlin.math.min
 
@@ -507,6 +508,8 @@ class PlayerManager(
         _progress.value = Progress(durationMs = video.durationSec * 1000)
         loadJob = scope.launch {
             try {
+                // Where it was left is looked up meanwhile.
+                val left = async { if (s.resumePlayback && startMs == null) runCatching { library.resumePosition(video.id) }.getOrDefault(0L) else 0L }
                 val details = fetch(video.id)
                 if (s.heatmap && !details.isLive) scope.launch {
                     val curve = runCatching { com.streamtube.app.data.innertube.Heatmap.fetch(details.id) }.getOrDefault(emptyList())
@@ -515,7 +518,7 @@ class PlayerManager(
                 val sbJob = if (s.sbEnabled && !details.isLive) scope.launch { loadSegments(details.id) } else null
                 _state.update { it.copy(details = details, current = mergeItem(video, details)) }
                 val start = startMs?.takeIf { it > 0 }
-                    ?: if (s.resumePlayback && !details.isLive) library.resumePosition(details.id).takeIf {
+                    ?: if (s.resumePlayback && !details.isLive) (if (details.id == video.id && startMs == null) left.await() else library.resumePosition(details.id)).takeIf {
                         it > 5_000 && (details.durationSec == 0L || it < details.durationSec * 1000 - 15_000)
                     } ?: 0L else 0L
                 prepare(details, start, ready = sourceOf(details))
@@ -1126,12 +1129,16 @@ class PlayerManager(
         }
     }
 
-    /** Near the end, reads the next video's details so it starts without a pause. */
+    /** Reads the next video's details ahead, so it starts without a pause: soon after the start on Wi-Fi, near the end on mobile data. */
     private fun prefetchNext() {
         val s = _state.value
         val left = player.duration.takeIf { it != C.TIME_UNSET }?.minus(player.currentPosition) ?: return
         val next = s.upNext ?: return
-        if (left > 30_000 || s.offline || s.loop || prefetched == next.id || !settings.current.autoplayNext) return
+        if (s.offline || prefetched == next.id) return
+        if (left > 30_000) {
+            // Only once this video itself has plenty in hand.
+            if (player.currentPosition < 8_000 || player.totalBufferedDuration < 15_000 || isMetered()) return
+        } else if (s.loop || !settings.current.autoplayNext) return
         prefetched = next.id
         scope.launch { runCatching { yt.video(next.id) } }
     }

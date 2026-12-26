@@ -2,6 +2,7 @@ package com.streamtube.app
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
@@ -174,6 +175,25 @@ class ScreenSizesTest {
     @Test @Config(qualifiers = "w360dp-h760dp-420dpi") fun barNarrow() = bar("bar_narrow")
     @Test @Config(qualifiers = TABLET) fun barTablet() = bar("bar_tablet")
 
+    /** A finger that slides along the bar chooses the place it lets go on; the voice button listens. */
+    @Test @Config(qualifiers = PHONE) fun barSlides() {
+        runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.theme, "dark") }
+        show("bar_still")
+        val bar = compose.onNodeWithContentDescription("Home")
+        val d = compose.density.density
+        bar.performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(30 * d, 0f)); moveBy(androidx.compose.ui.geometry.Offset(width * 1.5f, 0f)) }
+        settle(500); compose.onRoot().captureRoboImage("screenshots/size_bar_sliding.png")
+        bar.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(width * 1.2f, 0f)); up() }
+        settle(1_200)
+        compose.onNodeWithContentDescription("You").assertIsSelected()
+        compose.onNodeWithContentDescription("Voice").performClick(); settle(1_200)
+        // The first time, the microphone is asked for.
+        val asked = org.robolectric.Shadows.shadowOf(compose.activity).lastRequestedPermission
+        val started = org.robolectric.Shadows.shadowOf(compose.activity).nextStartedActivity
+        org.junit.Assert.assertTrue("it listens: $asked $started", asked != null || started != null || compose.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().size > 1)
+    }
+    @Test @Config(qualifiers = PHONE) fun transferBackup() { atHome(); show("transfer_backup", "streamtube://open/transfer", tap = "Backup"); compose.onNodeWithText("Import a file").assertExists() }
+
     private fun flyout(name: String, tab: String, light: Boolean = false) {
         followed(); runBlocking { c.settings.set(com.streamtube.app.data.prefs.K.theme, if (light) "light" else "dark") }
         show("bar_phone")
@@ -234,12 +254,12 @@ class ScreenSizesTest {
     @org.junit.After fun leaveHome() { com.streamtube.app.data.transfer.HomeNetwork.forTests = null }
     @Test @Config(qualifiers = PHONE) fun transferScan() { atHome(); show("transfer_scan", "streamtube://open/transfer") }
     @Test @Config(qualifiers = PHONE) fun transferCode() {
-        atHome(); show("transfer_code", "streamtube://open/transfer", tap = "Show my code")
+        atHome(); show("transfer_code", "streamtube://open/transfer", tap = "My code")
         // As a camera sees it: rounded corners, the logo's colours and all.
         val seen = com.streamtube.app.ui.transfer.readCode(android.graphics.BitmapFactory.decodeFile("screenshots/size_transfer_code.png"))
         org.junit.Assert.assertTrue("read: $seen", seen!!.startsWith(com.streamtube.app.data.transfer.TransferCode.LINK) && seen.length == 44)
     }
-    @Test @Config(qualifiers = TABLET) fun transferTablet() { atHome(); show("transfer_tablet", "streamtube://open/transfer", tap = "Show my code") }
+    @Test @Config(qualifiers = TABLET) fun transferTablet() { atHome(); show("transfer_tablet", "streamtube://open/transfer", tap = "My code") }
     @Test @Config(qualifiers = PHONE) fun transferLinkAsksFirst() {
         atHome()
         show("transfer_link", com.streamtube.app.data.transfer.TransferCode.new(java.net.InetAddress.getByAddress(byteArrayOf(10, 0, 0, 7)), 50000).link)

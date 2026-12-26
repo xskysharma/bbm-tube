@@ -154,17 +154,17 @@ fun VideoCard(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val branding = rememberBranding(video)
     val rounded = s.roundedThumbnails && !edgeToEdge
-    val side = if (rounded) 12.dp else 0.dp
+    val side = if (rounded) 16.dp else 0.dp
     // The picture is the card: nothing is drawn around it, and the words stand on the page itself.
     Column(
-        modifier.fillMaxWidth().padding(start = side, end = side, bottom = 20.dp).pressable(
+        modifier.fillMaxWidth().padding(start = side, end = side, bottom = 28.dp).pressable(
             onClick = { if (video.isShort && !s.shortsInRegularPlayer) actions.openShort(video) else actions.playVideo(video, queue) },
             onLongClick = { actions.showVideoMenu(video) },
             sink = 0.98f, corner = 16.dp,
         ),
     ) {
         VideoThumbnail(video, shape = if (rounded) RoundedCornerShape(16.dp) else RectangleShape, thumbnailOverride = branding.thumbnail, progress = progress)
-        Row(Modifier.padding(start = if (rounded) 0.dp else 8.dp, top = 5.dp)) {
+        Row(Modifier.padding(start = if (rounded) 0.dp else 12.dp, top = 8.dp)) {
             if (!s.hideChannelAvatars) {
                 val openChannel: () -> Unit = when {
                     video.channelUrl.isNotBlank() -> ({ actions.openChannel(video.channelUrl, video.channelName) })
@@ -196,18 +196,16 @@ fun VideoCard(
                     style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, lineHeight = 20.sp),
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(3.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // One line always: a long channel name gives way, the age and the views stay.
-                    val rest = metaLine(video, s.hideViewCounts, includeChannel = false)
-                    if (video.channelName.isNotBlank()) Text(video.channelName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
-                    if (rest.isNotBlank()) Text(if (video.channelName.isNotBlank()) " • $rest" else rest, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                }
+                Spacer(Modifier.height(4.dp))
+                // The channel has a line of its own: beside the views and the age most names were cut.
+                val rest = metaLine(video, s.hideViewCounts, includeChannel = false)
+                if (video.channelName.isNotBlank()) Text(video.channelName, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (rest.isNotBlank()) Text(rest, style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.86f), maxLines = 1)
             }
-            if (s.dlButtons && !video.isLive) IconButton(onClick = { actions.download(video) }, modifier = Modifier.offset(x = 12.dp, y = (-6).dp)) {
+            if (s.dlButtons && !video.isLive) IconButton(onClick = { actions.download(video) }, modifier = Modifier.offset(x = 12.dp, y = (-6).dp).size(40.dp, 48.dp)) {
                 Icon(Icons.Outlined.Download, "Download", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onClick = { actions.showVideoMenu(video) }, modifier = Modifier.offset(x = 10.dp, y = (-6).dp)) {
+            IconButton(onClick = { actions.showVideoMenu(video) }, modifier = Modifier.offset(x = 12.dp, y = (-6).dp).size(40.dp, 48.dp)) {
                 Icon(Icons.Filled.MoreVert, "More", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -237,9 +235,9 @@ fun VideoRow(
             .pressable(
                 onClick = onClick ?: { if (video.isShort && !s.shortsInRegularPlayer && queue == null) actions.openShort(video) else actions.playVideo(video, queue, queueTitle) },
                 onLongClick = { actions.showVideoMenu(video, playlistId, fromHistory) },
-                sink = 0.98f, corner = 10.dp,
+                sink = 0.98f, corner = 14.dp,
             )
-            .padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 16.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.Top,
     ) {
         if (leading != null) { Box(Modifier.align(Alignment.CenterVertically)) { leading() }; Spacer(Modifier.width(4.dp)) }
@@ -342,7 +340,7 @@ fun VerifiedBadge() {
 fun PlaylistRow(playlist: PlaylistItem, modifier: Modifier = Modifier) {
     val actions = LocalActions.current
     Row(
-        modifier.fillMaxWidth().pressable(onClick = { actions.openPlaylist(playlist.url) }, sink = 0.98f, corner = 10.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier.fillMaxWidth().pressable(onClick = { actions.openPlaylist(playlist.url) }, sink = 0.98f, corner = 14.dp).padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.Top,
     ) {
         PlaylistThumb(playlist.thumbnail, playlist.count, Modifier.width(168.dp))
@@ -432,9 +430,9 @@ fun ContentItemRow(item: ContentItem, progress: Map<String, Float>, videos: List
 
 @Composable
 fun VideoCardSkeleton(rounded: Boolean = LocalSettings.current.roundedThumbnails) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
-        Box(Modifier.padding(horizontal = if (rounded) 12.dp else 0.dp).fillMaxWidth().aspectRatio(16f / 9f).shimmer(if (rounded) RoundedCornerShape(12.dp) else RectangleShape))
-        Row(Modifier.padding(12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
+        Box(Modifier.padding(horizontal = if (rounded) 16.dp else 0.dp).fillMaxWidth().aspectRatio(16f / 9f).shimmer(if (rounded) RoundedCornerShape(16.dp) else RectangleShape))
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Box(Modifier.size(36.dp).shimmer(RoundedCornerShape(50)))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -448,7 +446,7 @@ fun VideoCardSkeleton(rounded: Boolean = LocalSettings.current.roundedThumbnails
 
 @Composable
 fun VideoRowSkeleton() {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp)) {
         Box(Modifier.width(168.dp).aspectRatio(16f / 9f).shimmer())
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f).padding(top = 2.dp)) {
@@ -463,7 +461,7 @@ fun VideoRowSkeleton() {
 
 @Composable
 fun ShortsShelfHeader(modifier: Modifier = Modifier) {
-    Row(modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(com.streamtube.app.ui.icons.AppIcons.Shorts, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(8.dp))
         Text("Shorts", style = MaterialTheme.typography.titleLarge)
@@ -474,12 +472,6 @@ fun ShortsShelfHeader(modifier: Modifier = Modifier) {
 fun Hairline(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(1.dp).background(StreamTubeTheme.extra.divider))
 }
-
-@Composable
-fun ThickDivider() {
-    Box(Modifier.fillMaxWidth().height(6.dp).background(StreamTubeTheme.extra.chip))
-}
-
 
 @Composable
 fun OutlinedPill(text: String, onClick: () -> Unit) {

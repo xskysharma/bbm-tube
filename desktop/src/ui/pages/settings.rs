@@ -222,6 +222,7 @@ impl SettingsPage {
 
 /// Applies a changed setting to the running app (theme, palette, current playback).
 fn after_change(id: &str, window: &mut Window, cx: &mut App) {
+    crate::perf::doing(format!("changed the setting {id}"));
     if id == "autostart" {
         store::sync_autostart();
     }
@@ -1555,25 +1556,7 @@ impl SettingsPage {
                     .child(row(
                         "Import",
                         "A backup from BBM-Tube on your phone or PC, Takeout, NewPipe, FreeTube or OPML",
-                        pill("imp", Some("upload"), "Choose file…", cx).on_click(|_, _, cx| {
-                            let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: true, prompt: Some("Import".into()) });
-                            cx.spawn(async move |cx| {
-                                if let Ok(Ok(Some(paths))) = rx.await {
-                                    for path in paths {
-                                        let res = blocking(move || crate::import::import_file(&path)).await;
-                                        let _ = cx.update(|cx| {
-                                            match res {
-                                                Ok(r) => toast(cx, r.to_string()),
-                                                Err(e) => toast(cx, tf!("Import failed: {0}", e)),
-                                            }
-                                            cx.set_global(crate::ui::cards::Watched(store::progress_map()));
-                                            apply_theme(None, cx);
-                                        });
-                                    }
-                                }
-                            })
-                            .detach();
-                        }),
+                        import_button("imp", cx),
                         cx,
                     ))
                     .child(row("Export full backup", "", export_button("exp-all", "bbm-tube-backup.json", ExportKind::Backup, cx), cx))
@@ -1694,6 +1677,12 @@ impl SettingsPage {
             .child(row("Based on Stream Tube Desktop", "By Avaneesh Inamdar and contributors, under the MIT licence", pill("about-base", Some("external-link"), "Open", cx).on_click(|_, _, _| {
                 crate::ui::open_outside("https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop");
             }), cx))
+            .when(crate::perf::frozen().is_some(), |d| d.child(row("Copy the freeze report", "What the app was doing when it last stopped answering. Nothing is sent by itself.", pill("about-freeze", Some("copy"), "Copy", cx).on_click(|_, _, cx| {
+                if let Some(text) = crate::perf::frozen() {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    toast(cx, t("Report copied"));
+                }
+            }), cx)))
             .child(row("Releases", "Changelog and downloads on GitHub", pill("upd-page", Some("external-link"), "Open", cx).on_click(|_, _, _| {
                 crate::ui::open_outside(crate::updater::RELEASES_PAGE);
             }), cx))
@@ -1702,12 +1691,35 @@ impl SettingsPage {
 }
 
 #[derive(Clone, Copy)]
-enum ExportKind {
+pub(crate) enum ExportKind {
     Backup,
     Subs,
 }
 
-fn export_button(id: &'static str, name: &'static str, kind: ExportKind, cx: &App) -> Stateful<Div> {
+/// Asks for files and takes in what they hold.
+pub(crate) fn import_button(id: &'static str, cx: &App) -> Stateful<Div> {
+    pill(id, Some("upload"), "Choose file…", cx).on_click(|_, _, cx| {
+                            let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: true, prompt: Some("Import".into()) });
+                            cx.spawn(async move |cx| {
+                                if let Ok(Ok(Some(paths))) = rx.await {
+                                    for path in paths {
+                                        let res = blocking(move || crate::import::import_file(&path)).await;
+                                        let _ = cx.update(|cx| {
+                                            match res {
+                                                Ok(r) => toast(cx, r.to_string()),
+                                                Err(e) => toast(cx, tf!("Import failed: {0}", e)),
+                                            }
+                                            cx.set_global(crate::ui::cards::Watched(store::progress_map()));
+                                            apply_theme(None, cx);
+                                        });
+                                    }
+                                }
+                            })
+                            .detach();
+                        })
+}
+
+pub(crate) fn export_button(id: &'static str, name: &'static str, kind: ExportKind, cx: &App) -> Stateful<Div> {
     pill(id, Some("download"), "Export…", cx).on_click(move |_, _, cx| {
         let dir = dirs::document_dir().unwrap_or_else(std::env::temp_dir);
         let rx = cx.prompt_for_new_path(&dir, Some(name));

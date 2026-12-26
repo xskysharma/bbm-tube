@@ -115,7 +115,19 @@ class YouTubeRepository {
     }
 
     suspend fun video(id: String, forceRefresh: Boolean = false): VideoDetails {
-        if (!forceRefresh) cachedDetails(id)?.let { return it }
+        if (forceRefresh) return read(id)
+        cachedDetails(id)?.let { return it }
+        // Whoever asks for a video that is already being read, waits for that answer instead of asking again.
+        val job = synchronized(reading) {
+            reading[id] ?: background.async { read(id) }.also { j -> reading[id] = j; j.invokeOnCompletion { synchronized(reading) { if (reading[id] === j) reading.remove(id) } } }
+        }
+        return job.await()
+    }
+
+    private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val reading = HashMap<String, kotlinx.coroutines.Deferred<VideoDetails>>()
+
+    private suspend fun read(id: String): VideoDetails {
         return io {
             val info = StreamInfo.getInfo(yt, "https://www.youtube.com/watch?v=$id")
             val mapped = mapDetails(id, info)

@@ -261,6 +261,7 @@ mod miniplayer_tests {
 }
 
 pub fn navigate(route: Route, window: &mut Window, cx: &mut App) {
+    crate::perf::doing(format!("opened {}", format!("{route:?}").split(|c: char| !c.is_alphanumeric()).next().unwrap_or_default()));
     // Ctrl+click (Cmd+click) on any card or link opens it in a new tab, like a browser
     if window.modifiers().secondary(cx) {
         open_in_new_tab(route, false, window, cx);
@@ -3357,9 +3358,14 @@ impl AppView {
         let code = match &self.transfer.host {
             Some(host) => {
                 let link = host.code.link();
-                div().flex_none().p(px(16.)).rounded(px(20.)).bg(white()).child(canvas(
-                    move |_, _, _| qrcodegen::QrCode::encode_text(&link, qrcodegen::QrCodeEcc::Medium).ok(),
-                    |bounds, qr, window, _| {
+                // the accent, dark enough for any camera
+                let mut lead = crate::ui::liquid::over(p.accent.opacity(0.55), rgb(0x0a0a0f).into());
+                while crate::ui::luminance(lead) > 0.16 {
+                    lead.l *= 0.9;
+                }
+                div().relative().flex_none().p(px(18.)).rounded(px(28.)).bg(white()).child(canvas(
+                    move |_, _, _| qrcodegen::QrCode::encode_text(&link, qrcodegen::QrCodeEcc::Quartile).ok(),
+                    move |bounds, qr, window, _| {
                         let Some(qr) = qr else { return };
                         // Whole pixels of the screen: a hair of white between two squares makes it harder to read.
                         let scale = window.scale_factor();
@@ -3368,22 +3374,37 @@ impl AppView {
                         let snap = |v: f32| (v * scale).round() / scale;
                         let left = snap(f32::from(bounds.origin.x) + (f32::from(bounds.size.width) - each * n as f32) / 2.);
                         let top = snap(f32::from(bounds.origin.y) + (f32::from(bounds.size.height) - each * n as f32) / 2.);
+                        // Room for the badge: a fifth across, far less than the code can do without.
+                        let hole = { let h = n / 5; if h % 2 == n % 2 { h } else { h + 1 } };
+                        let start = (n - hole) / 2;
+                        let eye = |x: i32, y: i32| (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
+                        let on = |x: i32, y: i32| {
+                            let middle = (start..start + hole).contains(&x) && (start..start + hole).contains(&y);
+                            qr.get_module(x, y) && !eye(x, y) && !middle
+                        };
+                        let place = |x: i32, y: i32, w: i32| Bounds::new(point(px(left + each * x as f32), px(top + each * y as f32)), gpui_kit::size(px(each * w as f32), px(each * w as f32)));
+                        let ink: Hsla = rgb(0x0a0a0f).into();
                         for y in 0..n {
-                            let mut x = 0;
-                            while x < n {
-                                let from = x;
-                                while x < n && qr.get_module(x, y) {
-                                    x += 1;
+                            for x in 0..n {
+                                if !on(x, y) {
+                                    continue;
                                 }
-                                if x > from {
-                                    let at = Bounds::new(point(px(left + each * from as f32), px(top + each * y as f32)), gpui_kit::size(px(each * (x - from) as f32), px(each)));
-                                    window.paint_quad(fill(at, rgb(0x0a0a0f)));
-                                }
-                                x += 1;
+                                // squares run into each other as soft drops
+                                let (up, down, before, after) = (on(x, y - 1), on(x, y + 1), on(x - 1, y), on(x + 1, y));
+                                let round = |joined: bool| if joined { px(0.) } else { px(each * 0.48) };
+                                window.paint_quad(fill(place(x, y, 1), ink).corner_radii(Corners {
+                                    top_left: round(up || before), top_right: round(up || after), bottom_right: round(down || after), bottom_left: round(down || before),
+                                }));
                             }
+                        }
+                        for (x, y) in [(0, 0), (n - 7, 0), (0, n - 7)] {
+                            window.paint_quad(fill(place(x, y, 7), lead).corner_radii(px(each * 2.2)));
+                            window.paint_quad(fill(place(x + 1, y + 1, 5), white()).corner_radii(px(each * 1.4)));
+                            window.paint_quad(fill(place(x + 2, y + 2, 3), lead).corner_radii(px(each * 1.1)));
                         }
                     },
                 ).size(px(size)))
+                .child(div().absolute().inset_0().flex().items_center().justify_center().child(crate::ui::logo(px(size * 0.18))))
             }
             None => div().flex_none().size(px(size + 32.)).rounded(px(20.)).bg(p.chip).flex().flex_col().items_center().justify_center().p_5().gap_2()
                 .child(div().text_center().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(t("Connect to your home network first")))
@@ -3419,7 +3440,7 @@ impl AppView {
                     Some(Event::Given(name, n)) => (true, tf!("{0} now has {1} from here", name, channels_text(*n))),
                 };
                 side.child(step(1, "Open BBM-Tube on your phone, on the same Wi-Fi."))
-                    .child(step(2, "Press the QR button beside Search and point the camera here."))
+                    .child(step(2, "Press the QR button at the top and point the camera here."))
                     .child(step(3, "Choose on the phone which way the channels go."))
                     .when(self.transfer.host.is_some(), |d| {
                         d.child(
@@ -3468,6 +3489,10 @@ impl AppView {
                 .child(div().flex().gap_3().items_center()
                     .child(div().flex_1().min_w_0().rounded_full().border_1().border_color(p.border).bg(p.chip).px_4().py_1().child(Input::new(&self.dialog_input).appearance(false)))
                     .child(button("transfer-connect", t("Connect").into(), false).flex_none().on_click(cx.listener(|this, _, _, cx| this.connect_transfer(cx)))))
+                .child(div().flex().flex_wrap().gap_2().items_center()
+                    .child(div().text_sm().text_color(p.text2).child(t("Or keep them in a file:")))
+                    .child(crate::ui::pages::settings::export_button("transfer-save", "subscriptions.json", crate::ui::pages::settings::ExportKind::Subs, cx))
+                    .child(crate::ui::pages::settings::import_button("transfer-import", cx)))
                 .child(div().text_xs().text_color(p.text3).child(if cfg!(windows) { t("If Windows asks, allow BBM-Tube on private networks. The window listens only while it is open.") } else { t("If the phone can't connect, a firewall on this computer may be in the way. The window listens only while it is open.") }))
         });
 
@@ -5373,8 +5398,12 @@ impl AppView {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(div().text_2xl().font_weight(FontWeight::BOLD).text_color(p.text).child(t("A new BBM-Tube is here")))
-                    .child(div().text_xs().text_color(p.text2).child("Developed by Aakash Sharma"))
+                    .child(div().text_2xl().font_weight(FontWeight::BOLD).text_color(p.text).child(format!("BBM-Tube {version}")))
+                    .child(
+                        div().flex().items_baseline().gap_2()
+                            .child(div().text_base().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child("Aakash Sharma"))
+                            .child(div().text_xs().text_color(p.text2).child(t("Developer"))),
+                    )
                     .child(
                         div()
                             .mt_2()
@@ -6046,7 +6075,8 @@ impl Render for AppView {
             .relative()
             .flex()
             .flex_col()
-            .bg(p.backdrop())
+            // with glass, the picture of its lights holds the backdrop too
+            .map(|d| if p.light == 0. { d.bg(p.backdrop()) } else { d.bg(p.bg) })
             .children(p.lights())
             .text_color(p.text)
             .font_family(".SystemUIFont")

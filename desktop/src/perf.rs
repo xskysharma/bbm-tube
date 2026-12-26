@@ -74,3 +74,69 @@ pub fn watch_stalls(cx: &mut gpui_kit::App) {
     })
     .detach();
 }
+
+// ───── when the window stops answering ─────
+
+static DOING: parking_lot::Mutex<String> = parking_lot::Mutex::new(String::new());
+static LAST_BEAT: AtomicU64 = AtomicU64::new(0);
+
+/// Names the last thing the person did, for the report of a freeze: a page or a setting, never a video or a search.
+pub fn doing(what: String) {
+    *DOING.lock() = what;
+}
+
+fn report() -> std::path::PathBuf {
+    crate::store::data_dir().join("last-freeze.txt")
+}
+
+/// The last time the window did not answer, if it ever happened. It stays on this computer.
+pub fn frozen() -> Option<String> {
+    std::fs::read_to_string(report()).ok()
+}
+
+/// Watches from a thread of its own whether the window's thread still comes by, and writes down when it does not.
+pub fn watch_freezes(cx: &mut gpui_kit::App) {
+    use std::time::Duration;
+    const LONG: Duration = Duration::from_millis(2500);
+    let started = Instant::now();
+    let now = move || started.elapsed().as_millis() as u64;
+    LAST_BEAT.store(now(), Ordering::Relaxed);
+    cx.spawn(async move |cx| loop {
+        cx.background_executor().timer(Duration::from_secs(1)).await;
+        LAST_BEAT.store(now(), Ordering::Relaxed);
+    })
+    .detach();
+    let _ = std::thread::Builder::new().name("freeze-watch".into()).spawn(move || {
+        let mut told = 0;
+        let mut looked = Instant::now();
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            // the whole computer slept, or was too busy even for this: not the app's doing
+            let slept = looked.elapsed() > Duration::from_secs(3);
+            looked = Instant::now();
+            let beat = LAST_BEAT.load(Ordering::Relaxed);
+            let late = now().saturating_sub(beat);
+            if slept {
+                told = beat;
+                continue;
+            }
+            if late < LONG.as_millis() as u64 + 1000 || told == beat {
+                continue;
+            }
+            told = beat;
+            let s = crate::store::settings_snapshot();
+            let text = format!(
+                "BBM-Tube {} stopped answering\n{} {}\n{}\nLast: {}\nGlass: {} ({}), decoder: {}\n",
+                env!("CARGO_PKG_VERSION"),
+                std::env::consts::OS,
+                std::env::consts::ARCH,
+                chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
+                DOING.lock(),
+                s.glass_theme,
+                s.glass_look,
+                s.hwdec,
+            );
+            let _ = std::fs::write(report(), text);
+        }
+    });
+}

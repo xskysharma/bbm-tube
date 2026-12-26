@@ -13,6 +13,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -27,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,21 +79,128 @@ internal fun channels(n: Int) = if (n == 1) "1 channel" else "$n channels"
 fun TransferPanel(code: String? = null, onDismiss: () -> Unit) {
     if (LocalTelevision.current) return TelevisionPanel(onDismiss)
     val scans = canScan(LocalContext.current)
-    var showing by remember { mutableStateOf(!scans && code == null) }
+    // 0 reads a code, 1 shows one, 2 keeps the channels in a file.
+    var part by rememberSaveable { mutableIntStateOf(if (!scans && code == null) 1 else 0) }
     GlassSheet(onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 14.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Move your channels", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Between phones, TVs and computers on the same Wi-Fi. No Google account needed.",
+                if (part == 2) "Keep your channels in a file, or bring them from another app. No Google account needed." else "Between phones, TVs and computers on the same Wi-Fi. No Google account needed.",
                 Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             )
             Row(Modifier.padding(top = 14.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip(if (scans) "Scan a code" else "Type a code", !showing, Icons.Rounded.QrCodeScanner) { showing = false }
-                Chip("Show my code", showing, Icons.Rounded.QrCode2) { showing = true }
+                Chip(if (scans) "Scan" else "Type a code", part == 0, Icons.Rounded.QrCodeScanner) { part = 0 }
+                Chip("My code", part == 1, Icons.Rounded.QrCode2) { part = 1 }
+                Chip("Backup", part == 2, Icons.Rounded.Save) { part = 2 }
             }
-            if (showing) ShowCode { c, news -> CodeAndSteps(c, news) } else ReadCode(code, scans, onDismiss)
+            when (part) {
+                0 -> ReadCode(code, scans, onDismiss)
+                1 -> ShowCode { c, news -> CodeAndSteps(c, news) }
+                else -> Backups()
+            }
         }
     }
+}
+
+/** The channels, or everything, as a file: saved wherever the person likes, and read back from any known app's file. */
+@Composable
+private fun Backups() {
+    val c = LocalContainer.current
+    val context = LocalContext.current
+    val s = com.streamtube.app.ui.LocalSettings.current
+    val subs by c.library.subscriptions.collectAsState(null)
+    val count = subs?.size ?: 0
+    var busy by remember { mutableStateOf<String?>(null) }
+    var said by rememberSaveable { mutableStateOf<String?>(null) }
+    var failed by rememberSaveable { mutableStateOf(false) }
+    // A backup of this app holds more than channels: which part comes back is asked.
+    var whole by remember { mutableStateOf<android.net.Uri?>(null) }
+
+    /** In the app's own scope: closing the panel must not stop it half way. */
+    fun work(doing: String, block: suspend () -> String) {
+        busy = doing; said = null
+        c.scope.launch {
+            val r = runCatching { block() }
+            withContext(Dispatchers.Main) { failed = r.isFailure; said = r.getOrElse { "That didn't work: ${it.message ?: it::class.java.simpleName}" }; busy = null }
+        }
+    }
+    suspend fun write(to: android.net.Uri, text: String) = withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(to, "wt")!!.use { it.write(text.toByteArray()) } }
+    val saveChannels = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) work("Saving\u2026") { val l = c.db.subscriptions().list(); write(uri, com.streamtube.app.data.backup.SubscriptionFormats.toNewPipe(l)); "${channels(l.size)} saved" }
+    }
+    val saveAll = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) work("Saving\u2026") { write(uri, com.streamtube.app.data.backup.FullBackup.export(c.db, c.settings)); "Everything is saved in one file" }
+    }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) work("Reading the file\u2026") {
+            val format = withContext(Dispatchers.IO) { com.streamtube.app.data.backup.SubscriptionFormats.detect(com.streamtube.app.ui.screens.settings.readText(context, uri)) }
+            if (format == com.streamtube.app.data.backup.SubscriptionFormats.Format.StreamTube) { withContext(Dispatchers.Main) { whole = uri }; "This file holds a full backup" }
+            else com.streamtube.app.ui.screens.settings.importSubscriptions(c, context, uri)
+        }
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val from = whole
+        if (from != null) {
+            Text("What should come back?", style = MaterialTheme.typography.titleMedium)
+            PanelButton({ whole = null; work("Restoring\u2026") { com.streamtube.app.ui.screens.settings.importSubscriptions(c, context, from) } }, main = true) { Text("Only the subscriptions") }
+            PanelButton({
+                whole = null
+                work("Restoring\u2026") {
+                    val r = com.streamtube.app.data.backup.FullBackup.restore(com.streamtube.app.ui.screens.settings.readText(context, from), c.db, c.settings)
+                    c.bells.schedule()
+                    "${channels(r.subscriptions)}, ${r.history} history entries and ${r.playlists} playlists came back"
+                }
+            }) { Text("Everything, settings included") }
+            PanelButton({ whole = null; said = null }) { Text("Cancel") }
+            return@Column
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FileTile(Icons.Rounded.Subscriptions, "Save channels", if (count == 0) "None yet" else channels(count), Modifier.weight(1f), enabled = busy == null && count > 0) { saveChannels.launch("bbm_tube_subscriptions.json") }
+            FileTile(Icons.Rounded.Inventory2, "Save everything", "History, playlists, settings", Modifier.weight(1f), enabled = busy == null) { saveAll.launch("bbm_tube_backup.json") }
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(StreamTubeTheme.extra.glow.map { it.copy(alpha = 0.22f) }))
+                .clickable(enabled = busy == null) { open.launch(arrayOf("*/*")) }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.FileOpen, null, Modifier.size(26.dp))
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text("Import a file", style = MaterialTheme.typography.titleMedium)
+                Text("YouTube (Google Takeout), NewPipe, FreeTube, OPML or BBM-Tube", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val auto = s.autoBackupDays > 0
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                .toggleable(auto, role = androidx.compose.ui.semantics.Role.Switch) { on -> c.scope.launch { c.settings.set(com.streamtube.app.data.prefs.K.autoBackupDays, if (on) 7 else 0) } }.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.EventRepeat, null, Modifier.size(24.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text("Back up by itself", style = MaterialTheme.typography.titleSmall)
+                Text(if (auto) "Every ${if (s.autoBackupDays == 1) "day" else "${s.autoBackupDays} days"}, in Download/BBM-Tube/Backups" else "Every week, on this device", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.Switch(auto, null)
+        }
+        val note = busy ?: said
+        if (note != null) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            if (busy != null) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            else Icon(if (failed) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle, null, Modifier.size(20.dp), tint = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            Text(note, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleSmall)
+        }
+    }
+}
+
+@Composable
+private fun FileTile(icon: ImageVector, title: String, detail: String, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) = Column(
+    modifier.clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)).clickable(enabled = enabled, onClick = onClick)
+        .heightIn(min = 124.dp).padding(16.dp),
+) {
+    Box(Modifier.size(40.dp).clip(CircleShape).background(Brush.linearGradient(StreamTubeTheme.extra.glow)), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+    Text(title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1)
+    Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
 }
 
 /** The device that shows the code: listens while this is on the screen, and says what happened. */
@@ -161,9 +271,9 @@ private fun NoNetwork() = Column(horizontalAlignment = Alignment.CenterHorizonta
 @Composable
 private fun ColumnScope.CodeAndSteps(code: TransferCode?, news: TransferEvent?) {
     if (code == null) { NoNetwork(); return }
-    QrCode(code.link, Modifier.size(248.dp))
+    QrCode(code.link, Modifier.size(272.dp))
     Text(
-        "On the other phone, open BBM-Tube, press the QR button beside Search and scan this. On a computer, type:",
+        "On the other phone, open BBM-Tube, press the QR button at the top and scan this. On a computer, type:",
         Modifier.padding(top = 14.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
     )
     Text(code.typed, Modifier.padding(top = 6.dp, bottom = 14.dp), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Center)
@@ -182,7 +292,7 @@ private fun TelevisionPanel(onDismiss: () -> Unit) {
                         Text("Move your channels", style = MaterialTheme.typography.headlineMedium)
                         Text("To or from a phone, without a Google account.", Modifier.padding(top = 2.dp, bottom = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Step(1, "Open BBM-Tube on your phone, on the same Wi-Fi.")
-                        Step(2, "Press the QR button beside Search, and point the camera here.")
+                        Step(2, "Press the QR button at the top, and point the camera here.")
                         Step(3, "Choose on the phone: TV to phone, phone to TV, or both.")
                         if (code != null) {
                             Text("Or type this code: ${code.typed}", Modifier.padding(top = 4.dp, bottom = 14.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -370,7 +480,7 @@ private fun Looking(scans: Boolean, onText: (String) -> Boolean) {
     LaunchedEffect(life) { life.lifecycle.currentStateFlow.collect { if (it == androidx.lifecycle.Lifecycle.State.RESUMED) allowed = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED } }
 
     Text(
-        note ?: if (typing) "The letters are under the QR code on the other device." else "On the other device, press the QR button beside Search, then point the camera at its code.",
+        note ?: if (typing) "The letters are under the QR code on the other device." else "On the other device, press the QR button at the top, then point the camera at its code.",
         Modifier.padding(top = 14.dp, bottom = 14.dp), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
         color = if (note != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
     )

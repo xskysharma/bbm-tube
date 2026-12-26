@@ -57,7 +57,7 @@ data class AppSettings(
     val roundedThumbnails: Boolean = true,
     val startPage: String = "home",
     val gridColumns: Int = 0,
-    val showNavLabels: Boolean = true,
+    val showNavLabels: Boolean = false,
     val region: String = "",
     val contentLanguage: String = "",
     // Feed & layout

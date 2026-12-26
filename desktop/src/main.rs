@@ -191,6 +191,7 @@ fn main() {
             .expect("failed to open window");
             perf::mark("window open");
             perf::watch_stalls(cx);
+            perf::watch_freezes(cx);
             ui::app_icon::apply(cx);
             links::register_scheme();
             notify::init(cx);

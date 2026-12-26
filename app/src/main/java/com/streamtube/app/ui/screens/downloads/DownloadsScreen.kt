@@ -94,6 +94,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.selected
+import com.streamtube.app.ui.components.pressable
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -235,7 +239,7 @@ fun DownloadsScreen() {
             }
         }
         if (all == null) return@Column
-        val side = 14.dp + sideRoom(1320.dp)
+        val side = 16.dp + sideRoom(1320.dp)
         val television = com.streamtube.app.ui.LocalTelevision.current
         @Composable fun Empty() {
             Box(Modifier.fillMaxWidth().padding(top = if (com.streamtube.app.ui.LocalTelevision.current) 0.dp else 36.dp), contentAlignment = Alignment.Center) {
@@ -245,8 +249,8 @@ fun DownloadsScreen() {
         }
         LazyVerticalGrid(
             GridCells.Adaptive(320.dp), Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = side, end = side, top = 6.dp, bottom = 24.dp + LocalBarInset.current),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = side, end = side, top = 8.dp, bottom = 24.dp + LocalBarInset.current),
+            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // On a TV, what lies below the last button is out of the remote's reach.
             val tv = television
@@ -254,9 +258,10 @@ fun DownloadsScreen() {
             wide("storage") { StorageCard(all, speeds) }
             if (all.isNotEmpty()) wide("filters") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val counts = remember(all) { listOf(all.size, all.count { !it.audioOnly }, all.count { it.audioOnly }) }
+                    if (television) Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         DownloadFilter.entries.forEach { f -> Chip(f.label, filter == f) { filter = f } }
-                    }
+                    } else Row(Modifier.weight(1f)) { FilterStrip(filter, counts) { filter = it } }
                     SortButton(sort) { sort = it }
                 }
             }
@@ -367,36 +372,38 @@ private fun StorageCard(all: List<DownloadEntity>, speeds: List<Long>) {
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .background(Brush.linearGradient(listOf(glow[0].copy(alpha = 0.16f), Color.Transparent, glow[1].copy(alpha = 0.08f))))
             .faceted(RoundedCornerShape(28.dp))
-            .padding(16.dp),
+            .padding(20.dp),
     ) {
         val whole = (video + audio + (free ?: 0L)).coerceAtLeast(1L).toFloat()
         val a by animateFloatAsState(video / whole, spring(stiffness = 120f), label = "videos")
         val b by animateFloatAsState(audio / whole, spring(stiffness = 120f), label = "audio")
-        val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+        val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.11f)
         val speed = speeds.lastOrNull() ?: 0L
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(66.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val w = 7.dp.toPx()
-                    val at = Offset(w / 2, w / 2)
-                    val ring = Size(size.width - w, size.height - w)
-                    drawArc(track, 0f, 360f, false, at, ring, style = Stroke(w))
-                    // A file or two still shows as a dot.
-                    if (video > 0) drawArc(accent, -90f, (360f * a).coerceAtLeast(3f), false, at, ring, style = Stroke(w, cap = StrokeCap.Round))
-                    if (audio > 0) drawArc(second, -90f + 360f * a, (360f * b).coerceAtLeast(3f), false, at, ring, style = Stroke(w, cap = StrokeCap.Round))
-                }
-                Icon(Icons.Outlined.Download, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                Text(Format.bytes(video + audio), fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp, maxLines = 1)
+                Text(if (count == 1) "in 1 download" else "in $count downloads", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(Format.bytes(video + audio), fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp, maxLines = 1)
-                    free?.takeIf { it > 0 }?.let { Text("${Format.bytes(it)} free", Modifier.padding(start = 8.dp, bottom = 2.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                }
-                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Legend(accent, "Videos", Format.bytes(video))
-                    if (audio > 0) Legend(second, "Audio", Format.bytes(audio))
+            free?.takeIf { it > 0 }?.let {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(Format.bytes(it), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("free", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+        }
+        // The device's room as one strip: videos, audio, and what is left.
+        Canvas(Modifier.padding(top = 16.dp).fillMaxWidth().height(12.dp).clip(CircleShape)) {
+            drawRect(track)
+            val gap = 2.dp.toPx()
+            val least = 6.dp.toPx()
+            val v = if (video > 0) (size.width * a).coerceAtLeast(least) else 0f
+            val s2 = if (audio > 0) (size.width * b).coerceAtLeast(least) else 0f
+            if (v > 0f) drawRect(Brush.horizontalGradient(listOf(accent, accent.copy(alpha = 0.82f)), 0f, v), size = Size(v, size.height))
+            if (s2 > 0f) drawRect(second, Offset(if (v > 0f) v + gap else 0f, 0f), Size(s2, size.height))
+        }
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Legend(accent, "Videos", Format.bytes(video))
+            Legend(second, "Audio", Format.bytes(audio))
         }
         AnimatedVisibility(speeds.any { it > 0 }) {
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -456,6 +463,32 @@ private fun Legend(color: Color, label: String, value: String) = Row(verticalAli
     Text("$label $value", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
 }
 
+/** All, videos or audio, each with how many there are; the light glides to the chosen one. */
+@Composable
+private fun FilterStrip(chosen: DownloadFilter, counts: List<Int>, pick: (DownloadFilter) -> Unit) {
+    val glow = StreamTubeTheme.extra.glow
+    val ink = MaterialTheme.colorScheme.onSurface
+    val at = animateFloatAsState(chosen.ordinal.toFloat(), spring(dampingRatio = 0.8f, stiffness = 480f), label = "filter")
+    Row(
+        Modifier.fillMaxWidth().widthIn(max = 460.dp).height(46.dp).clip(CircleShape).background(ink.copy(alpha = 0.07f)).faceted(CircleShape).drawBehind {
+            val m = 4.dp.toPx(); val w = size.width / counts.size
+            val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) w * (counts.size - 1 - at.value) else w * at.value
+            drawRoundRect(Brush.linearGradient(glow, Offset(left, 0f), Offset(left + w, size.height)), Offset(left + m, m), Size(w - 2 * m, size.height - 2 * m), CornerRadius(size.height / 2))
+        },
+    ) {
+        DownloadFilter.entries.forEachIndexed { i, f ->
+            val colour by animateColorAsState(if (f == chosen) MaterialTheme.colorScheme.onPrimary else ink, label = "filterText")
+            Row(
+                Modifier.weight(1f).height(46.dp).pressable(onClick = { pick(f) }, corner = 23.dp, highlight = false, role = androidx.compose.ui.semantics.Role.Tab).semantics { selected = f == chosen },
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(f.label, color = colour, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text("${counts[i]}", Modifier.padding(start = 6.dp), color = colour, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), maxLines = 1)
+            }
+        }
+    }
+}
+
 @Composable
 private fun SortButton(sort: DownloadSort, onSort: (DownloadSort) -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -476,7 +509,7 @@ private fun SortButton(sort: DownloadSort, onSort: (DownloadSort) -> Unit) {
 private fun Header(title: String, detail: String, actions: @Composable RowScope.() -> Unit) = Row(
     Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
-    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
     Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 8.dp))
     actions()
 }
@@ -507,7 +540,7 @@ private fun ActiveCard(d: DownloadEntity, pace: Pace?, modifier: Modifier, onPau
     val paused = d.status == DownloadEntity.PAUSED
     val tint = com.streamtube.app.ui.components.rememberPictureColor(d.thumbnail)
     Column(modifier.fillMaxWidth().clip(CardShape).background(MaterialTheme.colorScheme.surfaceContainer)
-        .background(Brush.horizontalGradient(listOf(tint.copy(alpha = tint.alpha * 0.20f), Color.Transparent))).faceted(CardShape).padding(12.dp)) {
+        .background(Brush.horizontalGradient(listOf(tint.copy(alpha = tint.alpha * 0.20f), Color.Transparent))).faceted(CardShape).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 360) {
                 Picture(d, Modifier.width(96.dp), badge = false)
@@ -595,13 +628,13 @@ private fun DoneCard(
     onOpen: () -> Unit, onPick: () -> Unit, onOpenExternally: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    val back by animateColorAsState(if (picked) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainer, label = "pickedColour")
+    val back by animateColorAsState(if (picked) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent, label = "pickedColour")
     Row(
-        modifier.fillMaxWidth().clip(CardShape).background(back).faceted(CardShape, picked).combinedClickable(onClick = onOpen, onLongClick = onPick, onLongClickLabel = "Select").padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
+        modifier.fillMaxWidth().clip(CardShape).background(back).then(if (picked) Modifier.faceted(CardShape, true) else Modifier).combinedClickable(onClick = onOpen, onLongClick = onPick, onLongClickLabel = "Select").padding(start = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Picture(d, Modifier.width(128.dp))
+            Picture(d, Modifier.width(148.dp))
             if (picked) Box(Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Check, "Selected", tint = MaterialTheme.colorScheme.onPrimary) }
         }
         Spacer(Modifier.width(12.dp))

@@ -2,7 +2,7 @@ name: BBM-Tube release checks
 on:
   workflow_dispatch:
   push:
-    branches: [main, v2.0.9]
+    branches: [main, v2.0.10]
     paths: ["app/**", "gradle/**", "*.kts", ".github/workflows/production.yml"]
 permissions:
   contents: read

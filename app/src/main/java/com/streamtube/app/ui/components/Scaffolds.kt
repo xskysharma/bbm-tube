@@ -145,7 +145,7 @@ fun AppLogo(modifier: Modifier = Modifier) {
 fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
     val actions = LocalActions.current
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().height(54.dp).padding(start = 14.dp, end = 12.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(start = 16.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppLogo()

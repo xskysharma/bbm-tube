@@ -1316,7 +1316,7 @@ private fun AccountEntry(env: SettingsEnv) {
     )
 }
 
-private suspend fun readText(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
+internal suspend fun readText(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
     context.contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
 }
 
