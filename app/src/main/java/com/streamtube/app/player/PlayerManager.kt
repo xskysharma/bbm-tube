@@ -75,6 +75,7 @@ data class PlayerState(
     val qualities: List<QualityOption> = emptyList(),
     val selectedQuality: Int = 0,
     val playingQuality: Int = 0,
+    val renderedSize: String? = null,
     val audioTracks: List<TrackOption> = emptyList(),
     val selectedAudio: String? = null,
     val captions: List<TrackOption> = emptyList(),
@@ -93,6 +94,15 @@ data class PlayerState(
     /** The "most replayed" curve, 0..1 along the video; empty when YouTube has none. */
     val heatmap: List<Float> = emptyList(),
 ) {
+    /** Only rendered frames establish the current resolution, even with a fixed track. */
+    val qualitySummary: String get() = when {
+        audioOnly -> "Audio only"
+        selectedQuality == 0 -> if (playingQuality > 0) "Auto (${playingQuality}p)" else "Auto"
+        playingQuality <= 0 -> "${selectedQuality}p requested"
+        playingQuality == selectedQuality -> "${playingQuality}p"
+        else -> "${playingQuality}p now"
+    }
+
     val hasNext: Boolean get() = queueIndex < queue.lastIndex || (details?.related?.any { it is VideoItem } == true)
     val hasPrevious: Boolean get() = queueIndex > 0
     /** Adds [video] to the queue, moving it if it was already there; the current video keeps its place. */
@@ -232,7 +242,6 @@ class PlayerManager(
     private var prefetched: String? = null
     private var loudness: android.media.audiofx.LoudnessEnhancer? = null
     private var equaliser: Equaliser? = null
-    private var pendingQualityApply = false
     private var lastSavedAt = 0L
 
     init {
@@ -289,11 +298,21 @@ class PlayerManager(
 
             override fun onTracksChanged(tracks: Tracks) = readTracks(tracks)
 
+            override fun onRenderedFirstFrame() {
+                // A replacement source may render the same size without a new size event.
+                val size = player.videoSize
+                if (size.width > 0 && size.height > 0) {
+                    _state.update { it.copy(playingQuality = DashManifest.quality(size.width, size.height), renderedSize = "${size.width} x ${size.height}") }
+                }
+            }
+
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 videoRate.value = if (videoSize.width > 0) player.videoFormat?.frameRate?.takeIf { it > 1f } ?: 0f else 0f
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     val ratio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
-                    _state.update { it.copy(aspectRatio = ratio, playingQuality = DashManifest.quality(videoSize.width, videoSize.height)) }
+                    _state.update { it.copy(aspectRatio = ratio, playingQuality = DashManifest.quality(videoSize.width, videoSize.height), renderedSize = "${videoSize.width} x ${videoSize.height}") }
+                } else {
+                    _state.update { it.copy(playingQuality = 0, renderedSize = null) }
                 }
             }
 
@@ -434,7 +453,7 @@ class PlayerManager(
         skippedThisView = mutableSetOf()
         smooth.reset()
         recordedHistory = false
-        pendingQualityApply = false
+        pickedFor = null
         retriedAfterError = true
         val stub = VideoDetails(
             id = video.id, title = video.title, description = "", descriptionIsHtml = false,
@@ -482,14 +501,16 @@ class PlayerManager(
         stopCatchingUp()
         savePosition()
         // A retry of the same video goes on with the same report.
-        if (video.id != _state.value.current?.id) finishReport()
+        if (video.id != _state.value.current?.id) {
+            pickedFor = null
+            finishReport()
+        }
         loadJob?.cancel()
         recovery?.cancel(); waiting?.cancel()
         loadId++
         com.streamtube.app.data.net.NetworkOptions.detour(false)
         skippedThisView = mutableSetOf()
         recordedHistory = false
-        pendingQualityApply = true
         recoveries = 0
         lastEdgeReset = null
         engineTried = false
@@ -501,9 +522,9 @@ class PlayerManager(
             it.copy(
                 current = video, details = null, loading = true, error = null, ended = false, offline = false,
                 note = null, heatmap = emptyList(), segments = emptyList(), skipPrompt = null, qualities = emptyList(), captions = emptyList(),
-                audioTracks = emptyList(), aspectRatio = 16f / 9f, playingQuality = 0,
+                audioTracks = emptyList(), aspectRatio = 16f / 9f, playingQuality = 0, renderedSize = null,
                 audioOnly = s.audioOnly, loop = it.loop || (s.loop && it.current == null),
-                selectedQuality = defaultQuality(),
+                selectedQuality = if (video.id == pickedFor) it.selectedQuality else defaultQuality(),
             )
         }
         player.stop()
@@ -608,6 +629,7 @@ class PlayerManager(
     private fun prepare(details: VideoDetails, startMs: Long, play: Boolean = true, ready: Pair<Boolean, androidx.media3.exoplayer.source.MediaSource>? = null) {
         // Sound only may have been switched meanwhile.
         val source = ready?.takeIf { it.first == _state.value.audioOnly }?.second ?: MediaSources.build(details, _state.value.audioOnly, liveHls)
+        _state.update { it.copy(playingQuality = 0, renderedSize = null) }
         // A live stream starts at its newest moment, not hours back at the start of what is kept.
         if (details.isLive && startMs <= 0) player.setMediaSource(source) else player.setMediaSource(source, startMs)
         applyRepeat()
@@ -884,7 +906,6 @@ class PlayerManager(
         val pos = player.currentPosition
         val playing = player.playWhenReady
         _state.update { it.copy(audioOnly = audioOnly) }
-        pendingQualityApply = true
         prepare(d, pos)
         player.playWhenReady = playing
     }
@@ -903,6 +924,7 @@ class PlayerManager(
         recovery?.cancel(); waiting?.cancel()
         loadId++
         player.stop()
+        pickedFor = null
         player.clearMediaItems()
         _state.value = PlayerState()
         _progress.value = Progress()
@@ -958,7 +980,7 @@ class PlayerManager(
                 when (g.type) {
                     C.TRACK_TYPE_VIDEO -> {
                         val q = DashManifest.quality(f.width, f.height)
-                        if (q > 0) {
+                        if (q > 0 && f.width > 0 && f.height > 0) {
                             val fps = f.frameRate.takeIf { it > 0 }?.toInt() ?: 30
                             val prev = qualities[q]
                             if (prev == null || prev.fps < fps) qualities[q] = QualityOption(q, fps, DashManifest.qualityLabel(q, fps))
@@ -986,10 +1008,8 @@ class PlayerManager(
                 selectedCaption = selectedText,
             )
         }
-        if (pendingQualityApply && qualities.isNotEmpty()) {
-            pendingQualityApply = false
-            applyQuality(_state.value.selectedQuality, remember = false)
-        }
+        // Source recovery and live manifest changes can replace the group behind an override.
+        if (qualities.isNotEmpty()) selectVideoTrack(_state.value.selectedQuality, tracks)
     }
 
     private fun audioLabel(f: Format): String {
@@ -1018,20 +1038,33 @@ class PlayerManager(
     /** [height] 0 means automatic: adaptive within the available qualities. */
     fun applyQuality(height: Int, remember: Boolean = true) {
         _state.update { it.copy(selectedQuality = height) }
+        selectVideoTrack(height, player.currentTracks)
+        if (remember && settings.current.rememberQuality) scope.launch { settings.set(K.lastQuality, height) }
+    }
+
+    private fun selectVideoTrack(height: Int, tracks: Tracks) {
         val params = trackSelector.buildUponParameters().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
         if (height > 0) {
-            val groups = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
-            // Highest quality not above the request, in the group the selector prefers.
-            val candidates = groups.sortedByDescending { it.isSelected }.flatMap { g ->
-                (0 until g.length).filter { g.isTrackSupported(it) }.map { i -> Triple(g, i, g.getTrackFormat(i)) }
+            // Match across all supported codec groups before considering the current codec.
+            // Use the same resolution labels and frame rate as the quality menu.
+            val candidates = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.flatMap { group ->
+                (0 until group.length).mapNotNull { index ->
+                    val format = group.getTrackFormat(index)
+                    if (group.isTrackSupported(index) && min(format.width, format.height) > 0)
+                        Triple(group, index, format) else null
+                }
             }
-            val pick = candidates.filter { DashManifest.quality(it.third.width, it.third.height) <= height }
-                .maxByOrNull { DashManifest.quality(it.third.width, it.third.height) * 10 + (if (it.first.isSelected) 1 else 0) }
-                ?: candidates.minByOrNull { DashManifest.quality(it.third.width, it.third.height) }
+            val sizes = candidates.map { DashManifest.quality(it.third.width, it.third.height) }
+            val target = if (height in sizes) height else sizes.filter { it < height }.maxOrNull() ?: sizes.minOrNull()
+            val pick = candidates.filter { DashManifest.quality(it.third.width, it.third.height) == target }
+                .maxWithOrNull(compareBy<Triple<Tracks.Group, Int, Format>> {
+                    it.third.frameRate.takeIf { rate -> rate > 0 } ?: 30f
+                }.thenBy { min(it.third.width, it.third.height) }.thenBy { it.first.isSelected }.thenBy { it.third.bitrate })
             if (pick != null) params.addOverride(TrackSelectionOverride(pick.first.mediaTrackGroup, pick.second))
         }
-        trackSelector.setParameters(params)
-        if (remember && settings.current.rememberQuality) scope.launch { settings.set(K.lastQuality, height) }
+        // A selector change itself triggers onTracksChanged. Avoid reselecting the same track.
+        val updated = params.build()
+        if (updated != trackSelector.parameters) trackSelector.parameters = updated
     }
 
     fun selectAudio(id: String) {
