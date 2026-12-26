@@ -1,4 +1,4 @@
-name: BBM 2.10 source snapshot
+name: BBM 2.0.7 source snapshot
 on:
   push:
     branches: [inspect-2100]
@@ -12,10 +12,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          ref: bc8e1d7d1303a64054bf49e403cc356fda396e35
+          ref: 530783b325cf31aca8dc6ba85f5105ba39144ee3
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: sources-2100
+          name: sources-207
           retention-days: 1
           path: |
             app/src/**/*.kt
