@@ -191,10 +191,20 @@ class YouTubeRepository {
         PagedResult(more.items.mapNotNull(::mapItem), more.nextPage)
     }
 
-    /** Latest uploads of a channel from its RSS feed: one light request per channel. */
+    /**
+     * Latest uploads of a channel from its RSS feed: one light request per channel. YouTube's feeds fail now and
+     * then, with a page that holds no videos: that is no answer, so it is asked again, and at last the channel's
+     * own page is read, whose dates are only roughly known.
+     */
     suspend fun channelFeed(channelUrl: String): List<VideoItem> = io {
-        val info = FeedInfo.getInfo(yt, channelUrl)
-        info.relatedItems.filterIsInstance<StreamInfoItem>().mapNotNull(::mapStream)
+        for (pause in longArrayOf(0, 300, 900)) {
+            kotlinx.coroutines.delay(pause)
+            val info = try { FeedInfo.getInfo(yt, channelUrl) } catch (e: org.schabi.newpipe.extractor.exceptions.ExtractionException) { continue }
+            val videos = info.relatedItems.filterIsInstance<StreamInfoItem>().mapNotNull(::mapStream)
+            if (videos.isNotEmpty() || info.id.orEmpty().substringAfterLast(':').isNotBlank()) return@io videos
+        }
+        val tab = ChannelInfo.getInfo(yt, channelUrl).tabs.firstOrNull { it.contentFilters.firstOrNull() == ChannelTabs.VIDEOS } ?: return@io emptyList()
+        ChannelTabInfo.getInfo(yt, tab).relatedItems.filterIsInstance<StreamInfoItem>().take(15).mapNotNull(::mapStream).filter { it.uploadedAt != null }
     }
 
     fun knownAvatar(channelUrl: String): String? = channelAvatarCache[channelUrl]

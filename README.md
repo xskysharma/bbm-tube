@@ -29,6 +29,7 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 - **A new Downloads page.** One strip shows what videos and audio take beside the free space, and the filter shows how many there are of each.
 - **Backup beside the QR code.** Save your channels or everything in one file, bring them in from YouTube, NewPipe, FreeTube or OPML, and let the app back up by itself. The code itself is rounder, with the logo in the middle.
 - **Smoother glass on Windows and Linux.** The light behind the glass is drawn once instead of for every frame, and changing a setting no longer restarts the decoder of the playing video.
+- **No missing uploads on Android.** When YouTube's channel feed fails for a moment, the app asks again and then reads the channel's own page, so Subscriptions stays complete.
 - **Help when YouTube asks "not a bot".** The player now says why it happens, offers **Sign in** beside **Retry**, and tries once more when you change network.
 - **A safer Android TV app.** Settings stays in the top bar at every interface size, the remote returns to the video you played in channels and playlists, and a TV without a file picker no longer closes the app.
 - **A freeze report on Windows and Linux.** If the window ever stops answering, **Settings → About** can copy what the app was doing. Nothing is sent by itself.

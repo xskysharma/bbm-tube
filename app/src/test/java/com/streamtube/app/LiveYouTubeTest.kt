@@ -84,6 +84,8 @@ class LiveYouTubeTest {
         val feed = c.youtube.channelFeed(ch.url)
         assertTrue("rss ${feed.size}", feed.size >= 5)
         assertTrue(feed.all { (it.uploadedAt ?: 0) > 0 })
+        // YouTube's feeds fail now and then; channels with new videos must not look empty for it.
+        for (n in 1..5) assertTrue("feed again, $n", c.youtube.channelFeed(ch.url).size >= 5)
     }
 
     @Test fun playlist() = runBlocking {
