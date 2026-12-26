@@ -106,7 +106,9 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     val repo: String get() = cleanRepo(BuildConfig.UPDATE_REPO).orEmpty()
     private val busy get() = _state.value.let { it is UpdateState.Checking || it is UpdateState.Downloading || it is UpdateState.Installing }
 
-    fun showDialog(on: Boolean) { _dialog.value = on }
+    private val _explicit = MutableStateFlow(false)
+    val explicit = _explicit.asStateFlow()
+    fun showDialog(on: Boolean) { _explicit.value = on; _dialog.value = on }
 
     /** "Later" is an answer: the card comes back tomorrow, or with the next version. */
     fun later() {
@@ -180,7 +182,11 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
                 !manual && s.updateFetch != "ask" -> { fetch(found, wifiOnly = s.updateFetch == "wifi"); return }
                 else -> { _state.value = UpdateState.Available(found); notices.update(found.version, ready = false) }
             }
-            if (manual || !putOff(found.version)) _dialog.value = true
+            if (manual) showDialog(true)
+            else if (!putOff(found.version) && before.about?.version != found.version && settings.current.noticeUpdates) {
+                _explicit.value = false
+                _dialog.value = true
+            }
         } catch (e: CancellationException) {
             if (_state.value is UpdateState.Checking) _state.value = before
             throw e
@@ -192,14 +198,37 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     /** Starts the download, or goes on with it, and leaves the user to what they were doing. */
     fun fetch(release: AppRelease, wifiOnly: Boolean = false) {
         if (busy && _state.value !is UpdateState.Checking) return
-        _state.value = UpdateState.Downloading(release, have(release))
+        _state.value = UpdateState.Downloading(release, 0f, waiting = true)
         _dialog.value = false
         val work = OneTimeWorkRequestBuilder<UpdateWorker>()
             .setInputData(workDataOf("version" to release.version, "name" to release.apkName, "url" to release.apkUrl, "size" to release.apkSize, "sha" to release.sha256))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.LINEAR, 15, TimeUnit.SECONDS)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, work)
+        val manager = WorkManager.getInstance(context)
+        val operation = manager.enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, work)
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { operation.result.get() }
+                val terminal = manager.getWorkInfosForUniqueWorkFlow(WORK).first { list ->
+                    list.none { it.id == work.id && !it.state.isFinished }
+                }.firstOrNull { it.id == work.id }
+                val current = state.value as? UpdateState.Downloading ?: return@launch
+                if (current.release.sha256 == release.sha256 && !atWork()) {
+                    if (terminal?.state == androidx.work.WorkInfo.State.FAILED) {
+                        _state.compareAndSet(current, UpdateState.Error("Could not start the download. Try again.", release))
+                    } else if (terminal?.state == androidx.work.WorkInfo.State.CANCELLED) {
+                        _state.compareAndSet(current, UpdateState.Available(release))
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val current = state.value as? UpdateState.Downloading ?: return@launch
+                if (current.release.sha256 == release.sha256)
+                    _state.compareAndSet(current, UpdateState.Error("Couldn't schedule the download. Try again.", release))
+            }
+        }
     }
 
     /** Stops the download; what is here stays for the next time. */
@@ -226,12 +255,20 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
                 var shown = -1
                 pull(Http.mediaClient, release.apkUrl, release.apkSize, release.sha256, part(release), stopped) { got ->
                     val pct = (got * 100 / release.apkSize).toInt()
-                    if (pct != shown) { shown = pct; _state.value = UpdateState.Downloading(release, pct / 100f); onProgress(pct / 100f) }
+                    if (pct != shown) {
+                        if (stopped()) throw CancellationException("paused")
+                        shown = pct
+                        _state.value = UpdateState.Downloading(release, pct / 100f)
+                        onProgress(pct / 100f)
+                    }
                 }
+                if (stopped()) throw CancellationException("paused")
                 verify(part(release))
+                if (stopped()) throw CancellationException("paused")
                 if (!part(release).renameTo(done(release))) error("The update couldn't be saved")
             }
         }
+        if (stopped()) throw CancellationException("paused")
         _state.value = UpdateState.Ready(release)
         notices.update(release.version, ready = true)
     }
@@ -369,6 +406,8 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
          * the checksum [sha]. An [IOException] means the connection, and the next try goes on; anything else is final.
          */
         internal suspend fun pull(client: OkHttpClient, url: String, size: Long, sha: String, part: File, stopped: () -> Boolean, onProgress: suspend (Long) -> Unit) {
+            require(size in 1..MAX_SIZE) { "Invalid update size" }
+            if (stopped()) throw CancellationException("paused")
             if (part.length() > size) part.delete()
             var have = part.length()
             var digest = MessageDigest.getInstance("SHA-256").apply { if (have > 0) eat(part) }
@@ -522,14 +561,16 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     }
 
     private suspend fun show(r: AppRelease, p: Float) {
-        val pct = (p * 100).toInt()
+        val pct = (p * 100 + 0.5f).toInt().coerceIn(0, 100)
         val open = PendingIntent.getActivity(applicationContext, 78, Intent(Intent.ACTION_VIEW, Uri.parse(Notices.CENTRE), applicationContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(applicationContext, Notices.PROGRESS).setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Getting BBM-Tube ${r.version}").setContentText("$pct% of ${r.apkSize / 1_048_576} MB")
+            .setContentTitle(if (pct == 100) "Verifying BBM-Tube ${r.version}" else "Downloading BBM-Tube ${r.version}")
+            .setContentText("$pct%  ·  ${r.apkSize * pct / 100 / 1_048_576} of ${r.apkSize / 1_048_576} MB")
+            .setProgress(100, pct, pct == 0).setShowWhen(false)
             .setStyle(NotificationCompat.ProgressStyle().setProgress(pct).setProgressIndeterminate(pct == 0))
             .setShortCriticalText("$pct%").setRequestPromotedOngoing(true).setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setContentIntent(open)
-            .addAction(0, "Stop", WorkManager.getInstance(applicationContext).createCancelPendingIntent(id)).build()
+            .addAction(0, "Pause", WorkManager.getInstance(applicationContext).createCancelPendingIntent(id)).build()
         // Android may refuse a visible job that starts from the background; the download then runs without one.
         runCatching {
             setForeground(if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(4321, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else ForegroundInfo(4321, n))
