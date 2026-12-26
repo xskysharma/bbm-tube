@@ -7,6 +7,8 @@ import com.streamtube.app.ui.components.beadAccent
 import com.streamtube.app.ui.components.beadInk
 import com.streamtube.app.ui.components.liquidBase
 import com.streamtube.app.ui.components.liquidTint
+import com.streamtube.app.ui.screens.watch.VideoGlassBase
+import com.streamtube.app.ui.screens.watch.videoTint
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -40,6 +42,15 @@ class GlassTest {
                 val veil = (if (dark) Color.White else Color.Black).copy(alpha = beadInk()).compositeOver(ground)
                 check("$look dark=$dark chosen $accent", ink, accent.copy(alpha = beadAccent(dark) / 2).compositeOver(veil))
             }
+        }
+    }
+
+    /** The player's glass over a white picture: icons at 3:1, writing at 4.5:1. */
+    @Test fun videoGlassKeepsItsContrast() {
+        for (look in listOf("clear", "balanced", "solid")) for (writing in listOf(true, false)) {
+            val ground = VideoGlassBase.copy(alpha = videoTint(look, writing)).compositeOver(Color.White)
+            val c = GlassLook.contrast(Color.White, ground)
+            assertTrue("$look writing=$writing: $c", c >= if (writing) 4.5f else 3f)
         }
     }
 

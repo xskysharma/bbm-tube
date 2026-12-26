@@ -726,11 +726,15 @@ private fun aboutItems(s: AppSettings, e: SettingsEnv): List<PrefItem> = listOf(
         "Download new versions", listOf("Ask me first", "By themselves on Wi-Fi", "By themselves on any network"), listOf("ask", "wifi", "any").indexOf(s.updateFetch).coerceAtLeast(0),
         description = "The download runs in the background. Installing always waits for your tap.", enabled = s.checkUpdates, icon = Icons.Outlined.Download,
     ) { e.set(K.updateFetch, listOf("ask", "wifi", "any")[it]) },
-    PrefItem.Action("Share the last crash report", if (com.streamtube.app.CrashLog.read(e.context) == null) "The app hasn't crashed" else "Only you see it until you share it", Icons.Outlined.BugReport) {
-        val report = com.streamtube.app.CrashLog.read(e.context)
-        if (report == null) e.actions.toast("There is no crash to report") else {
-            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "BBM-Tube crash report").putExtra(Intent.EXTRA_TEXT, report)
-            e.context.showChooser(Intent.createChooser(send, "Share crash report"))
+    PrefItem.Action("Share a crash or freeze report", "What the app was doing the last time it closed or stopped answering. Only you see it until you share it", Icons.Outlined.BugReport) {
+        e.scope.launch {
+            val report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                listOfNotNull(com.streamtube.app.CrashLog.freeze(e.context), com.streamtube.app.CrashLog.read(e.context)).joinToString("\n\n").ifEmpty { null }
+            }
+            if (report == null) e.actions.toast("No crash and no freeze has been noted") else {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "BBM-Tube report").putExtra(Intent.EXTRA_TEXT, report)
+                e.context.showChooser(Intent.createChooser(send, "Share report"))
+            }
         }
     },
     PrefItem.Group(e.context.getString(R.string.settings_group_built_with)),

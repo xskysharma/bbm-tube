@@ -203,7 +203,9 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
         val taps = remember { MediaTapGate() }
-        var sharing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        var sharing by remember { mutableStateOf(false) }
+        // Some share menus never say that they were left.
+        androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { sharing = false; onPauseOrDispose { } }
         val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { sharing = false }
         fun blocked() = sharing || downloadFor != null || !taps.accept(android.os.SystemClock.elapsedRealtime())
         val actions = remember(nav) {
@@ -271,6 +273,12 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         sharing = false
                         toast("Could not open the share menu")
                     }
+                }
+                override fun copyMoment(video: VideoItem, atMs: Long?) {
+                    if (blocked()) return
+                    val link = VideoLink.of(video.id, atMs)
+                    context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Link", link))
+                    toast(if (atMs != null && atMs >= 1000) "Link at ${com.streamtube.app.util.Format.position(atMs)} copied" else "Link copied", "Share") { share(video.title, link) }
                 }
                 override fun shareVideo(video: VideoItem, atMs: Long?) { if (!blocked()) shareFor = video to atMs }
                 override fun setUpLinks() { settingLinks = true }
@@ -454,6 +462,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 val d = dest ?: return@LaunchedEffect
                 tabs.firstOrNull { d.hasRoute(it.route::class) }?.let { activeTab = it.route::class.qualifiedName }
             }
+            // Another page or a video takes the bar's pane away with it.
+            LaunchedEffect(dest?.id, sheet.progress.targetValue > 0.5f) { flyout = null }
             val currentTab = activeTab ?: start::class.qualifiedName
 
             // Only a black strip lies behind the bar over Shorts, and no bar lies over other pages: nothing to look through there.

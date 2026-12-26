@@ -315,7 +315,13 @@ class MainActivity : ComponentActivity(), ActivityHooks {
         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
+    private var pipTold: List<Any?>? = null
+
     private fun updatePipParams() {
+        // Android is asked several times for one set of these, so only when something in it has changed.
+        val now = listOf(container.player.state.value.aspectRatio, container.player.player.isPlaying, pipSourceRect?.let { android.graphics.Rect(it) }, pipAllowed(), container.floating.ready)
+        if (now == pipTold) return
+        pipTold = now
         runCatching { setPictureInPictureParams(pipParams()) }
     }
 

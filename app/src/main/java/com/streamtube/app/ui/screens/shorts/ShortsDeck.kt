@@ -127,6 +127,9 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
     val player: ExoPlayer = ExoPlayer.Builder(c.context)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
+        // A Short that is swiped away must not hold up the next one.
+        .setReleaseTimeoutMs(200)
+        .setDetachSurfaceTimeoutMs(1_000)
         // Three of these exist at once: enough for a smooth start, without filling the memory.
         .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(8_000, 20_000, 500, 1_500).setTargetBufferBytes(16 * 1024 * 1024).setPrioritizeTimeOverSizeThresholds(false).build())
         .build()
@@ -199,10 +202,16 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
     fun repeats(on: Boolean) { player.repeatMode = if (on) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
 
     // ExoPlayer may only be touched on the main thread, whatever thread a fetch resumed on.
-    private suspend fun load(d: VideoDetails, atMs: Long) = withContext(Dispatchers.Main.immediate) {
+    private suspend fun load(d: VideoDetails, atMs: Long) {
+        // Writing and reading the list of streams takes a few frames' time.
+        val source = withContext(Dispatchers.Default) { MediaSources.build(d, audioOnly = false) }
+        place(d, source, atMs)
+    }
+
+    private suspend fun place(d: VideoDetails, source: androidx.media3.exoplayer.source.MediaSource, atMs: Long) = withContext(Dispatchers.Main.immediate) {
         if (released) return@withContext
         details = d
-        player.setMediaSource(MediaSources.build(d, audioOnly = false), atMs)
+        player.setMediaSource(source, atMs)
         player.prepare()
         loaded = true
     }

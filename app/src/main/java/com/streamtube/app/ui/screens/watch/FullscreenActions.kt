@@ -59,7 +59,7 @@ fun FullscreenActions(vm: WatchViewModel, state: PlayerState, onComments: () -> 
     val liked = rating == Rating.Liked
     val disliked = rating == Rating.Disliked
     Row(
-        Modifier.height(36.dp).videoGlass(RoundedCornerShape(18.dp)).horizontalScroll(rememberScrollState()).padding(horizontal = 3.dp),
+        Modifier.height(32.dp).videoGlass(RoundedCornerShape(16.dp), writing = true).horizontalScroll(rememberScrollState()).padding(horizontal = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         val likes = (d?.likeCount?.takeIf { it >= 0 } ?: votes?.likes)?.takeIf { it >= 0 }
@@ -85,11 +85,11 @@ private fun FsButton(icon: ImageVector, label: String, selected: Boolean = false
     val number = label.takeIf { it.firstOrNull()?.isDigit() == true }?.substringBefore(' ')?.takeIf { it != "0" }
         ?.let { n -> if (n.any(Char::isLetter)) n else n.filter(Char::isDigit).toLongOrNull()?.let { Format.compact(LocalResources.current, it) } ?: n }
     Row(
-        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(bg).clickable(onClick = onClick)
+        Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(bg).clickable(onClick = onClick)
             .semantics { contentDescription = label }.padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = fg, modifier = Modifier.size(19.dp).graphicsLayer { if (mirrorIcon) scaleX = -1f })
+        Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp).graphicsLayer { if (mirrorIcon) scaleX = -1f })
         if (number != null) Text(number, Modifier.padding(start = 6.dp).clearAndSetSemantics { }, color = fg, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
     }
 }

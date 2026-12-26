@@ -369,58 +369,57 @@ private fun StorageCard(all: List<DownloadEntity>, speeds: List<Long>) {
             .faceted(RoundedCornerShape(28.dp))
             .padding(16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            com.streamtube.app.ui.components.WovenIcon(com.streamtube.app.R.drawable.woven_downloads, 50.dp)
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(Format.bytes(video + audio), fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, maxLines = 1)
-                Text(if (count == 1) "1 file on this device" else "$count files on this device", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            }
-        }
-        AnimatedVisibility(speeds.any { it > 0 }) {
-            Column(Modifier.padding(top = 16.dp)) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(Format.bytes(speeds.lastOrNull() ?: 0L) + "/s", style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Text("Fastest " + Format.bytes(speeds.maxOrNull() ?: 0L) + "/s", style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Spacer(Modifier.height(8.dp))
-                SpeedGraph(speeds, glow, Modifier.fillMaxWidth().height(54.dp))
-            }
-        }
-        Spacer(Modifier.height(16.dp))
         val whole = (video + audio + (free ?: 0L)).coerceAtLeast(1L).toFloat()
         val a by animateFloatAsState(video / whole, spring(stiffness = 120f), label = "videos")
         val b by animateFloatAsState(audio / whole, spring(stiffness = 120f), label = "audio")
         val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-        Canvas(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(track)) {
-            val x = size.width * a
-            drawRect(Brush.horizontalGradient(listOf(accent, accent.copy(alpha = 0.75f)), 0f, x.coerceAtLeast(1f)), Offset.Zero, Size(x, size.height))
-            drawRect(second, Offset(x, 0f), Size(size.width * b, size.height))
+        val speed = speeds.lastOrNull() ?: 0L
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(66.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val w = 7.dp.toPx()
+                    val at = Offset(w / 2, w / 2)
+                    val ring = Size(size.width - w, size.height - w)
+                    drawArc(track, 0f, 360f, false, at, ring, style = Stroke(w))
+                    // A file or two still shows as a dot.
+                    if (video > 0) drawArc(accent, -90f, (360f * a).coerceAtLeast(3f), false, at, ring, style = Stroke(w, cap = StrokeCap.Round))
+                    if (audio > 0) drawArc(second, -90f + 360f * a, (360f * b).coerceAtLeast(3f), false, at, ring, style = Stroke(w, cap = StrokeCap.Round))
+                }
+                Icon(Icons.Outlined.Download, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
+            }
+            Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(Format.bytes(video + audio), fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp, maxLines = 1)
+                    free?.takeIf { it > 0 }?.let { Text("${Format.bytes(it)} free", Modifier.padding(start = 8.dp, bottom = 2.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Legend(accent, "Videos", Format.bytes(video))
+                    if (audio > 0) Legend(second, "Audio", Format.bytes(audio))
+                }
+            }
         }
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Legend(accent, "Videos", Format.bytes(video), Modifier.weight(1f))
-            Legend(second, "Audio", Format.bytes(audio), Modifier.weight(1f))
-            Legend(track, "Free", free?.let { Format.bytes(it) } ?: "—", Modifier.weight(1f))
+        AnimatedVisibility(speeds.any { it > 0 }) {
+            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(Format.bytes(speed) + "/s", Modifier.width(92.dp), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, maxLines = 1)
+                SpeedGraph(speeds, glow, Modifier.weight(1f).height(34.dp))
+            }
         }
-        Spacer(Modifier.height(14.dp))
-        val place by produceState("Checking folder…", s.dlFolder, s.dlPublicFolder) {
+        val place by produceState("Checking folder\u2026", s.dlFolder, s.dlPublicFolder) {
             value = when {
                 s.dlFolder.isNotEmpty() -> withContext(Dispatchers.IO) {
                     runCatching { Folders.name(context, s.dlFolder) }.getOrNull() ?: "Folder unavailable"
                 }
-                s.dlPublicFolder -> "Download › BBM-Tube"
+                s.dlPublicFolder -> "Download \u203a BBM-Tube"
                 else -> "BBM-Tube's own folder"
             }
         }
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)).faceted(RoundedCornerShape(16.dp)).clickable(onClick = pickFolder).padding(horizontal = 14.dp, vertical = 12.dp),
+            Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = pickFolder).heightIn(min = 44.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Outlined.FolderOpen, null, Modifier.size(20.dp), tint = accent)
-            Spacer(Modifier.width(12.dp))
-            Text(place, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text("Change", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(place, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
+            Text("Change", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -452,13 +451,9 @@ private fun SpeedGraph(speeds: List<Long>, glow: List<Color>, modifier: Modifier
 }
 
 @Composable
-private fun Legend(color: Color, label: String, value: String, modifier: Modifier) = Column(modifier) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-        Spacer(Modifier.width(6.dp))
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-    }
-    Text(value, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun Legend(color: Color, label: String, value: String) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+    Text("$label $value", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
 }
 
 @Composable

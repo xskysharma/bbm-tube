@@ -2,10 +2,10 @@
   <img src="desktop/assets/logo.png" width="108" alt="BBM-Tube red stitched play logo">
 </p>
 <h1 align="center">BBM-Tube</h1>
-<p align="center"><strong>Version 2.0.7</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
+<p align="center"><strong>Version 2.0.9</strong> &nbsp; · &nbsp; Android &nbsp; / &nbsp; Android TV &nbsp; / &nbsp; Windows &nbsp; / &nbsp; Linux<br>
 Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</strong></a> &nbsp; · &nbsp; <a href="https://x.com/xskysharma">X (Twitter)</a></p>
 
-<p align="center"><a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.7/BBM-Tube-2.0.7.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.7/BBM-Tube-Android-TV-2.0.7.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.7/BBM-Tube-Setup-2.0.7.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/tag/v2.0.7"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
+<p align="center"><a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/BBM-Tube-2.0.9.apk"><strong>Android</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/BBM-Tube-Android-TV-2.0.9.apk"><strong>Android TV</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/BBM-Tube-Setup-2.0.9.exe"><strong>Windows</strong></a> &nbsp; · &nbsp; <a href="https://github.com/xskysharma/bbm-tube/releases/tag/v2.0.9"><strong>Linux</strong></a> &nbsp; · &nbsp; <a href="BUILD.md">Build from source</a></p>
 
 ## About BBM-Tube
 
@@ -17,32 +17,31 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 <tr><td colspan="2" align="center"><strong>Android TV</strong><br><br><img src="docs/images/tv-settings.webp" width="100%" alt="Settings of the Android TV app, with the side menu and the choices for fitting the TV"></td></tr>
 </table>
 
-## What's new in 2.0.7
+## What's new in 2.0.9
 
-- **A new look for every app.** Clear glass, larger controls and calmer colours on phones, tablets, TVs, Windows and Linux. Your accent colour marks what is chosen or switched on, and text stays easy to read over any picture.
-- **A full-size glass bar on your phone.** Home, Shorts, Subscriptions and You stand in one capsule, with Search and a new microphone beside them. On Android 13 and later the glass bends the picture at its edges.
-- **Hold for more.** Hold Subscriptions for the channels with the newest videos, or You for History, Watch later and Downloads. A pane of glass springs out of the bar.
-- **A slimmer player.** The buttons share one pane of glass and the timeline another, so more of the video shows.
-- **Share this very moment.** Share a video from where you are now, or from the beginning. You can move the time by a second before you copy or send the link.
-- **YouTube links open here.** **Settings → General → Open YouTube links here** takes you through Android's own switches. Links start at the time they name. On Windows and Linux, paste a link into the window.
-- **Notifications you can trust.** Settings now tells you when no bell is on, when Android blocks a kind, or when the phone stops the app in the background. **Look now** checks your channels at once, and failed checks are tried again.
-- **Smoother, with less battery and memory.** The player opens without rebuilding the page, blur runs only where you can see it, and live chat and video decoders rest while the app is out of sight.
-- **Fixes.** A bell or subscription made from an @name page now works, bells are part of the backup, and the update check on Windows and Linux tries again before it gives up.
+- **No more frozen picture.** A video that loses its connection reconnects by itself after ten seconds, and fetches new addresses if that is not enough. High-quality videos keep much more ready ahead, and a small ring shows whenever the player waits.
+- **A small, clear player.** Five beads of clear glass replace the large pane, and the timeline is a thin strip. The video stays bright and sharp behind them.
+- **Copy this moment.** One tap on the link button copies the video with the current time. Open the link in another app or on another device and it starts right there.
+- **A calmer download panel.** Three good answers first, each with its size, and every other quality one tap away. Options fold out when you want them.
+- **A better download manager.** A ring shows how much space videos and audio take, with the speed and the folder below it.
+- **Android TV that follows your remote.** Hold Left or Right to move along the timeline and let go to jump. Shorts, Up next, chapters and captions can all be reached, and **Now playing** brings you back to the video.
+- **Lighter on battery and memory.** Nothing is blurred over a moving picture any more, and slow work has left the thread that draws the screen.
+- **Reports you control.** **Settings** can share what the app was doing the last time it crashed or stopped answering. Nothing is sent by itself.
 
 ## Move your subscriptions
 
 Connect both devices to the same trusted Wi-Fi. Open the QR button at the top, show the code on the TV and scan it with your phone. Choose which way to copy channels, or merge both lists. Existing subscriptions stay in place. Keep the pairing code private.
 
-## Get BBM-Tube 2.0.7
+## Get BBM-Tube 2.0.9
 
 | Download | Best for |
 | --- | --- |
-| [Android APK](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.7/BBM-Tube-2.0.7.apk) | Phones, foldables and tablets with Android 8 or later |
-| [Android TV APK](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.7/BBM-Tube-Android-TV-2.0.7.apk) | Android TV and Google TV with Android 8 or later |
-| [Windows installer](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.7/BBM-Tube-Setup-2.0.7.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
-| [Windows portable, x64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.7/BBM-Tube-2.0.7-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.7/BBM-Tube-2.0.7-Windows-ARM64-portable.zip) | Running without installing |
-| [Linux DEB](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.7/bbm-tube_2.0.7_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
-| [Linux AppImage](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.7/BBM-Tube-2.0.7-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
+| [Android APK](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/BBM-Tube-2.0.9.apk) | Phones, foldables and tablets with Android 8 or later |
+| [Android TV APK](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/BBM-Tube-Android-TV-2.0.9.apk) | Android TV and Google TV with Android 8 or later |
+| [Windows installer](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/BBM-Tube-Setup-2.0.9.exe) | Windows 10 and 11, 64-bit Intel, AMD or Snapdragon (ARM64) |
+| [Windows portable, x64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/BBM-Tube-2.0.9-Windows-x64-portable.zip) · [ARM64](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/BBM-Tube-2.0.9-Windows-ARM64-portable.zip) | Running without installing |
+| [Linux DEB](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/bbm-tube_2.0.9_amd64.deb) | Ubuntu 22.04 or later, Zorin OS, Linux Mint and Debian 12 or later |
+| [Linux AppImage](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/BBM-Tube-2.0.9-x86_64.AppImage) | Fedora, Arch, openSUSE and others. Make the file executable before opening it. |
 
 **Upgrading Android from an earlier version?** Install the package for the same device type over the existing app. Back up your library in Settings before switching devices.
 
@@ -63,7 +62,7 @@ Connect both devices to the same trusted Wi-Fi. Open the QR button at the top, s
 
 ## Trust and compatibility
 
-Compare your file's SHA-256 hash with [the published checksums](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.7/SHA256SUMS.txt). [SECURITY.md](SECURITY.md) shows how. The Windows installer has no paid publisher certificate, so SmartScreen may warn about an unknown publisher. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
+Compare your file's SHA-256 hash with [the published checksums](https://github.com/xskysharma/bbm-tube/releases/download/v2.0.9/SHA256SUMS.txt). [SECURITY.md](SECURITY.md) shows how. The Windows installer has no paid publisher certificate, so SmartScreen may warn about an unknown publisher. Only save media you have permission to download. Which streams and qualities are available depends on YouTube, your connection and your device.
 
 ## Credits
 

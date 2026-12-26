@@ -38,6 +38,8 @@ interface AppActions {
     fun download(video: VideoItem)
     fun share(title: String, url: String)
     /** Asks whether the link starts at [atMs], where the video is now, or at its beginning. */
+    /** Copies the address of this very moment, with Share one tap away. */
+    fun copyMoment(video: VideoItem, atMs: Long?) {}
     fun shareVideo(video: VideoItem, atMs: Long?) = share(video.title, video.url)
     /** Shows how to make Android open YouTube links here. */
     fun setUpLinks() {}

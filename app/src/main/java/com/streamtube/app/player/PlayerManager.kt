@@ -162,9 +162,11 @@ class PlayerManager(
         .setTrackSelector(trackSelector)
         .setLoadControl(
             DefaultLoadControl.Builder()
-                // Starts after under a second of video, then reads well ahead; the last 20 s stay in memory for rewinds.
+                // Starts after under a second of video, then reads well ahead.
+                // What was watched counts against the same memory: 20 s of it left a 4K video next to nothing ahead,
+                // and the picture stood still at every hiccup. Rewinds come from the cache on disk instead.
                 .setBufferDurationsMs(30_000, 90_000, 750, 1_500)
-                .setBackBuffer(if (context.isTelevision()) 8_000 else 20_000, true)
+                .setBackBuffer(if (context.isTelevision()) 2_000 else 4_000, true)
                 // The buffer is part of the app's own memory, which a small TV box has little of:
                 // filling it leaves Android tidying up memory in the middle of the picture.
                 .setTargetBufferBytes((Runtime.getRuntime().maxMemory() / 4).coerceIn(24L shl 20, 112L shl 20).toInt())
@@ -175,6 +177,8 @@ class PlayerManager(
         .setWakeMode(C.WAKE_MODE_NETWORK)
         .setSeekBackIncrementMs(10_000)
         .setSeekForwardIncrementMs(10_000)
+        // The caller, which is the screen, waits for these.
+        .setDetachSurfaceTimeoutMs(1_000)
         .build()
 
     /** Pictures a second of the video that is playing; 0 while there is none or it is unknown. */
@@ -200,6 +204,11 @@ class PlayerManager(
     /** The video whose quality was picked by hand: that stays as it is. */
     private var pickedFor: String? = null
     private var loadJob: Job? = null
+    /** New addresses are on their way after an error: Play then only says that it should go on. */
+    private var recovery: Job? = null
+    /** Looks after a video that waits and waits. */
+    private var waiting: Job? = null
+    private var reconnected = false
     /** Counts loads, so a slow answer for a video that was left can't replace the one playing now. */
     private var loadId = 0
     private var tickJob: Job? = null
@@ -248,6 +257,7 @@ class PlayerManager(
                 // Waiting in the middle of a video, and not because of a seek.
                 if (playbackState == Player.STATE_BUFFERING && wasReady && player.playWhenReady && android.os.SystemClock.elapsedRealtime() - lastSeek > 5_000 && smooth.stalled(android.os.SystemClock.elapsedRealtime())) stepDown("the connection")
                 wasReady = playbackState == Player.STATE_READY
+                watchWaiting()
                 _state.update {
                     it.copy(buffering = playbackState == Player.STATE_BUFFERING, ended = playbackState == Player.STATE_ENDED)
                 }
@@ -265,6 +275,8 @@ class PlayerManager(
                 if (playbackState == Player.STATE_ENDED) onEnded()
                 updateProgress()
             }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = watchWaiting()
 
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
                 // Each time round a loop skips its segments again.
@@ -412,6 +424,7 @@ class PlayerManager(
         savePosition()
         finishReport()
         loadJob?.cancel()
+        recovery?.cancel(); waiting?.cancel()
         loadId++
         com.streamtube.app.data.net.NetworkOptions.detour(false)
         skippedThisView = mutableSetOf()
@@ -467,6 +480,7 @@ class PlayerManager(
         // A retry of the same video goes on with the same report.
         if (video.id != _state.value.current?.id) finishReport()
         loadJob?.cancel()
+        recovery?.cancel(); waiting?.cancel()
         loadId++
         com.streamtube.app.data.net.NetworkOptions.detour(false)
         skippedThisView = mutableSetOf()
@@ -504,7 +518,7 @@ class PlayerManager(
                     ?: if (s.resumePlayback && !details.isLive) library.resumePosition(details.id).takeIf {
                         it > 5_000 && (details.durationSec == 0L || it < details.durationSec * 1000 - 15_000)
                     } ?: 0L else 0L
-                prepare(details, start)
+                prepare(details, start, ready = sourceOf(details))
                 applySpeed(details)
                 sbJob?.join()
             } catch (e: Exception) {
@@ -577,8 +591,16 @@ class PlayerManager(
         channelAvatar = d.channelAvatar ?: v.channelAvatar,
     )
 
-    private fun prepare(details: VideoDetails, startMs: Long, play: Boolean = true) {
-        val source = MediaSources.build(details, _state.value.audioOnly, liveHls)
+    /** The list of streams takes a few frames' time to write and read: not on the thread that draws. */
+    private suspend fun sourceOf(details: VideoDetails): Pair<Boolean, androidx.media3.exoplayer.source.MediaSource> {
+        val soundOnly = _state.value.audioOnly
+        val hls = liveHls
+        return soundOnly to kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { MediaSources.build(details, soundOnly, hls) }
+    }
+
+    private fun prepare(details: VideoDetails, startMs: Long, play: Boolean = true, ready: Pair<Boolean, androidx.media3.exoplayer.source.MediaSource>? = null) {
+        // Sound only may have been switched meanwhile.
+        val source = ready?.takeIf { it.first == _state.value.audioOnly }?.second ?: MediaSources.build(details, _state.value.audioOnly, liveHls)
         // A live stream starts at its newest moment, not hours back at the start of what is kept.
         if (details.isLive && startMs <= 0) player.setMediaSource(source) else player.setMediaSource(source, startMs)
         applyRepeat()
@@ -615,6 +637,61 @@ class PlayerManager(
         }
     }
 
+    /**
+     * A connection can die without a word, and the picture then stands still for a minute until something
+     * notices. When a video waits and nothing at all arrives for 10 s it connects anew, and when that
+     * doesn't help either it gets fresh addresses.
+     */
+    private fun watchWaiting() {
+        val state = player.playbackState
+        if (state == Player.STATE_READY) reconnected = false
+        if (state != Player.STATE_BUFFERING || !player.playWhenReady || _state.value.offline) { waiting?.cancel(); waiting = null; return }
+        if (waiting?.isActive == true) return
+        waiting = scope.launch {
+            var had = player.bufferedPosition
+            var still = 0
+            while (still < 10) {
+                kotlinx.coroutines.delay(2_000)
+                val has = player.bufferedPosition
+                still = if (has == had) still + 2 else 0
+                had = has
+            }
+            waiting = null
+            // Each way out passes through another state, which starts this watch anew.
+            if (!reconnected) { reconnected = true; player.stop(); player.prepare() }
+            else recover(java.io.IOException("Nothing arrives"))
+        }
+    }
+
+    /** Fetches new addresses for the video that plays and goes on where it was. */
+    private fun recover(why: Exception, engineFirst: Boolean = false, atStart: Boolean = false) {
+        val d = _state.value.details ?: return
+        if (recovery?.isActive == true) return
+        if (recoveries >= MAX_RECOVERIES) { _state.update { it.copy(error = friendlyError(why), loading = false) }; return }
+        recoveries++
+        val pos = if (atStart) 0L else player.currentPosition
+        val id = loadId
+        _state.update { it.copy(loading = true, error = null) }
+        waiting?.cancel()
+        recovery = scope.launch {
+            try {
+                val fresh = kotlinx.coroutines.withTimeoutOrNull(60_000) {
+                    if (engineFirst) fromEngine(d.id)?.copy(storyboards = d.storyboards, related = d.related, chapters = d.chapters) else fetch(d.id, forceRefresh = true)
+                } ?: throw why
+                if (loadId != id) return@launch
+                val source = sourceOf(fresh)
+                if (loadId != id) return@launch
+                _state.update { it.copy(details = fresh) }
+                // Someone who paused doesn't want it to start by itself once the stream is back.
+                prepare(fresh, pos, player.playWhenReady, source)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (loadId == id) _state.update { it.copy(error = friendlyError(e), loading = false) }
+            }
+        }
+    }
+
     private fun handleError(error: PlaybackException) {
         val d = _state.value.details
         // Paused for longer than YouTube keeps the stream: carry on from now.
@@ -647,21 +724,7 @@ class PlayerManager(
         val useEngine = retriedAfterError && !switchToHls && !engineTried && engine != null && settings.current.ytdlpFallback
         if (d != null && (again || switchToHls || useEngine) && recoveries < MAX_RECOVERIES && !_state.value.offline) {
             retriedAfterError = true
-            recoveries++
-            val pos = if (d.isLive && (atEdge || switchToHls || useEngine)) 0L else player.currentPosition
-            val id = loadId
-            scope.launch {
-                try {
-                    val fresh = (if (useEngine) fromEngine(d.id)?.copy(storyboards = d.storyboards, related = d.related, chapters = d.chapters) else fetch(d.id, forceRefresh = true))
-                        ?: throw java.io.IOException(error.localizedMessage)
-                    if (loadId != id) return@launch
-                    _state.update { it.copy(details = fresh) }
-                    // Someone who paused doesn't want it to start by itself once the stream is back.
-                    prepare(fresh, pos, player.playWhenReady)
-                } catch (e: Exception) {
-                    if (loadId == id) _state.update { it.copy(error = friendlyError(e)) }
-                }
-            }
+            recover(java.io.IOException(error.localizedMessage), engineFirst = useEngine, atStart = d.isLive && (atEdge || switchToHls || useEngine))
             return
         }
         _state.update { it.copy(error = error.localizedMessage ?: "Playback failed (${error.errorCodeName})", loading = false) }
@@ -689,7 +752,7 @@ class PlayerManager(
     fun togglePlay() {
         if (player.playbackState == Player.STATE_ENDED) { seekTo(0); player.play(); return }
         if (player.isPlaying) player.pause() else {
-            if (player.playbackState == Player.STATE_IDLE && _state.value.details != null) player.prepare()
+            if (player.playbackState == Player.STATE_IDLE && _state.value.details != null && recovery?.isActive != true) player.prepare()
             player.play()
         }
     }
@@ -830,6 +893,7 @@ class PlayerManager(
         savePosition()
         finishReport()
         loadJob?.cancel()
+        recovery?.cancel(); waiting?.cancel()
         loadId++
         player.stop()
         player.clearMediaItems()

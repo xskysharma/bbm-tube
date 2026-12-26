@@ -23,7 +23,9 @@ object VideoFrames {
 
     /** Saves the current frame, at the video's own size, to Pictures/BBM-Tube. */
     suspend fun saveScreenshot(context: Context, title: String, width: Int, height: Int): Boolean {
-        val frame = grab(width, height) ?: return false
+        // Up to 2560 across: a whole 8K picture would not fit into the memory, and stops the app while it is read.
+        val k = (2560f / maxOf(width, height, 1)).coerceAtMost(1f)
+        val frame = grab((width * k).toInt(), (height * k).toInt()) ?: return false
         return withContext(Dispatchers.IO) {
             val name = title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").take(80).ifBlank { "video" }
             val values = ContentValues().apply {

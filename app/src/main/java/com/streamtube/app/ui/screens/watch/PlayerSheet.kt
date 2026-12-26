@@ -102,7 +102,6 @@ import androidx.media3.common.C
 import com.streamtube.app.player.PlayerManager
 import com.streamtube.app.ui.Adaptive
 import com.streamtube.app.ui.LocalContainer
-import dev.chrisbanes.haze.hazeSource
 import com.streamtube.app.ui.LocalSettings
 import com.streamtube.app.ui.components.rememberBranding
 import kotlinx.coroutines.delay
@@ -225,9 +224,6 @@ fun PlayerSheet(
     val translating = translation.target != null && translation.videoId == current.id
     LaunchedEffect(current.id) { if (translation.videoId != null && translation.videoId != current.id) c.translator.stop() }
     var stats by remember { mutableStateOf(false) }
-    val videoState = dev.chrisbanes.haze.rememberHazeState()
-    val videoGlass = videoState.takeIf { settings.glassTheme && !television && android.os.Build.VERSION.SDK_INT >= 31 }
-    val panes = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val onLink = rememberLinkHandler(manager) { sheet.panel = null }
 
@@ -247,10 +243,12 @@ fun PlayerSheet(
     val tablet = config.smallestScreenWidthDp >= 600
     val portraitVideo by rememberUpdatedState(state.aspectRatio < 0.95f)
     var fs by remember { mutableStateOf(sheet.fullscreen) }
+    val window = androidx.activity.compose.LocalActivity.current
     LaunchedEffect(sheet.fullscreen) {
         val on = sheet.fullscreen
         if (fs == on) return@LaunchedEffect
-        kotlinx.coroutines.withTimeoutOrNull(900) {
+        // A window beside another app doesn't turn at all.
+        if (window?.isInMultiWindowMode != true) kotlinx.coroutines.withTimeoutOrNull(500) {
             androidx.compose.runtime.snapshotFlow { if (on) portraitVideo || landscape else tablet || !landscape }.first { it }
         }
         fs = on
@@ -591,7 +589,7 @@ fun PlayerSheet(
                     .background(Color.Black).then(if (television) Modifier else if (floatingRest) floatGestures else dragModifier)
             ) {
                 Box(Modifier.fillMaxSize().padding(end = if (fullW < 560.dp) 0.dp else sideW.coerceIn(0.dp, fullW), bottom = if (fs && hinge != null) fullH - hinge else 0.dp)) {
-                    Box(Modifier.fillMaxSize().then(if (videoGlass != null && panes.intValue > 0) Modifier.hazeSource(videoGlass) else Modifier).background(Color.Black)) {
+                    Box(Modifier.fillMaxSize().background(Color.Black)) {
                     if (state.audioOnly || state.details == null && state.loading) {
                         com.streamtube.app.ui.components.Poster(current.thumbnail, Modifier.fillMaxSize())
                     }
@@ -620,7 +618,7 @@ fun PlayerSheet(
                     if (floating && p < 0.05f && !television) FloatingOverlay(manager, state.isPlaying, floatControls, onExpand = { floatControls = false; scope.launch { sheet.expand() } }) {
                         manager.stop(); onClosed()
                     }
-                    if (p > 0.6f && !sheet.locked) androidx.compose.runtime.CompositionLocalProvider(LocalVideoGlass provides videoGlass, LocalVideoPanes provides panes) {
+                    if (p > 0.6f && !sheet.locked) run {
                         PlayerControls(
                             manager, state, fs,
                             onToggleFullscreen = { sheet.fullscreen = !sheet.fullscreen },

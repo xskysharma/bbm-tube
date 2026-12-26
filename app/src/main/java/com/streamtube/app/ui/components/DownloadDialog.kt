@@ -57,6 +57,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -136,6 +138,9 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
     var audio by remember { mutableStateOf(s.dlAudioOnly || DownloadFormat.of(s.dlFormat).audio) }
     val choices = remember(video.id) { DownloadChoices(c.player.state.value.details?.takeIf { it.id == video.id } ?: c.youtube.cachedDetails(video.id)) }
     var quality by remember { mutableIntStateOf(choices.closest(s.dlQuality)) }
+    val first = remember { quality }
+    var every by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
     var subtitles by remember { mutableStateOf(s.dlSubtitles) }
     var cut by remember { mutableStateOf(s.dlCutSponsors) }
     var picked by remember { mutableStateOf(batch.map { it.id }.toSet()) }
@@ -174,33 +179,45 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
     val options = @Composable {
         if (batch.isNotEmpty()) VideoPicker(batch, picked, picking, { picking = !picking }) { picked = it }
         Segments(audio) { audio = it }
-        // Both sides are measured and one is shown, so the sheet keeps its height when they change places.
+        // Three good answers, and all the others one tap away. Both sides are measured and one is shown,
+        // so the panel keeps its height when they change places.
+        val quick = remember(choices, first) { setOf(choices.heights.first(), choices.closest(1080), choices.closest(480), first).sortedDescending() }
         Stacked(if (audio) 1 else 0,
             {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Label("Quality")
-                    Tiles(choices.heights, if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) 2 else 3) { h, m ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (every) Tiles(choices.heights, if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) 2 else 3) { h, m ->
                         Tile(heightName(h), choices.size(videoFormat, h)?.let { fileSize(it) } ?: heightNote(h), h == quality, m) { quality = h }
+                    } else quick.forEach { h ->
+                        Tile(
+                            heightName(h) + when { h == choices.heights.first() -> "  Sharpest"; h == choices.closest(480) -> "  Small file"; h == choices.closest(1080) -> "  Balanced"; else -> "  Your usual" },
+                            choices.size(videoFormat, h)?.let { fileSize(it) } ?: heightNote(h), h == quality, Modifier.fillMaxWidth(), wide = true,
+                        ) { quality = h }
                     }
-                    Label("File")
-                    Tiles(listOf(DownloadFormat.Mp4, DownloadFormat.Best), 2) { f, m ->
-                        Tile(if (f == DownloadFormat.Mp4) "MP4" else "MKV", if (f == DownloadFormat.Mp4) "Plays everywhere" else "Best picture and sound", f == videoFormat, m) { videoFormat = f }
-                    }
+                    if (choices.heights.size > quick.size) Fold(if (every) "Fewer qualities" else "All qualities", null, every) { every = !every }
                 }
             },
             {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Label("Sound")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(DownloadFormat.M4a, DownloadFormat.Opus, DownloadFormat.Mp3).forEach { f ->
                         Tile(f.label.removeSuffix(" audio"), listOfNotNull(f.detail, choices.size(f, 0)?.let { fileSize(it) }).joinToString(" \u2022 "), f == audioFormat, Modifier.fillMaxWidth(), wide = true) { audioFormat = f }
                     }
                 }
             },
         )
+        val extras = listOfNotNull(if (audio) null else if (videoFormat == DownloadFormat.Mp4) "MP4" else "MKV", "subtitles".takeIf { subtitles && !audio }, "no sponsors".takeIf { cut && !otherSite })
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))) {
-            // Stays in its place for sound too, only out of use, so nothing moves.
-            Option("Subtitles in the file", "English and the original language", subtitles && !audio, enabled = !audio) { subtitles = it }
-            if (!otherSite) Option("Cut out sponsors", "The parts SponsorBlock users marked", cut) { cut = it }
+            Fold("Options", extras.joinToString(" \u2022 ").replaceFirstChar { it.uppercase() }.ifEmpty { null }, more, Modifier.padding(horizontal = 14.dp)) { more = !more }
+            androidx.compose.animation.AnimatedVisibility(more) {
+                Column(Modifier.padding(bottom = 8.dp)) {
+                    if (!audio) Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        Tiles(listOf(DownloadFormat.Mp4, DownloadFormat.Best), 2) { f, m ->
+                            Tile(if (f == DownloadFormat.Mp4) "MP4" else "MKV", if (f == DownloadFormat.Mp4) "Plays everywhere" else "Best picture and sound", f == videoFormat, m) { videoFormat = f }
+                        }
+                    }
+                    if (!audio) Option("Subtitles in the file", "English and the original language", subtitles) { subtitles = it }
+                    if (!otherSite) Option("Cut out sponsors", "The parts SponsorBlock users marked", cut) { cut = it }
+                }
+            }
         }
         SaveTo()
     }
@@ -235,8 +252,7 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
             val shape = RoundedCornerShape(26.dp)
             Column(
                 Modifier.padding(horizontal = 10.dp, vertical = 12.dp)
-                    .widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 780.dp)
-                    .then(Modifier.fillMaxHeight(0.93f))
+                    .widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 760.dp)
                     .clip(shape).background(palette.surfaceContainerHigh)
                     .background(Brush.linearGradient(listOf(palette.primary.copy(alpha = 0.07f), Color.Transparent, palette.primary.copy(alpha = 0.045f))))
                     .faceted(shape).padding(horizontal = 16.dp)
@@ -245,7 +261,7 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
                     Text("Download", Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = palette.onSurface)
                     androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") }
                 }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     head(Modifier, false)
                     options()
                 }
@@ -293,6 +309,17 @@ private fun Label(text: String) = Text(text, color = MaterialTheme.colorScheme.o
 /** False inside the side that is only measured: a remote must not find its buttons. */
 private val LocalInUse = compositionLocalOf { true }
 
+/** A line that folds something out below it, with what is set in there. */
+@Composable
+private fun Fold(title: String, note: String?, open: Boolean, modifier: Modifier = Modifier, toggle: () -> Unit) {
+    val turn by animateFloatAsState(if (open) 180f else 0f, label = "fold")
+    Row(Modifier.fillMaxWidth().pressable(onClick = toggle, enabled = LocalInUse.current, corner = 14.dp).heightIn(min = 46.dp).then(modifier), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+        Text(note.orEmpty(), Modifier.weight(1f).padding(horizontal = 10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+        Icon(Icons.Rounded.KeyboardArrowDown, if (open) "Fold up" else "Fold out", Modifier.size(22.dp).graphicsLayer { rotationZ = turn }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 /** Measures every side and shows the [shown] one; the others can't be seen, pressed or read aloud. */
 @Composable
 private fun Stacked(shown: Int, vararg sides: @Composable () -> Unit) {
@@ -314,7 +341,7 @@ private fun Segments(audio: Boolean, pick: (Boolean) -> Unit) {
     val ink = MaterialTheme.colorScheme.onSurface
     val at = animateFloatAsState(if (audio) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "segment")
     Row(
-        Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(ink.copy(alpha = 0.08f)).faceted(CircleShape).drawBehind {
+        Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(ink.copy(alpha = 0.08f)).faceted(CircleShape).drawBehind {
             val m = 4.dp.toPx()
             val w = size.width / 2
             val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) w * (1f - at.value) else w * at.value
@@ -323,7 +350,7 @@ private fun Segments(audio: Boolean, pick: (Boolean) -> Unit) {
     ) {
         @Composable fun side(on: Boolean, icon: ImageVector, text: String, value: Boolean) {
             val colour by animateColorAsState(if (on) MaterialTheme.colorScheme.onPrimary else ink, label = "segmentText")
-            Row(Modifier.weight(1f).height(48.dp).pressable(onClick = { pick(value) }, corner = 24.dp, highlight = false, role = Role.Tab).semantics { selected = on }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).height(44.dp).pressable(onClick = { pick(value) }, corner = 24.dp, highlight = false, role = Role.Tab).semantics { selected = on }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, null, Modifier.size(19.dp), tint = colour)
                 Text(text, Modifier.padding(start = 7.dp), color = colour, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -358,11 +385,11 @@ private fun Tile(name: String, note: String, on: Boolean, modifier: Modifier, wi
         }
         .faceted(shape, on)
         .border(1.5.dp, if (on) Brush.linearGradient(glow) else Brush.linearGradient(listOf(ink.copy(alpha = 0.07f), ink.copy(alpha = 0.11f))), shape)
-    if (wide) Row(body.heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(name, color = ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
-            Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, lineHeight = 16.sp)
-        }
+    if (wide) Row(body.heightIn(min = 50.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val words = name.split("  ")
+        Text(words[0], Modifier.widthIn(min = 56.dp), color = ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+        if (words.size > 1) Text(words[1], Modifier.weight(1f).padding(start = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(note, if (words.size > 1) Modifier else Modifier.weight(1f).padding(start = 8.dp), color = if (words.size > 1) ink else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp)
         Icon(if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, Modifier.padding(start = 10.dp).size(22.dp), tint = if (on) ink else ink.copy(alpha = 0.4f))
     } else Column(body.heightIn(min = 56.dp).padding(horizontal = 6.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text(name, color = ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)

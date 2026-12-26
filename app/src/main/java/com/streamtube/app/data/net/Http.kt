@@ -100,6 +100,9 @@ object Http {
             .build()
     }
 
+    /** For the video that plays: a silent connection is given up while there is still something to show. */
+    val playClient: OkHttpClient by lazy { client.newBuilder().cache(null).connectTimeout(10, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).build() }
+
     /** Client for media and downloads: same network options, longer timeouts, no cache. */
     val mediaClient: OkHttpClient by lazy {
         client.newBuilder()

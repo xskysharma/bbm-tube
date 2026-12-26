@@ -83,10 +83,10 @@ class AccountRepository(private val store: SecureStore) {
 
     private fun load(): Stored = runCatching { store.read()?.let { InnerTube.json.decodeFromString(Stored.serializer(), it) } }.getOrNull() ?: Stored()
 
-    private fun save(s: Stored) {
+    private suspend fun save(s: Stored) {
         stored = s
         // If the Keystore refuses (rare, e.g. during a lock-screen change) the sign-in lasts until the app closes.
-        runCatching { store.write(if (s.tv == null && s.web == null) null else InnerTube.json.encodeToString(Stored.serializer(), s)) }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { store.write(if (s.tv == null && s.web == null) null else InnerTube.json.encodeToString(Stored.serializer(), s)) } }
         _tv.value = s.tv?.account
         _web.value = s.web?.account
     }

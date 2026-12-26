@@ -19,7 +19,7 @@ import java.io.ByteArrayInputStream
 /** Turns a [VideoDetails] into the best ExoPlayer [MediaSource] for it. */
 object MediaSources {
     val dataSourceFactory: DataSource.Factory by lazy {
-        OkHttpDataSource.Factory(Http.mediaClient).setUserAgent(Http.BROWSER_UA)
+        OkHttpDataSource.Factory(Http.playClient).setUserAgent(Http.BROWSER_UA)
     }
     private val cachedFactory: DataSource.Factory by lazy { MediaCache.wrap(dataSourceFactory) }
 
