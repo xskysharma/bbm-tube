@@ -546,7 +546,7 @@ private fun ShortPage(video: VideoItem, active: Boolean, deck: ShortsDeck, onCom
             }
         }
         if (failed != null) Text(
-            "$failed\n" + if (television) "Press OK to try again" else "Tap to try again", color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            "${com.streamtube.app.player.publicPlaybackMessage(failed)}\n" + if (television) "Press OK to try again" else "Tap to try again", color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             fontSize = 14.sp, lineHeight = 20.sp,
             // Clear of the buttons on the right.
             modifier = Modifier.align(Alignment.Center).padding(horizontal = 80.dp, vertical = 32.dp).widthIn(max = 360.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(16.dp),

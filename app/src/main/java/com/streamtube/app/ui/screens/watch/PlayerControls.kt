@@ -643,9 +643,10 @@ fun PlayerControls(
             Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f)).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 val regional = com.streamtube.app.player.BLOCKED_HERE in err || listOf("available in your country", "available in your region", "blocked in your country", "blocked in your region", "geo-restricted").any { err.contains(it, ignoreCase = true) }
                 val title = state.current?.title.orEmpty().trim()
-                if (regional && title.isNotBlank()) {
+                val restricted = err == com.streamtube.app.player.NO_PUBLIC_STREAM || com.streamtube.app.player.BOT_CHECK in err
+                if ((regional || restricted) && title.isNotBlank()) {
                     val recovery = com.streamtube.app.ui.LocalActions.current
-                    Text("Unavailable in your region", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(if (regional) "Unavailable in your region" else err, color = Color.White, fontWeight = FontWeight.SemiBold)
                     androidx.compose.material3.FilledTonalButton(onClick = { recovery.openSearch(title) }) {
                         Text("Find other uploads")
                     }
@@ -655,8 +656,6 @@ fun PlayerControls(
                     TextButton(onClick = { manager.retry() }) { Text("Retry", color = Color.White, fontWeight = FontWeight.SemiBold) }
                     if (com.streamtube.app.player.BOT_CHECK in err) {
                         RetryOnNewNetwork(manager)
-                        val actions = com.streamtube.app.ui.LocalActions.current
-                        TextButton(onClick = { actions.openAccount() }) { Text("Sign in", color = Color.White, fontWeight = FontWeight.SemiBold) }
                     }
                     if (regional) {
                         val actions = com.streamtube.app.ui.LocalActions.current

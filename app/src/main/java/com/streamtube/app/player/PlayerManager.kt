@@ -156,7 +156,15 @@ private const val MAX_RECOVERIES = 5
 
 /** How YouTube, NewPipe and yt-dlp all put it. */
 /** In the message shown when YouTube doubts this network. */
-const val BOT_CHECK = "wants to confirm that you're not a bot"
+const val BOT_CHECK = "temporarily declined this playback request"
+internal const val NO_PUBLIC_STREAM = "YouTube did not provide a public stream for this video."
+
+internal fun publicPlaybackMessage(message: String): String {
+    val lower = message.lowercase()
+    return if (listOf("sign in", "sign-in", "log in", "login_required", "age_check_required",
+            "confirm your age", "not a bot", "--cookies", "members-only").any { it in lower })
+        NO_PUBLIC_STREAM else message
+}
 
 internal const val BLOCKED_HERE = "in your country"
 
@@ -769,7 +777,7 @@ class PlayerManager(
             recover(java.io.IOException(error.localizedMessage), engineFirst = useEngine, atStart = d.isLive && (atEdge || switchToHls || useEngine))
             return
         }
-        _state.update { it.copy(error = error.localizedMessage ?: "Playback failed (${error.errorCodeName})", loading = false) }
+        _state.update { it.copy(error = publicPlaybackMessage(error.localizedMessage ?: "Playback failed (${error.errorCodeName})"), loading = false) }
     }
 
     private fun blockedHere(e: Throwable) = e::class.java.simpleName.contains("Geographic") || BLOCKED_HERE in e.message.orEmpty()
@@ -778,11 +786,12 @@ class PlayerManager(
         val name = e::class.java.simpleName
         val msg = e.message.orEmpty()
         return when {
-            name.contains("AgeRestricted") -> "This video is age-restricted. Sign in with Google (Settings › account, browser sign-in) and try again: yt-dlp then plays it as you."
+            name.contains("AgeRestricted") -> NO_PUBLIC_STREAM
             name.contains("Private") -> "This video is private."
             blockedHere(e) -> "This video is blocked $BLOCKED_HERE. " +
                 if (com.streamtube.app.data.net.NetworkOptions.proxied) "Your proxy didn't help: it has to be in a country where the video is allowed." else "It can play through a VPN, or a proxy in a country where it is allowed."
-            name.contains("ReCaptcha") || msg.contains("bot", true) -> "YouTube $BOT_CHECK. This comes from YouTube, not from the app, and mostly passes after a while or on another network. Signing in with Google often helps."
+            name.contains("ReCaptcha") || msg.contains("bot", true) -> "YouTube $BOT_CHECK. Try again later."
+            publicPlaybackMessage(msg) == NO_PUBLIC_STREAM -> NO_PUBLIC_STREAM
             name.contains("ContentNotAvailable") -> youTubeReason(msg).ifBlank { "This video is unavailable." }
             e is java.io.IOException -> "Couldn't reach YouTube. Check your connection."
             else -> msg.ifBlank { "Something went wrong loading this video." }

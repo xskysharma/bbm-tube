@@ -13,7 +13,16 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+fn restricted_stream(error: &str) -> bool {
+    crate::api::streams::needs_sign_in(error)
+        || ["sign in", "sign-in", "log in", "private video", "video is private", "members-only"]
+            .iter().any(|s| error.to_ascii_lowercase().contains(*s))
+}
+
 fn playback_error_message(error: &str) -> String {
+    if restricted_stream(error) {
+        return translate("YouTube did not provide a public stream for this video.").into();
+    }
     if let Some((_, signed_in_error)) = error.rsplit_once("\nyt-dlp (signed in): ") {
         return if crate::api::streams::verification_requested(signed_in_error) {
             crate::i18n::t("YouTube requested verification again when opening this video with your account.").into()
@@ -25,17 +34,6 @@ fn playback_error_message(error: &str) -> String {
     }
     if error == "No playable stream found" {
         return crate::i18n::t("No playable stream found").into();
-    }
-    let lower = error.to_ascii_lowercase();
-    if lower.contains("sign in to confirm") && (lower.contains("not a bot") || lower.contains("your age")) {
-        let msg = if crate::incognito::active() {
-            "YouTube blocked anonymous playback for this video. Turn off Incognito to play it with your account."
-        } else if crate::api::web::connected() {
-            "YouTube requested verification before providing a video stream."
-        } else {
-            "YouTube blocked anonymous playback for this video. Connect “YouTube watch history” in Settings to play it with your account, or try another network."
-        };
-        return crate::i18n::t(msg).into();
     }
     if blocked_here(error) {
         return crate::i18n::t("This video is blocked in your country. It can play through a VPN, or a proxy in a country where it is allowed.").into();
@@ -104,15 +102,18 @@ mod playback_error_tests {
     #[::core::prelude::v1::test]
     fn explains_youtube_bot_check_errors() {
         let message = playback_error_message("visionOS: Sign in to confirm you’re not a bot");
-        assert!(message.contains("anonymous playback"));
-        assert!(message.contains("try another network."));
+        assert!(message.contains("public stream"));
+        for reason in ["LOGIN_REQUIRED", "Sign in to confirm your age", "private video", "Sign in to watch"] {
+            assert_eq!(playback_error_message(reason), message);
+        }
     }
 
     #[::core::prelude::v1::test]
     fn explains_incognito_anonymous_playback_errors() {
         let _guard = crate::incognito::TestGuard::enable();
         let message = playback_error_message("visionOS: Sign in to confirm you’re not a bot");
-        assert!(message.contains("Turn off Incognito"));
+        assert!(message.contains("public stream"));
+        assert!(!message.contains("Turn off Incognito"));
     }
 
     #[::core::prelude::v1::test]
@@ -1044,7 +1045,7 @@ impl Render for PlayerView {
             let helper = !regional && !self.pip && ["yt-dlp not found", "yt-dlp could not be downloaded", "yt-dlp does not run"]
                 .iter().any(|msg| e.to_ascii_lowercase().contains(*msg));
             let query = video.as_ref().map(|v| v.title.trim().to_owned()).filter(|q| !q.is_empty());
-            let find = regional && query.is_some() && !self.pip;
+            let find = !helper && (regional || restricted_stream(&e)) && query.is_some() && !self.pip;
             let route = regional && !self.pip;
             let retry_player = self.player.clone();
             let again = find.then(|| self.player.clone());

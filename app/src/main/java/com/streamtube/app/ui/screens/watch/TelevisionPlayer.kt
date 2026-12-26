@@ -312,13 +312,12 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                 TvRound(Icons.Rounded.Refresh, "Try again", named = true) { manager.retry() }
                 if (com.streamtube.app.player.BOT_CHECK in message) {
                     RetryOnNewNetwork(manager)
-                    val actions = com.streamtube.app.ui.LocalActions.current
-                    TvRound(Icons.Outlined.AccountCircle, "Sign in", named = true) { actions.openAccount() }
                 }
-                if (com.streamtube.app.player.BLOCKED_HERE in message) {
+                val regional = com.streamtube.app.player.BLOCKED_HERE in message
+                if (regional || com.streamtube.app.player.BOT_CHECK in message || message == com.streamtube.app.player.NO_PUBLIC_STREAM) {
                     val actions = com.streamtube.app.ui.LocalActions.current
                     state.current?.title?.takeIf { it.isNotBlank() }?.let { t -> TvRound(Icons.Rounded.Search, "Find other uploads", named = true) { actions.openSearch(t) } }
-                    TvRound(Icons.Rounded.Settings, "Set up another route", named = true) { actions.openSettings("network") }
+                    if (regional) TvRound(Icons.Rounded.Settings, "Set up another route", named = true) { actions.openSettings("network") }
                 }
             }
         }

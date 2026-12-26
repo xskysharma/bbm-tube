@@ -37,6 +37,13 @@ class ShortsDeckTest {
         }
     }
 
+    @Test fun restrictedPlaybackDoesNotPromptForCredentials() {
+        for (reason in listOf("LOGIN_REQUIRED", "Sign in to confirm your age", "Please log in", "Use --cookies")) {
+            assertEquals(com.streamtube.app.player.NO_PUBLIC_STREAM, com.streamtube.app.player.publicPlaybackMessage(reason))
+        }
+        assertEquals("Offline", com.streamtube.app.player.publicPlaybackMessage("Offline"))
+    }
+
     @Test fun callAudioPolicy() {
         assertTrue(com.streamtube.app.player.silentVideo(android.media.AudioManager.MODE_IN_CALL, false))
         assertTrue(com.streamtube.app.player.silentVideo(android.media.AudioManager.MODE_IN_COMMUNICATION, false))
