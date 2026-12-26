@@ -9,6 +9,7 @@ pub mod pages;
 pub mod pip;
 pub mod slot;
 pub mod transcript_menu;
+pub mod undo;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod topbar_drag;
 pub mod widgets;

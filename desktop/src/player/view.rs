@@ -2719,6 +2719,19 @@ impl PlayerView {
                     cx.notify();
                 })))
             })
+            // the link to this very moment; a live stream has none
+            .when(!is_live && !narrow && time >= 1., |d| {
+                let playing = self.player.clone();
+                let at = format_duration(time as u64);
+                d.child(
+                    ctl_btn("c-link", "link")
+                        .tooltip(move |window, cx| component::tooltip::Tooltip::new(crate::i18n::tf!("Copy link at {0}", at)).build(window, cx))
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            crate::ui::app::copy_from(&playing, cx);
+                        }),
+                )
+            })
             .child(ctl_btn("c-settings", "settings").when(self.menu.is_none(), |b| b.tooltip(|window, cx| component::tooltip::Tooltip::new(translate("Settings")).build(window, cx))).on_click(cx.listener(|this, _, _, cx| {
                 // a mouse-down here already closed an open menu (outside click); don't reopen it
                 let just_closed = this.menu_closed_at.elapsed() < std::time::Duration::from_millis(400);

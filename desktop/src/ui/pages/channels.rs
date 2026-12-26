@@ -152,10 +152,7 @@ impl ChannelsPage {
                             let c = cid2.clone();
                             let n = name.clone();
                             items.push(MenuItem::new("user-minus", t("Unsubscribe"), move |_, cx| {
-                                store::unsubscribe(&c);
-                                crate::ui::cards::sync_subscription(c.clone(), false, cx);
-                                toast(cx, tf!("Unsubscribed from {0}", n));
-                                cx.refresh_windows();
+                                crate::ui::undo::unsubscribe(&c, &n, cx);
                             }));
                             open_menu(ev.position(), items, window, cx);
                         }),

@@ -236,6 +236,8 @@ pub struct Player {
     streams_fetched_at: Option<Instant>,
     paused_since: Option<Instant>,
     stale_recovery_tried: bool,
+    /// a number for each time a file is opened, and for each time other streams are asked for
+    opening: u64,
     frame_progress: Option<FrameProgress>,
     hold_picture: Option<u64>,
     playback_timing: Option<(&'static str, Instant)>,
@@ -491,6 +493,7 @@ impl Player {
             streams_fetched_at: None,
             paused_since: None,
             stale_recovery_tried: false,
+            opening: 0,
             frame_progress: None,
             hold_picture: None,
             playback_timing: None,
@@ -942,8 +945,8 @@ impl Player {
                                 self.step_down("the connection", cx);
                                 return;
                             }
-                            if !self.loading && !self.stale_recovery_tried {
-                                if self.streams_expired() {
+                            if !self.loading {
+                                if !self.stale_recovery_tried && self.streams_expired() {
                                     self.recover_stale_streams(cx);
                                 } else {
                                     self.schedule_buffering_watchdog(cx);
@@ -1865,6 +1868,7 @@ impl Player {
         self.buffering = false;
         self.preloaded_until = 0.0;
         self.fallback_tried = true;
+        self.opening += 1;
         let Some(id) = self.video.as_ref().map(|v| v.id.clone()) else { return };
         streams::invalidate(&id);
         let serial = self.load_serial;
@@ -2012,6 +2016,7 @@ impl Player {
             self.error = Some(e.to_string());
         } else {
             self.preloaded_until = opening;
+            self.schedule_opening_watchdog(cx);
         }
         cx.notify();
     }
@@ -2725,16 +2730,55 @@ impl Player {
         let long_pause = self.paused_since.is_some_and(|t| t.elapsed() >= Duration::from_secs(10 * 60));
         let delay = if long_pause { Duration::from_secs(6) } else { Duration::from_secs(14) };
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(delay).await;
+            let mut at_time = at_time;
+            // looked at again while it still waits: a pause in between or a second or two that
+            // did arrive must not leave it waiting for ever
+            loop {
+                cx.background_executor().timer(delay).await;
+                let go_on = this.update(cx, |p, cx| {
+                    if p.load_serial != serial || !p.buffering || p.loading || p.error.is_some() || p.video.is_none() {
+                        return false;
+                    }
+                    let stuck = !p.paused && (p.time - at_time).abs() < 0.25;
+                    at_time = p.time;
+                    if !stuck {
+                        return true;
+                    }
+                    if !p.stale_recovery_tried {
+                        p.recover_stale_streams(cx);
+                    } else if !p.fallback_tried {
+                        p.fallback_to_ytdlp(cx);
+                    } else {
+                        p.error = Some(translate("The connection stopped sending the video.").into());
+                        cx.notify();
+                    }
+                    false
+                });
+                if !matches!(go_on, Ok(true)) {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// mpv says when a file is open or has failed. Should it say neither, the video would load for
+    /// ever: get other streams then, and in the end say so.
+    fn schedule_opening_watchdog(&mut self, cx: &mut Context<Self>) {
+        self.opening += 1;
+        let (serial, opening) = (self.load_serial, self.opening);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(45)).await;
             let _ = this.update(cx, |p, cx| {
-                if p.load_serial == serial
-                    && p.buffering
-                    && !p.paused
-                    && !p.loading
-                    && !p.stale_recovery_tried
-                    && (p.time - at_time).abs() < 0.25
-                {
-                    p.recover_stale_streams(cx);
+                if p.load_serial != serial || p.opening != opening || !p.loading || p.video.is_none() {
+                    return;
+                }
+                if p.fallback_tried {
+                    p.loading = false;
+                    p.error = Some(translate("The connection stopped sending the video.").into());
+                    cx.notify();
+                } else {
+                    p.fallback_to_ytdlp(cx);
                 }
             });
         })
@@ -2746,6 +2790,7 @@ impl Player {
     fn recover_stale_streams(&mut self, cx: &mut Context<Self>) {
         let Some(id) = self.video.as_ref().map(|v| v.id.clone()) else { return };
         self.stale_recovery_tried = true;
+        self.opening += 1;
         let is_live = self.streams.as_ref().is_some_and(|s| s.is_live);
         let resume = if is_live {
             self.live_resume()

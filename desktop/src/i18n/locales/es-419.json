@@ -1123,5 +1123,11 @@
   "Hides counts, badges and the dot on the bell until you turn it off": "Oculta los números, los distintivos y el punto de la campana hasta que lo desactives",
   "Reduce motion": "Reducir movimiento",
   "Shows changes at once instead of gliding. On as well when the system asks for it": "Muestra los cambios al instante, sin deslizamientos. También se aplica cuando el sistema lo pide",
-  "See all": "Ver todo"
+  "See all": "Ver todo",
+  "Paused": "En pausa",
+  "Resume": "Reanudar",
+  "Nothing is downloading": "No hay descargas en curso",
+  "No videos yet": "Aún no hay videos",
+  "Folder unavailable": "Carpeta no disponible",
+  "The connection stopped sending the video.": "La conexión dejó de enviar el video."
 }

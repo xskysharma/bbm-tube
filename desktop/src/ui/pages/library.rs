@@ -256,9 +256,7 @@ impl HistoryPage {
         match kind {
             Remove::Account => self.remove_account_entry(id, cx),
             Remove::Device => {
-                store::history_remove(&id);
-                cx.default_global::<Watched>().0.remove(&id);
-                crate::ui::app::refresh_all_pages(cx);
+                cx.defer(move |cx| crate::ui::undo::remove_from_history(&id, cx));
             }
         }
     }

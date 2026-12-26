@@ -1123,5 +1123,11 @@
   "Hides counts, badges and the dot on the bell until you turn it off": "Blendet Zahlen, Marken und den Punkt an der Glocke aus, bis du ihn ausschaltest",
   "Reduce motion": "Bewegung reduzieren",
   "Shows changes at once instead of gliding. On as well when the system asks for it": "Zeigt Änderungen sofort statt gleitend. Gilt auch, wenn das System es verlangt",
-  "See all": "Alle ansehen"
+  "See all": "Alle ansehen",
+  "Paused": "Pausiert",
+  "Resume": "Fortsetzen",
+  "Nothing is downloading": "Gerade wird nichts heruntergeladen",
+  "No videos yet": "Noch keine Videos",
+  "Folder unavailable": "Ordner nicht verfügbar",
+  "The connection stopped sending the video.": "Die Verbindung liefert das Video nicht mehr."
 }

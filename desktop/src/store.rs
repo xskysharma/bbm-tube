@@ -10,6 +10,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+pub mod undo;
+
 /// Interface scale (1.0 = 100%): smallest, largest, step and default.
 pub const UI_SCALE_MIN: f32 = 0.5;
 pub const UI_SCALE_MAX: f32 = 1.5;

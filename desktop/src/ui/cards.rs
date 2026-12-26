@@ -312,9 +312,7 @@ fn video_menu_items_with(v: &VideoItem, save_to_watch_later: bool) -> Vec<MenuIt
     if is_watched_in_history(&v.id) {
         let id3 = v.id.clone();
         items.push(MenuItem::new("eye-off", t("Remove from history"), move |_, cx| {
-            store::history_remove(&id3);
-            cx.default_global::<Watched>().0.remove(&id3);
-            cx.refresh_windows();
+            crate::ui::undo::remove_from_history(&id3, cx);
         }));
     }
     items.extend(extras);
@@ -1002,8 +1000,7 @@ pub(crate) fn set_subscribed(c: &ChannelItem, on: bool, cx: &mut App) {
         drop(last);
         toast(cx, tf!("Subscribed to {0}", c.name));
     } else {
-        store::unsubscribe(&c.id);
-        toast(cx, tf!("Unsubscribed from {0}", c.name));
+        return crate::ui::undo::unsubscribe(&c.id, &c.name, cx);
     }
     sync_subscription(c.id.clone(), on, cx);
     cx.refresh_windows();

@@ -1123,5 +1123,11 @@
   "Hides counts, badges and the dot on the bell until you turn it off": "Söndürənə qədər sayları, nişanları və zəngdəki nöqtəni gizlədir",
   "Reduce motion": "Hərəkəti azalt",
   "Shows changes at once instead of gliding. On as well when the system asks for it": "Dəyişiklikləri sürüşmə olmadan dərhal göstərir. Sistem istədikdə də işləyir",
-  "See all": "Hamısına bax"
+  "See all": "Hamısına bax",
+  "Paused": "Dayandırılıb",
+  "Resume": "Davam et",
+  "Nothing is downloading": "Heç nə endirilmir",
+  "No videos yet": "Hələ video yoxdur",
+  "Folder unavailable": "Qovluq əlçatan deyil",
+  "The connection stopped sending the video.": "Bağlantı videonu göndərməyi dayandırdı."
 }
