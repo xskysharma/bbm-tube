@@ -87,8 +87,10 @@ import com.streamtube.app.ui.theme.StreamTubeTheme
 @Composable
 fun UpdateDialog(updater: AppUpdater, free: Boolean = true) {
     val shown by updater.dialog.collectAsState()
+    if (!shown) return
+    val explicit by updater.explicit.collectAsState()
+    if (!free && !explicit) return
     val state by updater.state.collectAsState()
-    if (!shown || !free) return
     val release = state.about ?: return
     Dialog({ updater.later() }, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         Box(Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
@@ -226,7 +228,7 @@ private fun Foot(state: UpdateState, onUpdate: () -> Unit, onLater: () -> Unit) 
     Text(note, Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp), color = if (state is UpdateState.Error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     if (state is UpdateState.Downloading || state is UpdateState.Installing) {
         Filling(if (state is UpdateState.Downloading) state.progress else 1f, state is UpdateState.Installing)
-        Pill("Hide", null, Modifier.padding(top = 8.dp).fillMaxWidth(), main = false, onClick = onLater)
+        Pill("Continue browsing", null, Modifier.padding(top = 8.dp).fillMaxWidth(), main = false, onClick = onLater)
     } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Pill("Later", null, Modifier.weight(0.38f), main = false, onClick = onLater)
         val failed = state is UpdateState.Error

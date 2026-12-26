@@ -46,6 +46,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -178,7 +179,7 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
             {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Label("Quality")
-                    Tiles(choices.heights, 3) { h, m ->
+                    Tiles(choices.heights, if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) 2 else 3) { h, m ->
                         Tile(heightName(h), choices.size(videoFormat, h)?.let { fileSize(it) } ?: heightNote(h), h == quality, m) { quality = h }
                     }
                     Label("File")
@@ -237,12 +238,11 @@ fun DownloadDialog(video: VideoItem, batch: List<VideoItem> = emptyList(), onDis
                     .widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 780.dp)
                     .then(Modifier.fillMaxHeight(0.93f))
                     .clip(shape).background(palette.surfaceContainerHigh)
-                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(
-                        palette.primary.copy(alpha = 0.09f), palette.primary.copy(alpha = 0f)
-                    ))).padding(horizontal = 16.dp)
+                    .background(Brush.linearGradient(listOf(palette.primary.copy(alpha = 0.07f), Color.Transparent, palette.primary.copy(alpha = 0.045f))))
+                    .faceted(shape).padding(horizontal = 16.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Save offline", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = palette.primary)
+                    Text("Download", Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = palette.onSurface)
                     androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -278,13 +278,13 @@ private fun DownloadHead(video: VideoItem, count: String?, from: String, tall: B
         }
     }
     val words = @Composable {
-        Text("Download", Modifier.semantics { heading() }, color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text(video.title, Modifier.padding(top = 2.dp), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, lineHeight = 19.sp, maxLines = if (tall) 3 else 2, overflow = TextOverflow.Ellipsis)
+        if (tall) Text("Download", Modifier.semantics { heading() }, color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(video.title, Modifier.padding(top = 2.dp), color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = if (tall) 3 else 2, overflow = TextOverflow.Ellipsis)
         val line = count ?: from
         if (line.isNotBlank()) Text(line, Modifier.padding(top = 1.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     if (tall) Column(modifier) { picture(Modifier.weight(1f, fill = false)); Column(Modifier.padding(top = 12.dp)) { words() } }
-    else Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { picture(Modifier.width(128.dp)); Column(Modifier.padding(start = 14.dp).weight(1f)) { words() } }
+    else Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { picture(Modifier.width(if (LocalConfiguration.current.screenWidthDp < 360) 92.dp else 116.dp)); Column(Modifier.padding(start = 14.dp).weight(1f)) { words() } }
 }
 
 @Composable
@@ -314,7 +314,7 @@ private fun Segments(audio: Boolean, pick: (Boolean) -> Unit) {
     val ink = MaterialTheme.colorScheme.onSurface
     val at = animateFloatAsState(if (audio) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "segment")
     Row(
-        Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(ink.copy(alpha = 0.08f)).drawBehind {
+        Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(ink.copy(alpha = 0.08f)).faceted(CircleShape).drawBehind {
             val m = 4.dp.toPx()
             val w = size.width / 2
             val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) w * (1f - at.value) else w * at.value
@@ -352,9 +352,12 @@ private fun Tile(name: String, note: String, on: Boolean, modifier: Modifier, wi
     val lit by animateFloatAsState(if (on) 1f else 0f, label = "tile")
     val shape = RoundedCornerShape(16.dp)
     val body = modifier.pressable(onClick = onClick, enabled = LocalInUse.current, corner = 16.dp, role = Role.RadioButton).semantics { selected = on }.clip(shape).background(ink.copy(alpha = 0.06f))
-        .drawBehind { drawRect(Brush.linearGradient(glow), alpha = 0.26f * lit) }
-        // The edge keeps its width, so choosing moves nothing.
-        .border(1.5.dp, if (on) Brush.linearGradient(glow) else Brush.linearGradient(listOf(ink.copy(alpha = 0.10f), ink.copy(alpha = 0.10f))), shape)
+        .drawBehind {
+            drawRect(Brush.linearGradient(glow), alpha = 0.14f * lit)
+            if (on && !wide) drawCircle(ink, 2.5.dp.toPx(), Offset(size.width - 10.dp.toPx(), 10.dp.toPx()))
+        }
+        .faceted(shape, on)
+        .border(1.5.dp, if (on) Brush.linearGradient(glow) else Brush.linearGradient(listOf(ink.copy(alpha = 0.07f), ink.copy(alpha = 0.11f))), shape)
     if (wide) Row(body.heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(name, color = ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
@@ -392,7 +395,7 @@ private fun SaveTo() {
             val folder = s.dlFolder
             val ok = folder.isEmpty() || runCatching { Folders.usable(context, folder) }.getOrDefault(false)
             val label = if (ok && folder.isNotEmpty()) runCatching { Folders.name(context, folder) }.getOrNull() else null
-            Triple(ok, label ?: fallback, Folders.freeSpace(context, folder))
+            Triple(ok, label ?: fallback, runCatching { Folders.freeSpace(context, folder) }.getOrNull())
         }
     }
     val reachable = storage?.first ?: true
@@ -414,16 +417,16 @@ private fun SaveTo() {
 
 @Composable
 private fun MainPill(label: String, chosen: String, enabled: Boolean, onClick: () -> Unit) {
-    val glow = StreamTubeTheme.extra.glow
+    val primary = MaterialTheme.colorScheme.primary
     val ink = MaterialTheme.colorScheme.onPrimary
     Row(
         Modifier.fillMaxWidth().height(54.dp).pressable(onClick = onClick, enabled = enabled, corner = 27.dp).clip(CircleShape)
-            .drawBehind { drawRect(Brush.linearGradient(glow), alpha = if (enabled) 1f else 0.35f) }.padding(start = 20.dp, end = 8.dp),
+            .background(primary.copy(alpha = if (enabled) 1f else 0.35f)).faceted(CircleShape).padding(start = 14.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.Download, null, Modifier.size(22.dp), tint = ink)
         Text(label, Modifier.weight(1f).padding(start = 10.dp), color = ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(chosen, Modifier.clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.30f)).padding(horizontal = 12.dp, vertical = 7.dp), color = androidx.compose.ui.graphics.Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(chosen, Modifier.widthIn(max = 126.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.30f)).padding(horizontal = 12.dp, vertical = 7.dp), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

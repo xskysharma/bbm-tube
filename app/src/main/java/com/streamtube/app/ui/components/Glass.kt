@@ -126,17 +126,39 @@ fun Modifier.glass(state: HazeState, shape: Shape, base: Color = MaterialTheme.c
         fallbackTint = HazeTint(base.copy(alpha = 0.96f))
     } else clip(shape).background(base.copy(alpha = own)).background(Brush.linearGradient(glow.map { it.copy(alpha = 0.10f) }))
     return filled.drawWithCache {
-        val sheen = Brush.verticalGradient(listOf(light, Color.Transparent), endY = minOf(size.height, 160.dp.toPx()))
+        val sheen = Brush.verticalGradient(
+            0f to light, 0.32f to light.copy(alpha = light.alpha * 0.35f),
+            1f to Color.Transparent, endY = minOf(size.height, 160.dp.toPx()).coerceAtLeast(1f),
+        )
         onDrawBehind { drawRect(sheen) }
     }.border(1.dp, glassRim(dark, glow.last()), shape)
 }
 
+
+/** A cached bevel for scrolling cards. No backdrop sampling or extra layout passes. */
+@Composable
+internal fun Modifier.faceted(shape: Shape, active: Boolean = false): Modifier {
+    val colors = MaterialTheme.colorScheme
+    if (!LocalSettings.current.glassTheme) return this
+    val dark = colors.background.luminance() < 0.5f
+    return drawWithCache {
+        val edge = Brush.verticalGradient(
+            0f to Color.White.copy(alpha = if (dark) 0.12f else 0.48f),
+            0.18f to Color.White.copy(alpha = if (dark) 0.03f else 0.12f),
+            0.6f to Color.Transparent,
+            1f to Color.Black.copy(alpha = if (dark) 0.10f else 0.035f),
+        )
+        onDrawBehind { drawRect(edge) }
+    }.border(1.dp, if (active) Brush.linearGradient(StreamTubeTheme.extra.glow) else glassRim(dark, colors.primary), shape)
+}
+
 /** The lit edge: bright where the light comes from, faint along the sides, a glint of the accent opposite. */
 fun glassRim(dark: Boolean, accent: Color): Brush = Brush.linearGradient(
-    0f to Color.White.copy(alpha = if (dark) 0.24f else 0.95f),
-    0.32f to (if (dark) Color.White else Color.Black).copy(alpha = 0.08f),
-    0.70f to (if (dark) Color.White else Color.Black).copy(alpha = 0.06f),
-    1f to accent.copy(alpha = 0.22f),
+    0f to Color.White.copy(alpha = if (dark) 0.38f else 0.98f),
+    0.32f to (if (dark) Color.White else Color.Black).copy(alpha = 0.12f),
+    0.70f to (if (dark) Color.White else Color.Black).copy(alpha = 0.09f),
+    0.86f to accent.copy(alpha = 0.23f),
+    1f to Color.White.copy(alpha = if (dark) 0.23f else 0.88f),
 )
 
 /** Text colours for things written on glass. */
