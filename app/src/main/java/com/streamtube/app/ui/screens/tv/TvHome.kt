@@ -312,8 +312,23 @@ fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, wid
             }
             .pressable(onClick = onClick, onLongClick = if (menu) ({ actions.showVideoMenu(video, playlistId, fromHistory) }) else null, corner = 16.dp, sink = 0.96f, ring = false),
     ) {
-        VideoThumbnail(video, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), progress = progress)
-        Text(video.title.replace('\n', ' '), color = MaterialTheme.colorScheme.onBackground, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.SemiBold, maxLines = if (width == null) 2 else 1, minLines = if (width == null) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 7.dp))
-        Text(video.channelName, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.5.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 5.dp))
+        // Read only formats already resolved for playback. A poster's size says nothing about the stream.
+        val details = if (video.id.isBlank()) null else LocalContainer.current.youtube.cachedDetails(video.id)
+        val height = remember(details) {
+            details?.let { d ->
+                (d.videoStreams.asSequence() + d.muxedStreams.asSequence())
+                    .map { if (it.width > 0) minOf(it.width, it.height) else it.height }
+                    .filter { it > 0 }.maxOrNull()
+            }
+        }
+        VideoThumbnail(video, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), progress = progress) {
+            if (height != null) Text(
+                "${height}p", color = Color.White, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                    .background(Color.Black.copy(alpha = 0.82f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
+        Text(video.title.replace('\n', ' '), color = MaterialTheme.colorScheme.onBackground, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.SemiBold, maxLines = if (width == null) 2 else 1, minLines = if (width == null) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 7.dp))
+        Text(video.channelName, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 5.dp))
     }
 }

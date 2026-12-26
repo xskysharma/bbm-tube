@@ -73,7 +73,14 @@ import com.streamtube.app.data.model.VideoItem
 import com.streamtube.app.ui.LocalActions
 import com.streamtube.app.ui.LocalSettings
 import com.streamtube.app.ui.components.ErrorState
-import com.streamtube.app.ui.components.NameDialog
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import com.streamtube.app.ui.components.OnNearEnd
 import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.screens.search.SearchViewModel
@@ -92,6 +99,12 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
     var edits by remember { mutableStateOf(0) }
     val keys = remember { FocusRequester() }
     val results = remember { FocusRequester() }
+    var editing by remember { mutableStateOf(false) }
+    fun erase() { if (text.isNotEmpty()) {
+        text = text.substring(0, Character.offsetByCodePoints(text, text.length, -1))
+        vm.input.value = text
+        typing = true
+    } }
     fun go(q: String) {
         if (q.isBlank() || actions.handleLink(q.trim())) return
         text = q; typing = false; vm.submit(q)
@@ -116,9 +129,9 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
             val k = e.nativeKeyEvent
             if (k.action != KeyEvent.ACTION_DOWN || system) return@onPreviewKeyEvent false
             when {
-                k.keyCode == KeyEvent.KEYCODE_DEL -> { if (text.isNotEmpty()) type(text.dropLast(1)); true }
-                k.keyCode == KeyEvent.KEYCODE_SEARCH -> { go(text); true }
-                k.unicodeChar >= 32 && k.keyCode != KeyEvent.KEYCODE_ENTER -> { type(text + k.unicodeChar.toChar()); true }
+                k.keyCode == KeyEvent.KEYCODE_DEL -> { erase(); true }
+                k.keyCode == KeyEvent.KEYCODE_SEARCH || (typing && k.device?.isFullKeyboard == true && (k.keyCode == KeyEvent.KEYCODE_ENTER || k.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) -> { go(text); true }
+                k.unicodeChar in 32..Character.MAX_CODE_POINT && k.keyCode != KeyEvent.KEYCODE_ENTER -> { type(text + String(Character.toChars(k.unicodeChar))); true }
                 else -> false
             }
         },
@@ -126,15 +139,18 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
         if (typing || submitted == null) Column(Modifier.width(minOf(470.dp, (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.56f).dp)).fillMaxHeight().padding(start = 12.dp, top = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(25.dp)).background(StreamTubeTheme.extra.chip)
-                    .border(1.dp, Brush.linearGradient(StreamTubeTheme.extra.glow.map { it.copy(alpha = 0.6f) }), RoundedCornerShape(25.dp)).padding(horizontal = 18.dp),
+                    .onFocusChanged { editing = it.isFocused }
+                    .border(if (editing) 3.dp else 1.dp, if (editing) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline, RoundedCornerShape(25.dp))
+                    .pressable(onClick = { system = true }, corner = 25.dp)
+                    .semantics { contentDescription = "Open system keyboard. $text" }.padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Outlined.Search, null, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(if (text.isEmpty()) "Search YouTube" else text.takeLast(38), color = if (text.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.padding(start = 12.dp))
+                Icon(Icons.Outlined.Keyboard, null, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (text.isEmpty()) "Type or press OK" else text.takeLast(38), color = if (text.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.weight(1f, false).padding(start = 12.dp))
                 Box(Modifier.padding(start = 2.dp).width(2.dp).height(22.dp).background(MaterialTheme.colorScheme.primary))
             }
-            TvKeyboard(keys, Modifier.weight(1f, fill = false), type = { type(text + it) }, delete = { type(text.dropLast(1)) }, clear = { type("") },
+            TvKeyboard(keys, Modifier.weight(1f, fill = false), type = { type(text + it) }, delete = { erase() }, clear = { type("") },
                 speak = { actions.listen { go(it) } }, system = { system = true }, search = { go(text) })
         }
         Column(Modifier.weight(1f).fillMaxHeight().padding(start = 14.dp)) {
@@ -149,7 +165,7 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
                     }
                 }
             } else {
-                TvHeader("Results for “$submitted”", "Hold OK on a video for more") {
+                TvHeader("Results for $submitted", "Hold OK on a video for more") {
                     TvPill("Edit", icon = Icons.Outlined.Keyboard) { typing = true; edits++ }
                     TvPill("Speak", icon = Icons.Outlined.Mic) { actions.listen { go(it) } }
                 }
@@ -178,7 +194,38 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
             }
         }
     }
-    if (system) NameDialog("Search", text, "Search", onDismiss = { system = false }) { system = false; go(it) }
+    if (system) {
+        var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+            mutableStateOf(TextFieldValue(text, TextRange(text.length)))
+        }
+        val field = remember { FocusRequester() }
+        val keyboard = LocalSoftwareKeyboardController.current
+        fun close() { keyboard?.hide(); system = false }
+        fun search() {
+            val q = query.text.trim()
+            if (q.isNotEmpty()) { close(); go(q) }
+        }
+        AlertDialog(
+            onDismissRequest = { close() },
+            title = { Text("Search YouTube") },
+            text = {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().focusRequester(field),
+                    singleLine = true, placeholder = { Text("Videos, channels or links") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { search() }),
+                )
+                LaunchedEffect(Unit) {
+                    field.requestFocus()
+                    androidx.compose.runtime.withFrameNanos { }
+                    keyboard?.show()
+                }
+            },
+            confirmButton = { TvPill("Search", icon = Icons.Outlined.Search) { search() } },
+            dismissButton = { TvPill("Cancel") { close() } },
+        )
+    }
 }
 
 private val Letters = listOf("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm")

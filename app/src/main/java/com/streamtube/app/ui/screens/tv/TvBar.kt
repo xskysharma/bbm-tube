@@ -3,7 +3,11 @@ package com.streamtube.app.ui.screens.tv
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.streamtube.app.ui.LocalContainer
+import com.streamtube.app.data.update.UpdateState
+import com.streamtube.app.data.db.DownloadEntity
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,7 +39,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.streamtube.app.ui.components.capsule
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Download
 import com.streamtube.app.ui.components.pressable
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import kotlinx.coroutines.delay
@@ -69,29 +74,35 @@ fun TvBar(
             // The remote always lands on the place it is in, not on the button it used last.
             .focusProperties { onEnter = { runCatching { here.requestFocus() } } }.focusGroup(),
     ) {
-        // A large interface leaves less room: the clock goes first, then the two places which the Library
-        // leads to as well, and at last the app's name. Settings always stays: it is the way back.
         val room = maxWidth - edgeX * 2
-        val text = if (room >= 1000.dp) 14.sp else 13.sp
-        val side = if (room >= 1000.dp) 13.dp else 9.dp
-        val kept = places.filterNot { (it.key == "downloads" && room < 872.dp) || (it.key == "history" && room < 790.dp) }
-        // While a video plays there is one place more; moving channels is in Settings as well.
-        val tight = room < 712.dp
-        val first = before.filterNot { (it.key == "move" && (tight || (before.size > 4 && room < 872.dp))) || (it.key == "spare" && room < 600.dp) }
-        Row(Modifier.padding(start = edgeX + TvBarGutter, end = edgeX + 24.dp, top = edgeY + 14.dp).fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!tight) com.streamtube.app.ui.components.AppLogo(Modifier.padding(end = 9.dp).semantics(mergeDescendants = true) { contentDescription = "BBM-Tube" }, premium = true, under = true)
-            Row(Modifier.capsule().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) { first.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) } }
-            Spacer(Modifier.weight(1f))
+        val container = LocalContainer.current
+        val downloads by container.downloads.downloads.collectAsState(emptyList())
+        val update by container.updater.state.collectAsState()
+        val active = remember(downloads) { downloads.filter { it.status in DownloadEntity.ACTIVE && it.status != DownloadEntity.PAUSED } }
+        val first = active.firstOrNull { it.status == DownloadEntity.RUNNING } ?: active.firstOrNull()
+        val app = when (val u = update) {
+            is UpdateState.Downloading -> if (u.waiting) "Update waiting" else "Update ${percent(u.progress)}"
+            is UpdateState.Ready -> "Update ready"
+            is UpdateState.Installing -> "Installing"
+            is UpdateState.Available -> "App update"
+            else -> null
+        }
+        val text = if (room >= 1000.dp) 15.sp else 14.sp
+        val side = if (room >= 1000.dp) 12.dp else 9.dp
+        val kept = places.filterNot { it.key == "downloads" }
+        val download = places.firstOrNull { it.key == "downloads" }
+        Row(Modifier.padding(start = edgeX + TvBarGutter, end = edgeX + 24.dp, top = edgeY + 12.dp).fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically) {
+            com.streamtube.app.ui.components.AppLogo(Modifier.padding(end = 9.dp), premium = true, under = true)
             Row(
-                Modifier.capsule().padding(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
                 kept.forEachIndexed { i, p ->
                     val chosen = p.key == current
                     var focused by remember { mutableStateOf(false) }
                     val lit = MaterialTheme.colorScheme.onSurface
                     Box(
-                        (if (chosen || (i == 0 && !onEnd && kept.none { it.key == current })) Modifier.focusRequester(here) else Modifier)
+                        (if (chosen || (i == 0 && !onEnd && current != "downloads" && kept.none { it.key == current })) Modifier.focusRequester(here) else Modifier)
                             .onFocusChanged { focused = it.isFocused }.height(36.dp).clip(RoundedCornerShape(18.dp))
                             .drawBehind { if (focused) drawRect(lit) else if (chosen) { drawRect(rim.copy(alpha = 0.15f)); drawRect(Brush.verticalGradient(listOf(glow.first().copy(alpha = 0.30f), androidx.compose.ui.graphics.Color.Transparent))) } }
                             .pressable(onClick = p.open, corner = 18.dp, highlight = false, ring = false)
@@ -101,10 +112,24 @@ fun TvBar(
                         Text(p.label, color = if (focused) MaterialTheme.colorScheme.background else rim.copy(alpha = if (chosen) 1f else 0.9f), fontSize = text, fontWeight = if (focused || chosen) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
                     }
                 }
+                Spacer(Modifier.width(6.dp))
+                before.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) }
+                after.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) }
             }
-            Spacer(Modifier.weight(1f))
-            Row(Modifier.capsule().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) { after.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) } }
-            if (room >= 1000.dp) TvClock(Modifier.padding(start = 12.dp))
+            if (download != null) {
+                val m = if (current == "downloads") Modifier.focusRequester(here) else Modifier
+                if (first == null) TvBarIcon(download, current == "downloads", m)
+                else {
+                    val status = when (first.status) {
+                        DownloadEntity.RUNNING -> percent(first.progress)
+                        DownloadEntity.MERGING -> "Saving"
+                        else -> "Queued"
+                    }
+                    Transfer(if (active.size == 1) status else "${active.size} items", first.progress, m, download.open)
+                }
+            }
+            if (app != null) Transfer(app, (update as? UpdateState.Downloading)?.progress) { container.updater.showDialog(true) }
+            else if (room >= 1050.dp) TvClock(Modifier.padding(start = 12.dp))
         }
     }
 }
@@ -133,4 +158,24 @@ private fun TvClock(modifier: Modifier) {
         while (true) { delay(60_000 - System.currentTimeMillis() % 60_000 + 50); value = format.format(java.util.Date()) }
     }
     Text(now, modifier, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+}
+
+private fun percent(value: Float) = "${(value.coerceIn(0f, 1f) * 100).toInt()}%"
+
+@Composable
+private fun Transfer(label: String, progress: Float?, modifier: Modifier = Modifier, open: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val ink = if (focused) colors.surface else colors.onSurface
+    Box(modifier.padding(start = 5.dp).height(39.dp).onFocusChanged { focused = it.isFocused }
+        .clip(RoundedCornerShape(12.dp)).background(if (focused) colors.onSurface else colors.surfaceContainer)
+        .pressable(onClick = open, corner = 12.dp, ring = false, highlight = false), contentAlignment = Alignment.Center) {
+        Row(Modifier.padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Download, "Download", Modifier.size(18.dp), tint = ink)
+            Text(label, Modifier.padding(start = 4.dp), color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        if (progress != null) Box(Modifier.matchParentSize(), contentAlignment = Alignment.BottomStart) {
+            Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp).background(if (focused) ink else colors.primary))
+        }
+    }
 }
