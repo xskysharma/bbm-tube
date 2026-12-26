@@ -65,6 +65,7 @@ import com.streamtube.app.ui.screens.home.HomeViewModel
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import com.streamtube.app.util.Format
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /** One line of the TV's side menu. */
@@ -89,7 +90,7 @@ fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifi
             .background(Brush.horizontalGradient(0f to page, 0.8f to page.copy(alpha = if (open) 0.97f else 0.86f), 1f to page.copy(alpha = 0f)))
             .onFocusChanged { reached = it.hasFocus }
             .onPreviewKeyEvent {
-                if (it.key != Key.DirectionRight) false else { if (it.type == KeyEventType.KeyDown) onLeave(); true }
+                if (it.key != Key.DirectionRight) false else { if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) onLeave(); true }
             }
             // Coming from the page, the remote lands on the place it is in.
             .focusRestorer(here).focusGroup()
@@ -125,7 +126,9 @@ fun TvRail(entries: List<TvEntry>, current: String?, modifier: Modifier = Modifi
     }
 }
 
-private class Shelf(val key: String, val title: String, val videos: List<VideoItem>, val loading: Boolean, val more: () -> Unit = {})
+/** Compared by what it holds, so that a row which did not change is not drawn anew. */
+@Immutable
+private data class Shelf(val key: String, val title: String, val videos: List<VideoItem>, val loading: Boolean, val tab: HomeTab? = null)
 
 /** The TV's Home: the chosen video fills the top of the screen, and every topic has a row of its own. */
 @Composable
@@ -140,16 +143,17 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
     val lists = tabs.map { it to vm.pager(it).state.collectAsState().value }
     // One after another, so that the first row is never held up by the others.
     LaunchedEffect(tabs.size) { tabs.forEach { vm.pager(it).load(); delay(350) } }
-    val shelves = buildList {
-        if (unfinished.isNotEmpty()) add(Shelf("continue", stringResource(R.string.home_continue), unfinished, false))
-        lists.forEach { (tab, state) ->
+    val goOn = stringResource(R.string.home_continue)
+    val names = tabs.map { if (it == HomeTab.ForYou) stringResource(R.string.tv_for_you) else stringResource(it.label) }
+    val shelves = remember(unfinished, lists, filter, goOn, names) { buildList {
+        if (unfinished.isNotEmpty()) add(Shelf("continue", goOn, unfinished, false))
+        lists.forEachIndexed { i, (tab, state) ->
             val videos = (filter?.apply(state.items, allowShorts = false) ?: state.items).filterIsInstance<VideoItem>()
                 // Upright clips of up to a minute come as ordinary videos in some lists.
                 .filter { !it.isShort && (it.isLive || it.durationSec !in 1..61) }
-            val name = if (tab == HomeTab.ForYou) stringResource(R.string.tv_for_you) else stringResource(tab.label)
-            if (videos.isNotEmpty() || (state.loading && !state.loaded)) add(Shelf(tab.toString(), name, videos, state.loading) { vm.pager(tab).loadMore() })
+            if (videos.isNotEmpty() || (state.loading && !state.loaded)) add(Shelf(tab.toString(), names[i], videos, state.loading, tab))
         }
-    }
+    } }
     val failed = shelves.isEmpty() && lists.all { it.second.loaded || it.second.error != null }
     if (failed) return Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         com.streamtube.app.ui.components.ErrorState(lists.firstNotNullOfOrNull { it.second.error } ?: stringResource(R.string.home_empty), onRetry = { tabs.forEach { vm.pager(it).load(refresh = true) } })
@@ -158,8 +162,8 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
     var shown by remember { mutableStateOf<VideoItem?>(null) }
     var reached by remember { mutableStateOf<VideoItem?>(null) }
     // The big picture follows once the remote rests, so moving fast stays smooth.
-    LaunchedEffect(reached) { if (reached != null) { delay(220); shown = reached } }
-    val hero = shown ?: shelves.firstNotNullOfOrNull { it.videos.firstOrNull() }
+    LaunchedEffect(Unit) { snapshotFlow { reached }.collectLatest { if (it != null) { delay(220); shown = it } } }
+    val opening = shelves.firstNotNullOfOrNull { it.videos.firstOrNull() }
     val first = remember { FocusRequester() }
     val ready = shelves.firstOrNull()?.videos?.isNotEmpty() == true
     // Only while Home is in front: the open player keeps the remote to itself.
@@ -186,7 +190,7 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val bar = if (barOnTop) TvBarHeight else 0.dp
         val top = if (settings.tvHero) minOf(maxHeight * 0.50f, maxHeight - 218.dp).coerceAtLeast(bar) else bar + 20.dp
-        if (settings.tvHero) TvHero(hero, Modifier.fillMaxWidth().height(maxHeight * 0.68f), top)
+        if (settings.tvHero) TvHero({ shown ?: opening }, Modifier.fillMaxWidth().height(maxHeight * 0.68f), top)
         // A row the remote reaches moves up until its title is at the top; within a row Android's own TV rule stays.
         val within = LocalBringIntoViewSpec.current
         val titleRoom = with(androidx.compose.ui.platform.LocalDensity.current) { 34.dp.toPx() }
@@ -202,7 +206,7 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
         ) {
             items(shelves, key = { it.key }) { s ->
                 CompositionLocalProvider(LocalBringIntoViewSpec provides within) {
-                    TvShelf(s, progress, if (s === shelves.first()) first else null) { reached = it }
+                    TvShelf(s, progress, if (s.key == shelves.first().key) first else null, more = { s.tab?.let { vm.pager(it).loadMore() } }) { reached = it }
                 }
             }
         } }
@@ -216,7 +220,8 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
 }
 
 @Composable
-private fun TvHero(video: VideoItem?, modifier: Modifier, textHeight: androidx.compose.ui.unit.Dp) {
+private fun TvHero(chosen: () -> VideoItem?, modifier: Modifier, textHeight: androidx.compose.ui.unit.Dp) {
+    val video = chosen()
     val page = MaterialTheme.colorScheme.background
     val glow = StreamTubeTheme.extra.glow
     Box(modifier) {
@@ -253,7 +258,7 @@ private fun TvHero(video: VideoItem?, modifier: Modifier, textHeight: androidx.c
 }
 
 @Composable
-private fun TvShelf(shelf: Shelf, progress: Map<String, Float>, first: FocusRequester?, onReach: (VideoItem) -> Unit) = Column(Modifier.padding(bottom = 10.dp)) {
+private fun TvShelf(shelf: Shelf, progress: Map<String, Float>, first: FocusRequester?, more: () -> Unit, onReach: (VideoItem) -> Unit) = Column(Modifier.padding(bottom = 10.dp)) {
     val actions = LocalActions.current
     Text(shelf.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = LocalTvRail.current + 22.dp, bottom = 2.dp))
     LazyRow(
@@ -266,7 +271,7 @@ private fun TvShelf(shelf: Shelf, progress: Map<String, Float>, first: FocusRequ
         }
         items(shelf.videos.size, key = { shelf.videos[it].id }) { i ->
             val v = shelf.videos[i]
-            if (i >= shelf.videos.size - 4) LaunchedEffect(shelf.videos.size) { shelf.more() }
+            if (i >= shelf.videos.size - 4) LaunchedEffect(shelf.videos.size) { more() }
             TvCard(v, progress[v.id] ?: 0f, Modifier.then(if (i == 0 && first != null) Modifier.focusRequester(first) else Modifier), width = tvCardWidth(LocalSettings.current), onReach = { onReach(v) }) {
                 actions.playVideo(v, shelf.videos, shelf.title)
             }
@@ -298,6 +303,12 @@ fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, wid
                 val out = 4.dp.toPx()
                 drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(-out, -out), androidx.compose.ui.geometry.Size(size.width + 2 * out, h + 2 * out),
                     androidx.compose.ui.geometry.CornerRadius(20.dp.toPx()))
+            }
+            // Menu and Info do what holding OK does.
+            .onPreviewKeyEvent {
+                val code = it.nativeKeyEvent.keyCode
+                if (!menu || (code != android.view.KeyEvent.KEYCODE_MENU && code != android.view.KeyEvent.KEYCODE_INFO)) false
+                else { if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) actions.showVideoMenu(video, playlistId, fromHistory); true }
             }
             .pressable(onClick = onClick, onLongClick = if (menu) ({ actions.showVideoMenu(video, playlistId, fromHistory) }) else null, corner = 16.dp, sink = 0.96f, ring = false),
     ) {

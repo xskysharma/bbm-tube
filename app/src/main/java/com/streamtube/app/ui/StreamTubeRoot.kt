@@ -6,6 +6,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Subscriptions
@@ -518,10 +519,10 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     kotlinx.coroutines.delay(65)
                 }
             }
-            LaunchedEffect(enter, backStack?.id) { if (enter > 0 && television && (inMenu || onDock) && !covered && !inShorts) intoPage() }
-            // A page chosen in the menu, or come back to, takes the remote. Search and Shorts place it themselves.
+            LaunchedEffect(enter, backStack?.id) { if (enter > 0 && television && (inMenu || onDock) && !covered) intoPage() }
+            // A page chosen in the menu, or come back to, takes the remote. Search places it itself.
             LaunchedEffect(backStack?.id, covered) {
-                if (!television || dest == null || dest.hasRoute<SearchRoute>() || inShorts) return@LaunchedEffect
+                if (!television || dest == null || dest.hasRoute<SearchRoute>()) return@LaunchedEffect
                 val fromVideo = wasCovered
                 wasCovered = covered
                 kotlinx.coroutines.delay(DURATION + 16L)
@@ -579,7 +580,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     predictivePopExitTransition = { edge -> if (television) popExit(true) else swipeExit(edge) },
                 ) {
                     page<HomeRoute> { if (television) com.streamtube.app.ui.screens.tv.TvHomeScreen(active = !hasPlayer, barOnTop = barOnTop, spare = spare, inPage = inPage && !inMenu && !covered, toMenu = { runCatching { menuFocus.requestFocus() }; Unit }) else HomeScreen() }
-                    page<ShortsRoute> { Above(if (settings.shortsFullscreen) 0.dp else BarHeight + BarGap + navInset, Color.Black) { ShortsScreen(session = null) } }
+                    page<ShortsRoute> { Above(if (settings.shortsFullscreen || television) 0.dp else BarHeight + BarGap + navInset, Color.Black) { ShortsScreen(session = null, toMenu = { runCatching { menuFocus.requestFocus() } }) } }
                     page<SubscriptionsRoute> { SubscriptionsScreen() }
                     page<LibraryRoute> { LibraryScreen() }
                     page<SearchRoute> { Above(navInset) { SearchScreen(it.toRoute<SearchRoute>().query) } }
@@ -591,7 +592,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     page<NoticesRoute> { com.streamtube.app.ui.screens.notices.NoticesScreen() }
                     page<ChannelsRoute> { ChannelsScreen() }
                     page<SettingsRoute> { Above(navInset) { SettingsScreen(it.toRoute<SettingsRoute>().category) } }
-                    page<ShortsViewerRoute> { Above(if (settings.shortsFullscreen) 0.dp else navInset, Color.Black) { ShortsScreen(session = shortsSession) } }
+                    page<ShortsViewerRoute> { Above(if (settings.shortsFullscreen) 0.dp else navInset, Color.Black) { ShortsScreen(session = shortsSession, toMenu = { runCatching { menuFocus.requestFocus() } }) } }
                     page<AccountRoute> { Above(navInset) { com.streamtube.app.ui.screens.account.AccountScreen(onWebSignIn = { nav.navigate(WebSignInRoute) { launchSingleTop = true } }) } }
                     page<WebSignInRoute> {
                         Above(navInset) {
@@ -608,24 +609,27 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 if (television && !sheet.fullscreen && !overHalf && dest?.hasRoute<WebSignInRoute>() != true) {
                     val news by container.notices.unread.collectAsState(0)
                     fun go(route: Any) { if (dest?.hasRoute(route::class) == true) enter++ else nav.navigate(route) { popUpTo(nav.graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true } }
+                    // The page that is open already takes the remote; no other step would follow.
+                    fun visit(route: Any) { if (dest?.hasRoute(route::class) == true) enter++ else nav.navigate(route) { launchSingleTop = true } }
                     if (barOnTop) {
                         fun place(key: String, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, open: () -> Unit) = com.streamtube.app.ui.screens.tv.TvPlace(key, label, icon, open)
                         com.streamtube.app.ui.screens.tv.TvBar(
-                            before = listOf(
-                                place("search", "Search", Icons.Rounded.Search) { if (dest?.hasRoute<SearchRoute>() != true) nav.navigate(SearchRoute(null)) else enter++ },
-                                place("voice", "Voice", Icons.Rounded.Mic) { actions.listen() },
-                                place("move", "Move channels by QR code", Icons.Rounded.QrCode2) { actions.moveChannels() },
-                                place("spare", "Time to spare", Icons.Rounded.HourglassTop) { go(HomeRoute); spare++ },
-                            ),
+                            before = buildList {
+                                if (inDock) add(place("playing", "Now playing", Icons.Rounded.PlayCircle) { runCatching { dockFocus.requestFocus() } })
+                                add(place("search", "Search", Icons.Rounded.Search) { if (dest?.hasRoute<SearchRoute>() != true) nav.navigate(SearchRoute(null)) else enter++ })
+                                add(place("voice", "Voice", Icons.Rounded.Mic) { actions.listen() })
+                                add(place("move", "Move channels by QR code", Icons.Rounded.QrCode2) { actions.moveChannels() })
+                                add(place("spare", "Time to spare", Icons.Rounded.HourglassTop) { go(HomeRoute); spare++ })
+                            },
                             places = buildList {
                                 add(place("home", "Home", Icons.Rounded.Home) { go(HomeRoute) })
                                 if (!settings.hideShortsNavButton) add(place("shorts", "Shorts", Icons.Rounded.Bolt) { go(ShortsRoute) })
                                 add(place("subs", "Subscriptions", Icons.Rounded.Subscriptions) { go(SubscriptionsRoute) })
                                 add(place("library", "Library", Icons.Rounded.VideoLibrary) { go(LibraryRoute) })
-                                add(place("history", "History", Icons.Rounded.History) { nav.navigate(HistoryRoute) { launchSingleTop = true } })
-                                add(place("downloads", "Downloads", Icons.Rounded.Download) { nav.navigate(DownloadsRoute) { launchSingleTop = true } })
+                                add(place("history", "History", Icons.Rounded.History) { visit(HistoryRoute) })
+                                add(place("downloads", "Downloads", Icons.Rounded.Download) { visit(DownloadsRoute) })
                             },
-                            after = listOf(place("notices", if (news > 0) "Notifications, $news new" else "Notifications", if (news > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications) { nav.navigate(NoticesRoute) { launchSingleTop = true } }, place("settings", "Settings", Icons.Rounded.Settings) { nav.navigate(SettingsRoute(null)) { launchSingleTop = true } }),
+                            after = listOf(place("notices", if (news > 0) "Notifications, $news new" else "Notifications", if (news > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications) { visit(NoticesRoute) }, place("settings", "Settings", Icons.Rounded.Settings) { visit(SettingsRoute(null)) }),
                             current = when {
                                 dest == null -> null
                                 dest.hasRoute<SearchRoute>() -> "search"
@@ -653,10 +657,10 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                             if (!settings.hideShortsNavButton) add("shorts", "Shorts", R.drawable.woven_shorts) { go(ShortsRoute) }
                             add("subs", "Subscriptions", R.drawable.woven_subscriptions) { go(SubscriptionsRoute) }
                             add("library", "Library", R.drawable.woven_library) { go(LibraryRoute) }
-                            add("history", "History", R.drawable.woven_history) { nav.navigate(HistoryRoute) { launchSingleTop = true } }
-                            add("downloads", "Downloads", R.drawable.woven_downloads) { nav.navigate(DownloadsRoute) { launchSingleTop = true } }
-                            add("notices", if (news > 0) "Notifications ($news)" else "Notifications", R.drawable.woven_bells) { nav.navigate(NoticesRoute) { launchSingleTop = true } }
-                            add("settings", "Settings", R.drawable.woven_settings) { nav.navigate(SettingsRoute(null)) { launchSingleTop = true } }
+                            add("history", "History", R.drawable.woven_history) { visit(HistoryRoute) }
+                            add("downloads", "Downloads", R.drawable.woven_downloads) { visit(DownloadsRoute) }
+                            add("notices", if (news > 0) "Notifications ($news)" else "Notifications", R.drawable.woven_bells) { visit(NoticesRoute) }
+                            add("settings", "Settings", R.drawable.woven_settings) { visit(SettingsRoute(null)) }
                         },
                         when {
                             dest == null -> null

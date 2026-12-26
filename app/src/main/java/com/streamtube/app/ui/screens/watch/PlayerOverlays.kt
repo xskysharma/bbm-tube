@@ -106,13 +106,14 @@ fun EndScreenOverlay(cards: List<EndScreenElement>, positionMs: Long, videoAspec
 @Composable
 fun UpNextOverlay(state: PlayerState, manager: PlayerManager, fullscreen: Boolean, modifier: Modifier = Modifier) {
     val next = state.upNext
+    val television = com.streamtube.app.ui.LocalTelevision.current
     AnimatedVisibility(state.autoplayIn > 0 && next != null, modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
         val v = next ?: return@AnimatedVisibility
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.8f)).clickable(enabled = false) {}, contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(12.dp)) {
                 Text("Up next in ${state.autoplayIn}", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp)
                 Spacer(Modifier.height(if (fullscreen) 12.dp else 6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { manager.playUpNext() }) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !television) { manager.playUpNext() }) {
                     AsyncImage(v.thumbnail, null, contentScale = ContentScale.Crop, modifier = Modifier.width(if (fullscreen) 200.dp else 120.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.width(if (fullscreen) 260.dp else 170.dp)) {
@@ -121,7 +122,9 @@ fun UpNextOverlay(state: PlayerState, manager: PlayerManager, fullscreen: Boolea
                     }
                 }
                 Spacer(Modifier.height(if (fullscreen) 16.dp else 6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                // The remote never leaves the player, so on a TV its keys are named instead of drawn as buttons.
+                if (television) Text("OK plays now  •  Back cancels", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     TextButton(onClick = { manager.cancelAutoplay() }) { Text("Cancel", color = Color.White, fontWeight = FontWeight.SemiBold) }
                     Box(Modifier.size(52.dp).clip(CircleShape).clickable { manager.playUpNext() }, contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(
