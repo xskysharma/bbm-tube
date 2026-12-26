@@ -178,12 +178,15 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             when {
                 here -> { _state.value = UpdateState.Ready(found); notices.update(found.version, ready = true) }
                 // Left halfway, by a restart of the phone say: the worker is at it already.
-                atWork() -> { _state.value = UpdateState.Downloading(found, have(found)); return }
+                atWork() -> { _state.value = UpdateState.Downloading(found, withContext(Dispatchers.IO) { have(found) }); return }
                 !manual && s.updateFetch != "ask" -> { fetch(found, wifiOnly = s.updateFetch == "wifi"); return }
                 else -> { _state.value = UpdateState.Available(found); notices.update(found.version, ready = false) }
             }
             if (manual) showDialog(true)
-            else if (!putOff(found.version) && before.about?.version != found.version && settings.current.noticeUpdates) {
+            else if (!putOff(found.version) && settings.current.noticeUpdates &&
+                (before.about?.version != found.version || settings.current.updateLater.startsWith("${found.version} "))) {
+                // Consume an expired reminder once even when this process stayed alive overnight.
+                if (settings.current.updateLater.startsWith("${found.version} ")) settings.set(K.updateLater, "")
                 _explicit.value = false
                 _dialog.value = true
             }
@@ -467,7 +470,9 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
             val apks = (release["assets"] as? JsonArray).orEmpty().map { it.jsonObject }.filter { a ->
                 val name = a.text("name").orEmpty()
                 val made = ABIS.firstOrNull { name.contains(it) }
-                name.endsWith(".apk", true) && name.contains("Android-TV", true) == television && (made == null || made in abis) &&
+                (a["size"]?.jsonPrimitive?.longOrNull ?: 0L) in 1..MAX_SIZE &&
+                    a.text("digest")?.matches(Regex("sha256:[a-fA-F0-9]{64}")) == true &&
+                    name.endsWith(".apk", true) && name.contains("Android-TV", true) == television && (made == null || made in abis) &&
                     a.text("browser_download_url").orEmpty().startsWith("https://github.com/$repo/releases/download/", true)
             }
             val a = apks.minByOrNull { x -> abis.indexOfFirst { x.text("name").orEmpty().contains(it) }.let { if (it < 0) 99 else it } } ?: return null
@@ -485,7 +490,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         private val VERSION = Regex("\\d+\\.\\d+\\.\\d+")
 
         internal fun compareVersions(a: String, b: String): Int {
-            fun parts(v: String) = v.trim().trimStart('v', 'V').substringBefore('-').split('.').map { it.toLongOrNull() ?: 0 }
+            fun parts(v: String) = v.trim().trimStart('v', 'V').substringBefore('+').substringBefore('-').split('.').map { it.toLongOrNull() ?: 0 }
             val x = parts(a)
             val y = parts(b)
             for (i in 0 until maxOf(x.size, y.size)) {
