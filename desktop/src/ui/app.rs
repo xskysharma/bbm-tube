@@ -1709,6 +1709,7 @@ pub struct AppView {
     side: side::Side,
     /// sidebar subscriptions list: all channels instead of the first few
     subs_expanded: bool,
+    shelf_folded: bool,
     /// downloads dropdown under the topbar button
     dl_panel: bool,
     /// the list under the bell, while it is open
@@ -2138,6 +2139,7 @@ impl AppView {
             bar_lens: (0, 0),
             side: Default::default(),
             subs_expanded: false,
+            shelf_folded: false,
             dl_panel: false,
             notices: None,
             space_down: false,
@@ -4980,6 +4982,70 @@ impl AppView {
             col = col.child(entry("s-account-liked", "liked", "Liked videos", liked, active, cx));
         }
         col = col.child(entry("s-dl", "downloads", "Downloads", Route::Downloads, route == Route::Downloads, cx));
+
+        // The queue opens beneath its destination. Reserve the exact height before laying
+        // out later rows so the animated selection always lands under the right label.
+        if route == Route::Downloads && !over_page {
+            if let Some(queue) = downloads::Shelf::current(cx) {
+                let pending = queue.active + queue.paused;
+                let folded = self.shelf_folded;
+                let height = if folded { 2.5 } else { 5.5 };
+                at.set(at.get() + rem * height);
+                let value = if pending == 0 {
+                    format!("{} · {}", t("Saved"), queue.saved)
+                } else if queue.active == 0 {
+                    format!("{} · {}", t("Paused"), queue.paused)
+                } else {
+                    format!("{} · {:.0}%", t("In progress"), queue.progress * 100.)
+                };
+                let summary = div().id("s-queue-toggle").flex().flex_none().items_center()
+                    .h(rems(2.)).px_2().gap_2().cursor_pointer().rounded_full()
+                    .hover(move |d| d.bg(p.hover))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.shelf_folded ^= true;
+                        cx.notify();
+                    }))
+                    .child(div().flex_1().min_w_0().truncate().text_sm().font_weight(FontWeight::SEMIBOLD).child(value))
+                    .child(icon(if folded { "chevron-down" } else { "chevron-up" }).size_4().text_color(p.text));
+                let violet: Hsla = rgb(0x897aff).into();
+                let mut shelf = p.pane(div().flex().flex_col().flex_1().min_w_0().rounded(px(liquid::LENS_RADIUS)), false)
+                    .text_color(p.text).child(summary);
+                if !folded {
+                    let badge = if queue.active > 0 {
+                        downloads::rate_label(queue.speed)
+                    } else if pending > 0 {
+                        format!("{:.0}%", queue.progress * 100.)
+                    } else {
+                        downloads::size_label(queue.completed_bytes)
+                    };
+                    let action = |id: &'static str, ic: &'static str, label: &'static str| {
+                        icon_button(id, ic, cx).size(rems(2.))
+                            .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(t(label)).build(window, cx))
+                    };
+                    let controls = div().flex().items_center().px_2().flex_1().min_w_0()
+                        .child(div().flex_1().min_w_0().truncate().text_xs().text_color(p.text).child(badge))
+                        .when(queue.active > 0, |d| d.child(action("s-pause", "pause", "Pause all")
+                            .on_click(|_, _, cx| crate::downloads::pause_all(cx))))
+                        .when(queue.paused > 0, |d| d.child(action("s-resume", "play", "Resume all")
+                            .on_click(|_, _, cx| crate::downloads::resume_all(cx))))
+                        .when(!s.download_dir.is_empty(), |d| d.child(action("s-folder", "folder-open", "Open folder")
+                            .on_click(|_, _, cx| {
+                                let path = store::settings_snapshot().download_dir.clone();
+                                if !std::path::Path::new(&path).is_dir() || open::that_detached(path).is_err() {
+                                    toast(cx, t("Folder unavailable").to_string());
+                                }
+                            })));
+                    let fill = if pending > 0 { queue.progress } else if queue.saved > 0 { 1. } else { 0. };
+                    shelf = shelf.child(div().mx_2().h(px(3.)).rounded_full().bg(p.border)
+                        .child(div().h_full().w(relative(fill)).rounded_full()
+                            .bg(linear_gradient(90., linear_color_stop(p.accent, 0.), linear_color_stop(violet, 1.)))))
+                        .child(controls);
+                }
+                let frame = div().flex().flex_none().h(rems(height)).py(rems(0.25)).child(shelf);
+                col = col.child(liquid::arrive(frame, if folded { "s-folded" } else { "s-expanded" }, 0));
+            }
+        }
+
 
         if !subs.is_empty() {
             const SHOWN: usize = 7;
