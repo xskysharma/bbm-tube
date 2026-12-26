@@ -279,30 +279,38 @@ private fun TvShelf(shelf: Shelf, progress: Map<String, Float>, first: FocusRequ
     }
 }
 
-private const val HALO = 9
-
 /** A video on the TV: it grows and lights up while the remote is on it. */
 @Composable
 fun TvCard(video: VideoItem, progress: Float, modifier: Modifier = Modifier, width: androidx.compose.ui.unit.Dp? = 200.dp, fromHistory: Boolean = false, playlistId: Long? = null, menu: Boolean = true, onReach: () -> Unit = {}, onClick: () -> Unit) {
     val actions = LocalActions.current
     var focused by remember { mutableStateOf(false) }
-    val grow by animateFloatAsState(if (focused) 1.07f else 1f, spring(dampingRatio = 0.75f, stiffness = 520f), label = "tvCard")
+    val grow by animateFloatAsState(if (focused) 1.03f else 1f, spring(dampingRatio = 1f, stiffness = 520f), label = "tvCard")
+    val accent = MaterialTheme.colorScheme.primary
+    val focusRim = remember(accent) {
+        Brush.verticalGradient(listOf(Color.White, androidx.compose.ui.graphics.lerp(Color.White, accent, 0.55f), accent))
+    }
     Column(
         modifier.zIndex(if (focused) 1f else 0f).then(if (width == null) Modifier.fillMaxWidth() else Modifier.width(width))
             .onFocusChanged { if (it.isFocused && !focused) onReach(); focused = it.isFocused }
             .graphicsLayer { scaleX = grow; scaleY = grow }
-            // A bright frame around the picture and a soft light under it; the text stays on the page.
+            // The glass edge stays inside shelf padding even on large cards. No blur or stacked halos.
             .drawBehind {
                 if (!focused) return@drawBehind
                 val h = size.width * 9f / 16f
-                // It ends within the row's own room, so no edge of the list ever cuts it off.
-                for (i in HALO downTo 1) {
-                    val r = 4.dp.toPx() + 18.dp.toPx() * i / HALO
-                    drawRoundRect(Color.White.copy(alpha = 0.026f), androidx.compose.ui.geometry.Offset(-r, -r), androidx.compose.ui.geometry.Size(size.width + 2 * r, h + 2 * r), androidx.compose.ui.geometry.CornerRadius(16.dp.toPx() + r))
-                }
-                val out = 4.dp.toPx()
-                drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(-out, -out), androidx.compose.ui.geometry.Size(size.width + 2 * out, h + 2 * out),
-                    androidx.compose.ui.geometry.CornerRadius(20.dp.toPx()))
+                val shadow = 4.dp.toPx()
+                val edge = 2.5.dp.toPx()
+                drawRoundRect(
+                    Color.Black.copy(alpha = 0.42f),
+                    androidx.compose.ui.geometry.Offset(-shadow, -shadow),
+                    androidx.compose.ui.geometry.Size(size.width + 2 * shadow, h + 2 * shadow),
+                    androidx.compose.ui.geometry.CornerRadius(16.dp.toPx() + shadow),
+                )
+                drawRoundRect(
+                    focusRim,
+                    androidx.compose.ui.geometry.Offset(-edge, -edge),
+                    androidx.compose.ui.geometry.Size(size.width + 2 * edge, h + 2 * edge),
+                    androidx.compose.ui.geometry.CornerRadius(16.dp.toPx() + edge),
+                )
             }
             // Menu and Info do what holding OK does.
             .onPreviewKeyEvent {

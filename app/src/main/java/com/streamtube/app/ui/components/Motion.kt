@@ -6,6 +6,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,6 +16,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
@@ -28,6 +32,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.streamtube.app.ui.focusRing
 import kotlinx.coroutines.launch
+
+/** A thumbnail shares the card's existing press animation and input collector. */
+class PosterLight {
+    internal val press = Animatable(0f)
+    internal var hovered by mutableStateOf(false)
+    internal var focused by mutableStateOf(false)
+}
 
 /**
  * The app's touch feedback, in place of the Material ripple: while a finger is down the item
@@ -50,15 +61,20 @@ fun Modifier.pressable(
     role: Role? = Role.Button,
     /** False where the item shows the remote's focus in a way of its own. */
     ring: Boolean = true,
+    posterLight: PosterLight? = null,
 ): Modifier = composed {
     val source = remember { MutableInteractionSource() }
-    val press = remember { Animatable(0f) }
+    val press = posterLight?.press ?: remember { Animatable(0f) }
     val haptics = LocalHapticFeedback.current
     val long by rememberUpdatedState(onLongClick)
-    LaunchedEffect(source) {
+    LaunchedEffect(source, posterLight) {
         var downAt = 0L
         source.interactions.collect { i ->
             when (i) {
+                is HoverInteraction.Enter -> posterLight?.hovered = true
+                is HoverInteraction.Exit -> posterLight?.hovered = false
+                is FocusInteraction.Focus -> posterLight?.focused = true
+                is FocusInteraction.Unfocus -> posterLight?.focused = false
                 is PressInteraction.Press -> {
                     downAt = System.currentTimeMillis()
                     launch { press.animateTo(1f, tween(110)) }

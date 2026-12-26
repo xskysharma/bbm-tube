@@ -6,6 +6,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -86,6 +90,52 @@ fun rememberBranding(video: VideoItem): Branding {
 @Composable
 fun thumbnailShape(): Shape = if (LocalSettings.current.roundedThumbnails) RoundedCornerShape(22.dp) else RectangleShape
 
+/** Draw inside the existing clip. Only the rim changes, leaving the artwork and badges clear. */
+@Composable
+private fun Modifier.posterRim(shape: Shape, light: PosterLight?): Modifier {
+    if (!LocalSettings.current.glassTheme) return this
+    val accent = MaterialTheme.colorScheme.primary
+    val dark = StreamTubeTheme.extra.isDark
+    return drawWithCache {
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val edge = glassRim(dark, accent)
+        val bevel = Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = 0.22f), Color.Transparent, Color.Black.copy(alpha = 0.36f))
+        )
+        // A centred stroke loses its outer half to the thumbnail clip.
+        val hairline = Stroke(1.5.dp.toPx())
+        val inset = Stroke(4.dp.toPx())
+        onDrawWithContent {
+            drawContent()
+            drawOutline(outline, bevel, style = inset)
+            drawOutline(outline, edge, style = hairline)
+            if (light != null) {
+                val amount = maxOf(
+                    if (light.focused) 1f else if (light.hovered) 0.72f else 0f,
+                    light.press.value.coerceIn(0f, 1f),
+                )
+                if (amount > 0f) {
+                    drawOutline(outline, accent, alpha = amount * 0.86f, style = inset)
+                    drawOutline(outline, Color.White, alpha = amount * 0.65f, style = hairline)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Modifier.posterDivider(fullCard: Boolean): Modifier {
+    if (!LocalSettings.current.glassTheme || LocalTelevision.current) return this
+    val ink = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+    return drawWithCache {
+        val line = Brush.horizontalGradient(
+            0f to Color.Transparent, 0.12f to ink, 0.88f to ink, 1f to Color.Transparent
+        )
+        val y = size.height - if (fullCard) 17.dp.toPx() else 0.5f
+        onDrawBehind { drawLine(line, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f) }
+    }
+}
+
 @Composable
 fun VideoThumbnail(
     video: VideoItem,
@@ -94,10 +144,11 @@ fun VideoThumbnail(
     thumbnailOverride: String? = null,
     progress: Float = 0f,
     showBadges: Boolean = true,
+    light: PosterLight? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val extra = StreamTubeTheme.extra
-    Box(modifier.aspectRatio(16f / 9f).clip(shape).background(extra.skeleton)) {
+    Box(modifier.aspectRatio(16f / 9f).clip(shape).posterRim(shape, light).background(extra.skeleton)) {
         Poster(thumbnailOverride ?: video.thumbnail, Modifier.fillMaxSize())
         if (showBadges) {
             val badge = when {
@@ -157,15 +208,15 @@ fun VideoCard(
     val branding = rememberBranding(video)
     val rounded = s.roundedThumbnails && !edgeToEdge
     val side = if (rounded) 16.dp else 0.dp
-    // The picture is the card: nothing is drawn around it, and the words stand on the page itself.
+    val light = remember { PosterLight() }
     Column(
-        modifier.fillMaxWidth().padding(start = side, end = side, bottom = 34.dp).pressable(
+        modifier.fillMaxWidth().posterDivider(fullCard = true).padding(start = side, end = side, bottom = 34.dp).pressable(
             onClick = { if (video.isShort && !s.shortsInRegularPlayer) actions.openShort(video) else actions.playVideo(video, queue) },
             onLongClick = { actions.showVideoMenu(video) },
-            sink = 0.98f, corner = 22.dp,
+            sink = 0.98f, corner = 22.dp, posterLight = light,
         ),
     ) {
-        VideoThumbnail(video, shape = if (rounded) RoundedCornerShape(22.dp) else RectangleShape, thumbnailOverride = branding.thumbnail, progress = progress)
+        VideoThumbnail(video, light = light, shape = if (rounded) RoundedCornerShape(22.dp) else RectangleShape, thumbnailOverride = branding.thumbnail, progress = progress)
         Row(Modifier.padding(start = if (rounded) 0.dp else 12.dp, top = 11.dp)) {
             if (!s.hideChannelAvatars) {
                 val openChannel: () -> Unit = when {
@@ -231,20 +282,21 @@ fun VideoRow(
     val actions = LocalActions.current
     val s = LocalSettings.current
     val branding = rememberBranding(video)
+    val light = remember { PosterLight() }
     Row(
-        modifier.fillMaxWidth()
+        modifier.fillMaxWidth().posterDivider(fullCard = false)
             .background(if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
             .pressable(
                 onClick = onClick ?: { if (video.isShort && !s.shortsInRegularPlayer && queue == null) actions.openShort(video) else actions.playVideo(video, queue, queueTitle) },
                 onLongClick = { actions.showVideoMenu(video, playlistId, fromHistory) },
-                sink = 0.98f, corner = 14.dp,
+                sink = 0.98f, corner = 14.dp, posterLight = light,
             )
             .padding(start = 16.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.Top,
     ) {
         if (leading != null) { Box(Modifier.align(Alignment.CenterVertically)) { leading() }; Spacer(Modifier.width(4.dp)) }
         VideoThumbnail(
-            video, Modifier.width(168.dp),
+            video, Modifier.width(168.dp), light = light,
             shape = RoundedCornerShape(if (s.roundedThumbnails) 12.dp else 0.dp),
             thumbnailOverride = branding.thumbnail, progress = progress,
         )
@@ -281,13 +333,15 @@ fun ShortCard(video: VideoItem, list: List<VideoItem>, modifier: Modifier = Modi
     val actions = LocalActions.current
     val s = LocalSettings.current
     val branding = rememberBranding(video)
+    val light = remember { PosterLight() }
+    val shape = RoundedCornerShape(24.dp)
     Box(
-        modifier.aspectRatio(9f / 16f).clip(RoundedCornerShape(24.dp)).background(StreamTubeTheme.extra.skeleton)
+        modifier.aspectRatio(9f / 16f)
             .pressable(
                 onClick = { if (s.shortsInRegularPlayer) actions.playVideo(video) else actions.openShort(video, list) },
                 onLongClick = { actions.showVideoMenu(video) },
-                sink = 0.96f, corner = 24.dp, highlight = false,
-            )
+                sink = 0.96f, corner = 24.dp, highlight = false, posterLight = light,
+            ).clip(shape).posterRim(shape, light).background(StreamTubeTheme.extra.skeleton)
     ) {
         AsyncImage(
             model = branding.thumbnail ?: ShortCover(video.id), filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
@@ -341,11 +395,12 @@ fun VerifiedBadge() {
 @Composable
 fun PlaylistRow(playlist: PlaylistItem, modifier: Modifier = Modifier) {
     val actions = LocalActions.current
+    val light = remember { PosterLight() }
     Row(
-        modifier.fillMaxWidth().pressable(onClick = { actions.openPlaylist(playlist.url) }, sink = 0.98f, corner = 14.dp).padding(horizontal = 16.dp, vertical = 9.dp),
+        modifier.fillMaxWidth().posterDivider(fullCard = false).pressable(posterLight = light, onClick = { actions.openPlaylist(playlist.url) }, sink = 0.98f, corner = 14.dp).padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        PlaylistThumb(playlist.thumbnail, playlist.count, Modifier.width(168.dp))
+        PlaylistThumb(playlist.thumbnail, playlist.count, Modifier.width(168.dp), light = light)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(playlist.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -360,12 +415,12 @@ fun PlaylistRow(playlist: PlaylistItem, modifier: Modifier = Modifier) {
 
 /** A playlist thumbnail with YouTube's stacked look and a video-count badge. */
 @Composable
-fun PlaylistThumb(url: String?, count: Long, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(8.dp)) {
+fun PlaylistThumb(url: String?, count: Long, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(8.dp), light: PosterLight? = null) {
     val extra = StreamTubeTheme.extra
     Column(modifier) {
         Box(Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)))
         Spacer(Modifier.height(2.dp))
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).background(extra.skeleton)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).posterRim(shape, light).background(extra.skeleton)) {
             Poster(url, Modifier.fillMaxSize())
             Row(
                 Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(extra.badge).padding(horizontal = 4.dp, vertical = 1.dp),

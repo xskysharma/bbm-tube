@@ -92,11 +92,17 @@ fun TvBar(
         val kept = places.filterNot { it.key == "downloads" }
         val download = places.firstOrNull { it.key == "downloads" }
         Row(Modifier.padding(start = edgeX + TvBarGutter, end = edgeX + 24.dp, top = edgeY + 12.dp).fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically) {
-            com.streamtube.app.ui.components.AppLogo(Modifier.padding(end = 9.dp), premium = true, under = true)
+            com.streamtube.app.ui.components.AppLogo(
+                Modifier.padding(end = 9.dp).semantics(mergeDescendants = true) { contentDescription = "BBM-Tube" },
+                premium = true, under = true,
+            )
             Row(
                 Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
+                // The remote goes left from Home to Time to spare, Search and Now playing.
+                before.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) }
+                Spacer(Modifier.width(6.dp))
                 kept.forEachIndexed { i, p ->
                     val chosen = p.key == current
                     var focused by remember { mutableStateOf(false) }
@@ -112,10 +118,9 @@ fun TvBar(
                         Text(p.label, color = if (focused) MaterialTheme.colorScheme.background else rim.copy(alpha = if (chosen) 1f else 0.9f), fontSize = text, fontWeight = if (focused || chosen) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
                     }
                 }
-                Spacer(Modifier.width(6.dp))
-                before.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) }
-                after.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) }
             }
+            // Keep Settings reachable even at large UI scales and with both transfers active.
+            after.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) }
             if (download != null) {
                 val m = if (current == "downloads") Modifier.focusRequester(here) else Modifier
                 if (first == null) TvBarIcon(download, current == "downloads", m)
