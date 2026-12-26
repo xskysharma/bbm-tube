@@ -806,6 +806,23 @@ pub fn wordmark(cx: &App) -> Div {
         .child(div().text_color(p.accent).child("Tube"))
 }
 
+/// "Premium" on violet glass, beside the app's name.
+pub fn premium_badge(cx: &App) -> Div {
+    let (body, edge, ink) = if pal(cx).dark { (0x3f2369, 0x7d55c0, 0xf6f0ff) } else { (0xe8dbfd, 0xb48fee, 0x4a1f8f) };
+    div()
+        .flex_none()
+        .px_2()
+        .py_0p5()
+        .rounded_full()
+        .bg(rgb(body))
+        .border_1()
+        .border_color(rgb(edge))
+        .text_xs()
+        .font_weight(FontWeight::BOLD)
+        .text_color(rgb(ink))
+        .child("Premium")
+}
+
 #[cfg(test)]
 mod tests {
     use super::rem_size_for_scale;

@@ -761,7 +761,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     if (!inShorts && dest != null && tabs.any { dest.hasRoute(it.route::class) }) SeekButtons(
                         away = reading, onSearch = { actions.openSearch() }, onVoice = { actions.listen() },
                         modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = barHeight + SeekGap)
-                            .offset { androidx.compose.ui.unit.IntOffset(((SeekSize + 40.dp) * open() - (if (showPlayer) sheet.aside.dp else 0.dp)).roundToPx(), -rise.roundToPx()) },
+                            .offset { androidx.compose.ui.unit.IntOffset(((SeekWidth + 40.dp) * open() - (if (showPlayer) sheet.aside.dp else 0.dp)).roundToPx(), -rise.roundToPx()) },
                     )
                     flyout?.let { (which, centre) ->
                         val open = places.getOrNull(tabs.indexOfFirst { it.route == SubscriptionsRoute })?.open

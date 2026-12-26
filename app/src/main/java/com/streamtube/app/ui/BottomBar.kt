@@ -47,7 +47,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -74,6 +76,7 @@ internal val BarHeight = 56.dp
 internal val BarGap = 10.dp
 /** The round button for search and voice, and what it keeps from the bar and the screen's side. */
 internal val SeekSize = 58.dp
+internal val SeekWidth = 136.dp
 internal val SeekGap = 14.dp
 
 class BarPlace(val label: String, val short: String, val icon: ImageVector, val iconSelected: ImageVector, val held: ((Dp) -> Unit)? = null, val picture: String? = null, val open: () -> Unit)
@@ -189,51 +192,53 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
 }
 
 /**
- * Two round buttons under the thumb: voice, and search a little larger below it, both in the accent. They step aside
- * while the page is read downwards ([away]), voice first, and come back with the first move up.
+ * One pill of lit glass under the thumb: search at its left, voice at its right. It runs from the accent into its
+ * companion and wears a glowing rim. It steps aside while the page is read downwards ([away]) and returns with the
+ * first move up.
  */
 @Composable
 internal fun SeekButtons(away: Boolean, onSearch: () -> Unit, onVoice: () -> Unit, modifier: Modifier = Modifier) {
-    val first = animateFloatAsState(if (away) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 620f), label = "voice")
-    val last = animateFloatAsState(if (away) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 380f), label = "search")
-    if (away && first.value > 0.99f && last.value > 0.99f) return
+    val gone = animateFloatAsState(if (away) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 480f), label = "seek")
+    if (away && gone.value > 0.99f) return
     val glow = StreamTubeTheme.extra.glow
-    val halo = remember(glow) { Brush.radialGradient(listOf(glow.first().copy(alpha = 0.34f), Color.Transparent)) }
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Round("Voice", first, VoiceSize, !away, onVoice) {
-            Bead(from = glow.last(), to = glow.first())
-            Icon(painterResource(R.drawable.ic_voice_wave), null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.onPrimary)
-        }
-        Round("Search", last, SeekSize, !away, onSearch, Modifier.drawBehind { drawCircle(halo, size.width * 0.70f, Offset(size.width / 2, size.height * 0.58f)) }) {
-            Bead(from = glow.first(), to = glow.last())
-            Icon(AppIcons.SearchBold, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onPrimary)
-        }
+    val ink = MaterialTheme.colorScheme.onPrimary
+    val body = remember(glow, ink) {
+        // Deeper towards the microphone, where the ink on it is light.
+        val deep = if (ink.luminance() > 0.5f) lerp(glow.last(), Color(0xFF12041F), 0.42f) else glow.last()
+        Brush.linearGradient(listOf(glow.first(), lerp(glow.first(), deep, 0.62f), deep))
+    }
+    val sheen = remember { Brush.verticalGradient(0f to Color.White.copy(alpha = 0.26f), 0.42f to Color.White.copy(alpha = 0.02f), 1f to Color.Black.copy(alpha = 0.12f)) }
+    val rim = remember(glow) { Brush.linearGradient(listOf(lerp(glow.first(), Color.White, 0.30f), lerp(glow.last(), Color.White, 0.38f), lerp(glow.last(), Color.White, 0.10f))) }
+    val shine = remember(glow) { lerp(glow.first(), glow.last(), 0.6f) }
+    Row(
+        modifier.graphicsLayer { val k = 1f - gone.value; alpha = k.coerceIn(0f, 1f); scaleX = 0.6f + 0.4f * k; scaleY = scaleX }
+            .drawBehind {
+                // The light around the rim: wider and fainter from step to step.
+                for (n in 5 downTo 1) {
+                    val out = n * 2.2.dp.toPx()
+                    drawRoundRect(shine.copy(alpha = 0.075f), Offset(-out, -out), Size(size.width + out * 2, size.height + out * 2), CornerRadius(size.height / 2 + out))
+                }
+                val round = CornerRadius(size.height / 2)
+                drawRoundRect(body, cornerRadius = round); drawRoundRect(sheen, cornerRadius = round)
+                val line = 2.dp.toPx()
+                drawRoundRect(rim, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius((size.height - line) / 2), style = Stroke(line))
+                val middle = size.width / 2; val third = size.height * 0.26f
+                drawLine(ink.copy(alpha = 0.26f), Offset(middle, third), Offset(middle, size.height - third), 1.dp.toPx())
+            }.size(SeekWidth, SeekSize),
+    ) {
+        Half("Search", !away, RoundedCornerShape(topStart = SeekSize / 2, bottomStart = SeekSize / 2), Modifier.weight(1f), onSearch) { Icon(AppIcons.SearchBold, null, Modifier.offset(x = 3.dp).size(28.dp), tint = ink) }
+        Half("Voice", !away, RoundedCornerShape(topEnd = SeekSize / 2, bottomEnd = SeekSize / 2), Modifier.weight(1f), onVoice) { Icon(androidx.compose.material.icons.Icons.Rounded.Mic, null, Modifier.offset(x = (-3).dp).size(28.dp), tint = ink) }
     }
 }
 
-/** Coloured glass: the accent, light falling on it from above, and a bright edge. */
+/** One side of the pill; what is on it shrinks a little under the finger. */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.Bead(from: Color, to: Color) {
-    val body = remember(from, to) { Brush.linearGradient(listOf(from, to)) }
-    val sheen = remember { Brush.verticalGradient(0f to Color.White.copy(alpha = 0.34f), 0.46f to Color.White.copy(alpha = 0.03f), 1f to Color.Black.copy(alpha = 0.14f)) }
-    val edge = remember { Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.80f), Color.White.copy(alpha = 0.12f))) }
-    Box(Modifier.matchParentSize().drawBehind {
-        drawCircle(body); drawCircle(sheen)
-        drawCircle(edge, size.width / 2 - 0.6.dp.toPx(), style = Stroke(1.2.dp.toPx()))
-    })
-}
-
-/** One of them: it shrinks a little under the finger, and to nothing when [gone]. */
-@Composable
-private fun Round(label: String, gone: androidx.compose.runtime.State<Float>, across: Dp, enabled: Boolean, onClick: () -> Unit, behind: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+private fun Half(label: String, enabled: Boolean, shape: androidx.compose.ui.graphics.Shape, modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Box(
-        Modifier.graphicsLayer { val k = 1f - gone.value; alpha = k.coerceIn(0f, 1f); scaleX = 0.5f + 0.5f * k; scaleY = scaleX }
-            .then(behind).pressScale(source, 0.90f).size(across).clip(CircleShape).focusRing()
+        modifier.fillMaxHeight().clip(shape).focusRing()
             .combinedClickable(interactionSource = source, indication = androidx.compose.material3.ripple(), role = Role.Button, enabled = enabled, onClick = onClick)
             .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center, content = content,
-    )
+        contentAlignment = Alignment.Center,
+    ) { Box(Modifier.pressScale(source, 0.86f)) { content() } }
 }
-
-private val VoiceSize = 52.dp

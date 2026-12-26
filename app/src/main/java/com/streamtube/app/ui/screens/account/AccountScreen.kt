@@ -149,7 +149,7 @@ private fun SignedOut(onWebSignIn: () -> Unit, onCode: () -> Unit, busy: Boolean
             Icon(Icons.Outlined.AccountCircle, null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.primary)
         }
         Spacer(Modifier.height(20.dp))
-        AppLogo()
+        AppLogo(premium = true)
         Spacer(Modifier.height(8.dp))
         Text(
             "Sign in to like and dislike, subscribe, comment and reply, and get your own recommendations.",

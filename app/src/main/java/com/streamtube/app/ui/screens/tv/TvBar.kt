@@ -79,7 +79,7 @@ fun TvBar(
         val tight = room < 712.dp
         val first = before.filterNot { (it.key == "move" && (tight || (before.size > 4 && room < 872.dp))) || (it.key == "spare" && room < 600.dp) }
         Row(Modifier.padding(start = edgeX + TvBarGutter, end = edgeX + 24.dp, top = edgeY + 14.dp).fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!tight) com.streamtube.app.ui.components.AppLogo(Modifier.padding(end = 9.dp).semantics(mergeDescendants = true) { contentDescription = "BBM-Tube" })
+            if (!tight) com.streamtube.app.ui.components.AppLogo(Modifier.padding(end = 9.dp).semantics(mergeDescendants = true) { contentDescription = "BBM-Tube" }, premium = true, under = true)
             Row(Modifier.capsule().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) { first.forEach { TvBarIcon(it, it.key == current, if (it.key == current) Modifier.focusRequester(here) else Modifier) } }
             Spacer(Modifier.weight(1f))
             Row(

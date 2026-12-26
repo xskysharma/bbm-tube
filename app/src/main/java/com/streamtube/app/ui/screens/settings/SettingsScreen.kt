@@ -777,7 +777,7 @@ private fun FollowRow(e: SettingsEnv) = BaseRow(
 @Composable
 private fun AboutHeader() {
     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        AppLogo()
+        AppLogo(premium = true)
         Spacer(Modifier.height(10.dp))
         Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(4.dp))

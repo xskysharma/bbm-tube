@@ -1,5 +1,8 @@
 package com.streamtube.app.ui.components
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -125,19 +128,45 @@ fun HideOnScrollScaffold(
 }
 
 @Composable
-fun AppLogo(modifier: Modifier = Modifier) {
+fun AppLogo(modifier: Modifier = Modifier, premium: Boolean = false, under: Boolean = false) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Image(wovenPicture(R.drawable.ic_logo_badge), null, Modifier.size(28.dp))
-        Spacer(Modifier.width(7.dp))
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) { append("BBM-") }
-                withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("Tube") }
-            },
-            fontSize = 19.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp,
-            color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
-        )
+        Spacer(Modifier.width(6.dp))
+        // On a TV the badge stands under the name: the bar beside it is full.
+        androidx.compose.foundation.layout.Column {
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) { append("BBM-") }
+                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("Tube") }
+                },
+                fontSize = 19.sp, lineHeight = if (under) 21.sp else androidx.compose.ui.unit.TextUnit.Unspecified, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp,
+                color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
+            )
+            if (premium && under) PremiumBadge(Modifier.padding(start = 1.dp), small = true)
+        }
+        if (premium && !under) PremiumBadge(Modifier.padding(start = 9.dp))
     }
+}
+
+/** "Premium" on violet glass, beside the app's name. */
+@Composable
+fun PremiumBadge(modifier: Modifier = Modifier, small: Boolean = false) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val body = androidx.compose.runtime.remember(dark) { Brush.verticalGradient(if (dark) listOf(Color(0xFF4A2A7C), Color(0xFF34195C)) else listOf(Color(0xFFF1E8FF), Color(0xFFDFCDFC))) }
+    val edge = androidx.compose.runtime.remember(dark) { Brush.verticalGradient(if (dark) listOf(Color(0xCC9A6BE8), Color(0x557A48C8)) else listOf(Color(0xFFC9AEF5), Color(0xFFA980EA))) }
+    Text(
+        "Premium", fontSize = if (small) 9.sp else 11.sp, lineHeight = if (small) 11.sp else 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.1.sp, maxLines = 1, softWrap = false,
+        color = if (dark) Color(0xFFF6F0FF) else Color(0xFF4A1F8F),
+        modifier = modifier.background(body, CircleShape).border(1.dp, edge, CircleShape).padding(horizontal = if (small) 6.dp else 7.5.dp, vertical = if (small) 1.5.dp else 4.dp),
+    )
+}
+
+/** Shows [content] only where the row has room for all of it: a narrow phone keeps its name and buttons whole. */
+@Composable
+private fun WhereItFits(modifier: Modifier, content: @Composable () -> Unit) = androidx.compose.ui.layout.Layout(content, modifier) { parts, limits ->
+    val placed = parts.map { it.measure(androidx.compose.ui.unit.Constraints()) }
+    val across = placed.sumOf { it.width }
+    layout(limits.maxWidth, placed.maxOfOrNull { it.height } ?: 0) { if (across <= limits.maxWidth) placed.forEach { it.placeRelative(0, 0) } }
 }
 
 /** Top bar of the four main tabs: logo, search and settings. */
@@ -145,11 +174,11 @@ fun AppLogo(modifier: Modifier = Modifier) {
 fun MainTopBar(extraActions: @Composable RowScope.() -> Unit = {}) {
     val actions = LocalActions.current
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(start = 16.dp, end = 16.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(start = 16.dp, end = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppLogo()
-        Spacer(Modifier.weight(1f))
+        WhereItFits(Modifier.weight(1f)) { PremiumBadge(Modifier.padding(start = 7.dp, end = 2.dp)) }
         extraActions()
         if (com.streamtube.app.ui.LocalSettings.current.incognito) {
             val c = com.streamtube.app.ui.LocalContainer.current

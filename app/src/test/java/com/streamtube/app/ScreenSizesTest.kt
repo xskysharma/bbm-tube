@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.runtime.getValue
@@ -172,7 +173,7 @@ class ScreenSizesTest {
     @Test @Config(qualifiers = PHONE) fun barPhone() = bar("bar_phone")
     @Test @Config(qualifiers = PHONE) fun barLight() = bar("bar_light", light = true)
     @Test @Config(qualifiers = PHONE) fun barSolid() = bar("bar_solid", glass = false)
-    @Test @Config(qualifiers = "w360dp-h760dp-420dpi") fun barNarrow() = bar("bar_narrow")
+    @Test @Config(qualifiers = "w360dp-h760dp-420dpi") fun barNarrow() { bar("bar_narrow"); compose.onNodeWithText("Premium").assertIsDisplayed() }
     @Test @Config(qualifiers = TABLET) fun barTablet() = bar("bar_tablet")
 
     /** A finger that slides along the bar chooses the place it lets go on; the voice button listens. */
@@ -261,6 +262,17 @@ class ScreenSizesTest {
     @Test @Config(qualifiers = PHONE) fun accentBlue() = accent("accent_blue", 0xFF2F7DF6, false)
     @Test @Config(qualifiers = PHONE) fun accentYellow() = accent("accent_yellow", 0xFFFFC400, true)
     @Test @Config(qualifiers = PHONE) fun accentWhite() = accent("accent_white", 0xFFF2F2F2, false)
+    /** Sideways there is no room above the small window: the pill stands beside it. */
+    @Test @Config(qualifiers = "w800dp-h360dp-land-night-xhdpi") fun miniSideways() {
+        playing(); show("mini_sideways", collapse = true)
+        // The first way back only left the full screen.
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; settle(1_500)
+        compose.onRoot().captureRoboImage("screenshots/size_mini_sideways.png")
+        for (n in listOf("Search", "Voice")) {
+            val b = compose.onNodeWithContentDescription(n).fetchSemanticsNode().boundsInRoot
+            org.junit.Assert.assertTrue("$n ends at ${b.right / 2f} dp", b.right / 2f < 800f - 200f && b.left > 0f)
+        }
+    }
     @Test @Config(qualifiers = PHONE) fun downloadsPhone() { downloads(); show("downloads_phone", "streamtube://open/downloads") }
     @Test @Config(qualifiers = COVER) fun downloadsCover() { downloads(); show("downloads_cover", "streamtube://open/downloads") }
     @Test @Config(qualifiers = TABLET) fun downloadsTablet() { downloads(); show("downloads_tablet", "streamtube://open/downloads") }

@@ -20,7 +20,8 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 ## What's new in 2.0.10
 
 - **A bar with room to breathe.** Four evenly spread places on clear glass. Slide a finger along it to glide from page to page. It draws back a little while you read and returns with the first move up.
-- **Search and voice under your thumb.** Two round buttons in your accent colour above the bar: Voice, and Search below it. They step aside while you scroll down and make room for the small window.
+- **Search and voice under your thumb.** One glowing pill in your accent colour above the bar: Search on the left, Voice on the right. It steps aside while you scroll down and makes room for the small window.
+- **BBM-Tube Premium.** A violet badge stands beside the name on phones, TV, Windows and Linux. Everything in the app stays free.
 - **A fresher look.** Glass capsules instead of boxes, rounder pictures, larger titles and a thin glowing thread for what you have watched.
 - **One palette from your accent.** Glass, outlines and backgrounds now carry a hint of your accent colour in dark and light, and the chosen filter lights up in it.
 - **More space.** Videos, Shorts and every section stand further apart, and each video shows its channel's whole name on a line of its own.
