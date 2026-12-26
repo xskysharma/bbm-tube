@@ -125,6 +125,13 @@ pub fn saved_videos(id: &str, cx: &App) -> Vec<String> {
         .collect()
 }
 
+/// What the download list knows about a video: its title and channel, for when YouTube can't be asked.
+pub fn saved_item(id: &str, cx: &App) -> Option<VideoItem> {
+    let d = cx.try_global::<Downloads>()?;
+    let jobs = d.jobs.lock();
+    jobs.iter().rev().find(|j| j.video.id == id && !j.video.title.is_empty() && matches!(j.status, JobStatus::Done(_))).map(|j| j.video.clone())
+}
+
 /// Where a video stands in the download list: `Some(false)` while a download of
 /// it is queued or running (even if an earlier one finished), else `Some(true)`
 /// once a finished download's file was found on disk. Transcripts and audio-only

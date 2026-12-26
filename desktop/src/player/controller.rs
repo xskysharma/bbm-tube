@@ -1589,6 +1589,8 @@ impl Player {
     }
 
     pub fn play(&mut self, video: VideoItem, start: Option<f64>, cx: &mut Context<Self>) {
+        // a saved file opened without a connection still says what it is
+        let video = if video.title.is_empty() { crate::downloads::saved_item(&video.id, cx).unwrap_or(video) } else { video };
         // only the blocked video itself goes the long way round; the next one goes the usual way again
         let around = self.detour_for.as_deref() == Some(video.id.as_str());
         if !around {
