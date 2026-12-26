@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>io.github.xskysharma.BBMTube</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>MIT</project_license>
+  <project_license>GPL-3.0-only</project_license>
   <name>BBM-Tube</name>
   <summary>YouTube without ads or an account</summary>
   <developer id="io.github.xskysharma">
@@ -25,7 +25,26 @@
   <url type="homepage">https://github.com/xskysharma/bbm-tube</url>
   <url type="bugtracker">https://github.com/xskysharma/bbm-tube/issues</url>
   <content_rating type="oars-1.1" />
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/xskysharma/bbm-tube/main/docs/images/desktop-home-2.0.7.png</image>
+      <caption>BBM-Tube 2.0.7 Home on Windows and Linux</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/xskysharma/bbm-tube/main/docs/images/desktop-voice-search-2.0.7.png</image>
+      <caption>Voice search on desktop</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/xskysharma/bbm-tube/main/docs/images/desktop-channels-2.0.7.png</image>
+      <caption>Your channels on desktop</caption>
+    </screenshot>
+  </screenshots>
   <releases>
+    <release version="2.0.7" date="2026-12-26" type="stable">
+      <description>
+        <p>A new glass interface for every app, more space for video, sharing from the exact moment, YouTube links opening in BBM-Tube, clearer notifications and downloads, and smoother playback with less battery and memory use.</p>
+      </description>
+    </release>
     <release version="1.0.9" date="2026-12-25" type="stable">
       <description>
         <p>Moving subscriptions between phones, TVs and computers with a QR code, playback that tries other sources and a lower quality by itself, a small window that takes any size you drag it to, "Time to spare", which picks videos that fit the minutes you have, new dialogs, menus and notices, a Home that brings the videos of the channels you follow, and a proxy for blocked videos alone.</p>
