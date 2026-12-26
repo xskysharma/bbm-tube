@@ -12,6 +12,7 @@ import com.streamtube.app.AppContainer
 import com.streamtube.app.data.model.VideoDetails
 import com.streamtube.app.data.model.VideoItem
 import com.streamtube.app.player.MediaSources
+import com.streamtube.app.player.applySilentVideo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -156,6 +157,15 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
     /** Its own report to the account's history, so the main player's goes on when it plays again. */
     private val reporter = com.streamtube.app.data.account.WatchReporter(c.account, c.settings, c.scope)
     private val position get() = player.currentPosition.coerceAtLeast(0) / 1000.0
+    private val callMode = c.scope.launch(Dispatchers.Main.immediate) {
+        var muted = false
+        c.player.calls.silent.collect { next ->
+            if (!released && next != muted) {
+                muted = next
+                player.applySilentVideo(next)
+            }
+        }
+    }
     private val ticker = c.scope.launch(Dispatchers.Main) {
         while (true) {
             delay(1000)
@@ -259,6 +269,7 @@ class ShortPlayer(private val c: AppContainer, val id: String, private val onCha
         if (released) return
         released = true
         leave(keepDecoder = true)
+        callMode.cancel()
         ticker.cancel()
         reporter.close()
         player.release()

@@ -170,6 +170,7 @@ class PlayerManager(
     private val reporter: WatchReporter? = null,
     private val engine: YtDlp? = null,
 ) {
+    internal val calls = CallPlayback(context, scope)
     val trackSelector = DefaultTrackSelector(context)
 
     val player: ExoPlayer = ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
@@ -245,6 +246,17 @@ class PlayerManager(
     private var lastSavedAt = 0L
 
     init {
+        if (!television) scope.launch {
+            var muted = false
+            calls.silent.collect { next ->
+                if (next != muted) {
+                    muted = next
+                    if (next && C.TRACK_TYPE_VIDEO in player.trackSelectionParameters.disabledTrackTypes) player.pause()
+                    player.applySilentVideo(next)
+                    if (next && _state.value.audioOnly) setAudioOnly(false)
+                }
+            }
+        }
         player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
             override fun onDroppedVideoFrames(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
                 val now = android.os.SystemClock.elapsedRealtime()
@@ -333,6 +345,7 @@ class PlayerManager(
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
+                if (!television) calls.refresh()
                 keepInBackground = false
                 heldAway = false
                 // Also while only the sound plays: whatever comes next may have a picture.
@@ -344,7 +357,7 @@ class PlayerManager(
             override fun onStop(owner: LifecycleOwner) {
                 savePosition()
                 // A TV keeps playing only in its small window: nothing on it would show the sound's controls.
-                val background = !television && (settings.current.backgroundPlay || keepInBackground)
+                val background = !television && !calls.silent.value && (settings.current.backgroundPlay || keepInBackground)
                 if (!inPictureInPicture && !background) {
                     // What is still loading must not start once nobody is there.
                     heldAway = true
@@ -523,7 +536,7 @@ class PlayerManager(
                 current = video, details = null, loading = true, error = null, ended = false, offline = false,
                 note = null, heatmap = emptyList(), segments = emptyList(), skipPrompt = null, qualities = emptyList(), captions = emptyList(),
                 audioTracks = emptyList(), aspectRatio = 16f / 9f, playingQuality = 0, renderedSize = null,
-                audioOnly = s.audioOnly, loop = it.loop || (s.loop && it.current == null),
+                audioOnly = s.audioOnly && (television || !calls.silent.value), loop = it.loop || (s.loop && it.current == null),
                 selectedQuality = if (video.id == pickedFor) it.selectedQuality else defaultQuality(),
             )
         }
@@ -901,6 +914,7 @@ class PlayerManager(
     }
 
     fun setAudioOnly(audioOnly: Boolean) {
+        if (audioOnly && !television && calls.silent.value) return
         val d = _state.value.details ?: run { _state.update { it.copy(audioOnly = audioOnly) }; return }
         if (d.isLive) return
         val pos = player.currentPosition

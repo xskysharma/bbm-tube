@@ -84,6 +84,8 @@ fun PlayerSettingsSheet(
     val settings = com.streamtube.app.ui.LocalSettings.current
     val actions = com.streamtube.app.ui.LocalActions.current
     val context = androidx.compose.ui.platform.LocalContext.current
+    val manualSilence by manager.calls.manual.collectAsState()
+    val silent by manager.calls.silent.collectAsState()
     val translation by container.translator.state.collectAsState()
     val videoId = state.current?.id
     val target = translation.target?.takeIf { translation.videoId == videoId }
@@ -120,7 +122,12 @@ fun PlayerSettingsSheet(
                         if (state.audioTracks.size > 1) MenuRow(Icons.AutoMirrored.Outlined.VolumeUp, "Audio track", state.audioTracks.firstOrNull { it.id == state.selectedAudio }?.label ?: "Default", isLandscape) { page = Page.Audio }
                         ToggleRow(Icons.Outlined.PlayCircleOutline, "Autoplay next video", settings.autoplayNext, isLandscape) { set(K.autoplayNext, it) }
                         ToggleRow(Icons.Outlined.Loop, "Loop video", state.loop, isLandscape) { manager.setLoop(it) }
-                        if (state.current?.isLive != true) ToggleRow(Icons.Outlined.Headphones, "Audio only", state.audioOnly, isLandscape) { manager.setAudioOnly(it); onDismiss() }
+                        if (!com.streamtube.app.ui.LocalTelevision.current) {
+                            ToggleRow(Icons.Outlined.Headphones,
+                                if (silent && !manualSilence) "Video muted · stay silent after call" else "Watch silently during calls",
+                                manualSilence, isLandscape) { manager.calls.setManual(it) }
+                        }
+                        if (!silent && state.current?.isLive != true) ToggleRow(Icons.Outlined.Headphones, "Audio only", state.audioOnly, isLandscape) { manager.setAudioOnly(it); onDismiss() }
                         ToggleRow(Icons.Outlined.GraphicEq, "Skip silence", settings.skipSilence, isLandscape) { set(K.skipSilence, it) }
                         MenuRow(Icons.AutoMirrored.Outlined.VolumeUp, "Volume boost", if (settings.volumeBoost > 0) "+${settings.volumeBoost} dB" else "Off", isLandscape) { page = Page.Boost }
                         MenuRow(Icons.Outlined.Equalizer, "Equaliser", SoundPreset.of(settings.equaliser).label, isLandscape) { page = Page.Equaliser }

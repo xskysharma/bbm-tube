@@ -15,6 +15,35 @@ class ShortsDeckTest {
     private val app get() = ApplicationProvider.getApplicationContext<StreamTubeApp>()
 
 
+    @Test fun callModeKeepsVideoAndNeverStartsAPausedShort() {
+        val deck = ShortsDeck(app.container)
+        val mode = app.container.player.calls
+        val player = deck.player("aaaaaaaaaaa").player
+        try {
+            val audio = androidx.media3.common.C.TRACK_TYPE_AUDIO
+            val video = androidx.media3.common.C.TRACK_TYPE_VIDEO
+            mode.setManual(true)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            assertTrue(audio in player.trackSelectionParameters.disabledTrackTypes)
+            assertFalse(video in player.trackSelectionParameters.disabledTrackTypes)
+            assertFalse(player.playWhenReady)
+            mode.setManual(false)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            assertFalse(audio in player.trackSelectionParameters.disabledTrackTypes)
+            assertFalse(player.playWhenReady)
+        } finally {
+            mode.setManual(false)
+            deck.close()
+        }
+    }
+
+    @Test fun callAudioPolicy() {
+        assertTrue(com.streamtube.app.player.silentVideo(android.media.AudioManager.MODE_IN_CALL, false))
+        assertTrue(com.streamtube.app.player.silentVideo(android.media.AudioManager.MODE_IN_COMMUNICATION, false))
+        assertFalse(com.streamtube.app.player.silentVideo(android.media.AudioManager.MODE_NORMAL, false))
+        assertTrue(com.streamtube.app.player.silentVideo(android.media.AudioManager.MODE_NORMAL, true))
+    }
+
     @Test fun rapidActionsOnlyLaunchOnce() {
         val gate = com.streamtube.app.ui.MediaTapGate()
         assertTrue(gate.accept(1000L))
