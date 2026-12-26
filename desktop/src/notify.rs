@@ -113,7 +113,7 @@ fn add(conn: &Connection, n: &Notice) -> bool {
 }
 
 fn reload(cx: &mut App) {
-    let list = load(&store::db().lock());
+    let list = load(&store::reader());
     let unread = list.iter().filter(|n| !n.read).count();
     cx.set_global(Notices { list, unread });
 }

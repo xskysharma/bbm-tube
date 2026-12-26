@@ -379,6 +379,7 @@ pub struct PlayerView {
     player: Entity<Player>,
     /// Repaints "Stats for nerds" every second while it's open (one task, not one per frame)
     stats_tick: Option<Task<()>>,
+    stats: super::controller::StatValues,
     pub mini: bool,
     /// shown in the picture-in-picture window
     pub pip: bool,
@@ -429,6 +430,7 @@ impl PlayerView {
         let sub = cx.observe(&player, |_, _, cx| cx.notify());
         Self {
             stats_tick: None,
+            stats: Default::default(),
             player,
             mini,
             pip: false,
@@ -1150,7 +1152,7 @@ impl Render for PlayerView {
                                         .child(translate("Open on YouTube"))
                                         .on_click(move |_, _, cx| {
                                             cx.stop_propagation();
-                                            let _ = open::that_detached(&url);
+                                            crate::ui::open_outside(url.as_str());
                                         }),
                                 )
                             }),
@@ -1435,12 +1437,12 @@ impl PlayerView {
                                 if let Some(route) = crate::ui::app::route_from_link(url) {
                                     crate::ui::app::navigate(route, window, cx);
                                 } else {
-                                    let _ = open::that_detached(url);
+                                    crate::ui::open_outside(url);
                                 }
                             }
                             Action::Web(url) => {
                                 this.player.update(cx, |p, cx| p.set_paused(true, cx));
-                                let _ = open::that_detached(url);
+                                crate::ui::open_outside(url);
                             }
                         }
                         this.poke(cx);
@@ -1589,11 +1591,6 @@ fn context_items(player: &Entity<Player>, pip: bool, cx: &App) -> Vec<crate::ui:
     let live = pl.is_live();
     let can_step = pl.video.is_some() && !pl.loading && !pl.audio_only;
     let fill = ui.windowed;
-    let debug = {
-        let mut lines = vec![format!("BBM-Tube {}", crate::updater::current_version())];
-        lines.extend(pl.stats().into_iter().map(|(k, v)| format!("{k}: {v}")));
-        lines.join("\n")
-    };
     let mut items = Vec::new();
     // youtube.com has no Loop for live streams
     if !live {
@@ -1657,8 +1654,19 @@ fn context_items(player: &Entity<Player>, pip: bool, cx: &App) -> Vec<crate::ui:
             );
         }));
     }
+    let p_debug = player.clone();
     items.push(MenuItem::new("bug", translate("Copy debug info"), move |_, cx| {
-        crate::ui::copy_text_to_clipboard(debug.clone(), cx);
+        let player = p_debug.clone();
+        let values = player.read(cx).read_stats();
+        cx.spawn(async move |cx| {
+            let values = values.await;
+            cx.update(|cx| {
+                let mut lines = vec![format!("BBM-Tube {}", crate::updater::current_version())];
+                lines.extend(player.read(cx).stats(&values).into_iter().map(|(k, v)| format!("{k}: {v}")));
+                crate::ui::copy_text_to_clipboard(lines.join("\n"), cx);
+            });
+        })
+        .detach();
     }));
     {
         // fetch the streams again and carry on from the same moment
@@ -2854,13 +2862,15 @@ impl PlayerView {
 
     /// The "Stats for nerds" panel; refreshes itself every second while open.
     fn render_stats(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let rows = self.player.read(cx).stats();
+        let rows = self.player.read(cx).stats(&self.stats);
         if self.stats_tick.is_none() {
             self.stats_tick = Some(cx.spawn(async move |this, cx| loop {
-                cx.background_executor().timer(Duration::from_millis(1000)).await;
+                let Ok(values) = this.read_with(cx, |this, cx| this.player.read(cx).read_stats()) else { break };
+                let values = values.await;
                 let open = this.update(cx, |this, cx| {
                     let open = this.player.read(cx).show_stats;
                     if open {
+                        this.stats = values;
                         cx.notify();
                     } else {
                         this.stats_tick = None;
@@ -2870,6 +2880,7 @@ impl PlayerView {
                 if !matches!(open, Ok(true)) {
                     break;
                 }
+                cx.background_executor().timer(Duration::from_millis(1000)).await;
             }));
         }
         let player = self.player.clone();

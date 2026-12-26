@@ -150,7 +150,6 @@ fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
             .child(div().text_color(p.text).font_weight(FontWeight::SEMIBOLD).child(size_label(n)))
     };
     let whole = (video + audio).max(1) as f32;
-    let dir2 = dir.clone();
     div()
         .flex()
         .flex_col()
@@ -230,10 +229,7 @@ fn hero(jobs: &[Job], graph: &[f64], dir: String, cx: &App) -> Div {
                     })
                     .detach();
                 }))
-                .child(pill("dl-folder", Some("folder-open"), "Open folder", cx).on_click(move |_, _, _| {
-                    let _ = std::fs::create_dir_all(&dir2);
-                    let _ = open::that(&dir2);
-                })),
+                .child(pill("dl-folder", Some("folder-open"), "Open folder", cx).on_click(|_, _, cx| crate::ui::open_download_folder(cx))),
         )
 }
 
@@ -339,7 +335,7 @@ impl Render for DownloadsPage {
         // window on every frame while this page was open)
         let (jobs, graph) = cx.try_global::<Downloads>().map(|d| (d.jobs.lock().clone(), d.graph.iter().copied().collect::<Vec<_>>())).unwrap_or_default();
         let dir = store::settings_snapshot().download_dir.clone();
-        let ytdlp = crate::api::streams::ytdlp_path().is_some();
+        let ytdlp = crate::downloads::ytdlp_there();
         let list = Self::shown(&jobs, self.kind, self.order, &self.search.read(cx).value());
         let is = |f: fn(&JobStatus) -> bool| list.iter().copied().filter(|j| f(&j.status)).collect::<Vec<_>>();
         let active = is(|s| matches!(s, JobStatus::Queued | JobStatus::Running | JobStatus::Paused));

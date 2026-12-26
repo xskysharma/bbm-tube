@@ -3836,8 +3836,9 @@ impl AppView {
             let (line, color, running) = match &j.status {
                 JobStatus::Queued => (t("Waiting…").to_string(), p.text2, true),
                 JobStatus::Running => (format!("{:.0}%{}", j.progress * 100.0, j.detail.split("at").nth(1).map(|s| format!(", {}", s.trim())).unwrap_or_default()), p.text2, true),
-                JobStatus::Done(path) => (
-                    std::fs::metadata(path).map(|m| tf!("{0} MB, {1}", format_args!("{:.1}", m.len() as f64 / 1e6), j.format)).unwrap_or_else(|_| t("File missing").into()),
+                JobStatus::Done(_) => (
+                    // measured when it ended or was loaded, not on every frame
+                    if j.bytes > 0 { tf!("{0} MB, {1}", format_args!("{:.1}", j.bytes as f64 / 1e6), j.format) } else { t("File missing").into() },
                     p.text2,
                     false,
                 ),
@@ -3981,10 +3982,8 @@ impl AppView {
                                     .py_2()
                                     .border_t_1()
                                     .border_color(p.border)
-                                    .child(footer_btn("dlp-folder", "Open folder").on_click(|_, _, _| {
-                                        let d = store::settings_snapshot().download_dir.clone();
-                                        let _ = std::fs::create_dir_all(&d);
-                                        let _ = open::that(d);
+                                    .child(footer_btn("dlp-folder", "Open folder").on_click(|_, _, cx| {
+                                        crate::ui::open_download_folder(cx);
                                     }))
                                     .child(footer_btn("dlp-page", "Open downloads page").on_click(cx.listener(|this, _, window, cx| {
                                         this.dl_panel = false;
@@ -5029,12 +5028,7 @@ impl AppView {
                         .when(queue.paused > 0, |d| d.child(action("s-resume", "play", "Resume all")
                             .on_click(|_, _, cx| crate::downloads::resume_all(cx))))
                         .when(!s.download_dir.is_empty(), |d| d.child(action("s-folder", "folder-open", "Open folder")
-                            .on_click(|_, _, cx| {
-                                let path = store::settings_snapshot().download_dir.clone();
-                                if !std::path::Path::new(&path).is_dir() || open::that_detached(path).is_err() {
-                                    toast(cx, t("Folder unavailable").to_string());
-                                }
-                            })));
+                            .on_click(|_, _, cx| crate::ui::open_download_folder(cx))));
                     let fill = if pending > 0 { queue.progress } else if queue.saved > 0 { 1. } else { 0. };
                     shelf = shelf.child(div().mx_2().h(px(3.)).rounded_full().bg(p.border)
                         .child(div().h_full().w(relative(fill)).rounded_full()
@@ -6421,33 +6415,33 @@ fn build_page(route: &Route, window: &mut Window, cx: &mut App) -> AnyView {
 
 /// Shows a download in the system file manager.
 pub fn reveal_in_folder(path: &str, cx: &mut App) {
-    let path = std::path::Path::new(path);
-    if !path.exists() {
-        toast(cx, t("File not found (moved or deleted)"));
-        return;
-    }
-    if path.is_dir() {
-        let _ = open::that(path);
-        return;
-    }
-    #[cfg(windows)]
-    {
-        // SHOpenFolderAndSelectItems can block and run its own message loop (it shows
-        // an error dialog when Explorer can't open the folder). That must not happen on
-        // GPUI's thread, so it runs on its own thread with its own COM apartment.
-        let path = path.to_path_buf();
-        let _ = std::thread::Builder::new().name("reveal-in-folder".into()).spawn(move || {
-            if !select_in_explorer(&path) {
-                if let Some(folder) = path.parent() {
-                    let _ = open::that(folder);
-                }
+    let path = std::path::PathBuf::from(path);
+    cx.spawn(async move |cx| {
+        // a disk that sleeps or a network folder can take seconds to answer. On Windows
+        // SHOpenFolderAndSelectItems can also block and run its own message loop, so it gets
+        // a thread of its own with its own COM apartment.
+        let found = blocking(move || {
+            if !path.exists() {
+                return false;
             }
+            if path.is_dir() {
+                let _ = open::that_detached(&path);
+                return true;
+            }
+            #[cfg(windows)]
+            if select_in_explorer(&path) {
+                return true;
+            }
+            if let Some(folder) = path.parent() {
+                let _ = open::that_detached(folder);
+            }
+            true
         });
-    }
-    #[cfg(not(windows))]
-    if let Some(folder) = path.parent() {
-        let _ = open::that(folder);
-    }
+        if !found.await {
+            cx.update(|cx| toast(cx, t("File not found (moved or deleted)")));
+        }
+    })
+    .detach();
 }
 
 #[cfg(windows)]

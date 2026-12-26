@@ -113,18 +113,21 @@ pub fn take_preferred(id: &str) -> bool {
     PLAY_SAVED.with(|p| p.borrow_mut().take()).is_some_and(|p| p == id)
 }
 
-/// A downloaded video's file, if it is still on the disk.
-pub fn saved_video(id: &str, cx: &App) -> Option<String> {
-    let jobs = cx.try_global::<Downloads>()?.jobs.lock();
-    jobs.iter().rev().filter(|j| j.video.id == id && !j.is_audio() && !TRANSCRIPTS.iter().any(|(f, _)| *f == j.format)).find_map(|j| match &j.status {
-        JobStatus::Done(path) if std::path::Path::new(path).is_file() => Some(path.clone()),
-        _ => None,
-    })
+/// The files of a downloaded video, newest first, going by the list. Whether they are still on
+/// the disk is for the caller to check, away from the window's thread.
+pub fn saved_videos(id: &str, cx: &App) -> Vec<String> {
+    let Some(d) = cx.try_global::<Downloads>() else { return Vec::new() };
+    let jobs = d.jobs.lock();
+    jobs.iter()
+        .rev()
+        .filter(|j| j.video.id == id && !j.is_audio() && !TRANSCRIPTS.iter().any(|(f, _)| *f == j.format))
+        .filter_map(|j| if let JobStatus::Done(path) = &j.status { Some(path.clone()) } else { None })
+        .collect()
 }
 
 /// Where a video stands in the download list: `Some(false)` while a download of
 /// it is queued or running (even if an earlier one finished), else `Some(true)`
-/// once a finished download's file is still on disk. Transcripts and audio-only
+/// once a finished download's file was found on disk. Transcripts and audio-only
 /// downloads don't count: the video itself isn't on disk.
 pub fn video_state(id: &str, cx: &App) -> Option<bool> {
     let d = cx.try_global::<Downloads>()?;
@@ -133,7 +136,7 @@ pub fn video_state(id: &str, cx: &App) -> Option<bool> {
     for j in jobs.iter().filter(|j| j.video.id == id && j.format != "audio" && !TRANSCRIPTS.iter().any(|(f, _)| *f == j.format)) {
         match &j.status {
             JobStatus::Queued | JobStatus::Running => return Some(false),
-            JobStatus::Done(path) if std::path::Path::new(path).is_file() => state = Some(true),
+            JobStatus::Done(_) if j.bytes > 0 => state = Some(true),
             _ => {}
         }
     }
@@ -202,6 +205,27 @@ pub(crate) fn start_with_track(video: VideoItem, format: Option<String>, track: 
         return;
     }
     let fmt = format.unwrap_or_else(|| store::settings_snapshot().download_format.clone());
+    // what is there is looked up on another thread the first time
+    if !TRANSCRIPTS.iter().any(|(format, _)| *format == fmt) && fmt != "audio" && fmt != "single" && !tools_looked_for() {
+        static WAITING: Mutex<Vec<(VideoItem, String, Option<CaptionTrack>)>> = Mutex::new(Vec::new());
+        let first = {
+            let mut waiting = WAITING.lock();
+            waiting.push((video, fmt, track));
+            waiting.len() == 1
+        };
+        if first {
+            cx.spawn(async move |cx| {
+                look_for_tools().await;
+                cx.update(|cx| {
+                    for (video, format, track) in std::mem::take(&mut *WAITING.lock()) {
+                        start_with_track(video, Some(format), track, cx);
+                    }
+                });
+            })
+            .detach();
+        }
+        return;
+    }
     // without yt-dlp only 360p (one combined stream) or audio can be saved
     let transcript = TRANSCRIPTS.iter().any(|(format, _)| *format == fmt);
     if !transcript && fmt != "audio" && fmt != "single" && streams::ytdlp_path().is_none() {
@@ -938,8 +962,9 @@ fn discard_parts(job: &Job) {
 
 /// Removes a job that isn't running from the list (a finished file stays).
 pub fn remove(id: u64, cx: &mut App) {
-    if let Some(job) = cx.default_global::<Downloads>().jobs.lock().iter().find(|j| j.id == id) {
-        discard_parts(job);
+    let job = cx.default_global::<Downloads>().jobs.lock().iter().find(|j| j.id == id && j.status == JobStatus::Paused).cloned();
+    if let Some(job) = job {
+        std::thread::spawn(move || discard_parts(&job));
     }
     cx.default_global::<Downloads>().jobs.lock().retain(|j| j.id != id || matches!(j.status, JobStatus::Running | JobStatus::Queued));
     save_history(cx);
@@ -959,17 +984,19 @@ pub fn delete_file(id: u64, cx: &mut App) {
         JobStatus::Done(p) => Some(p.clone()),
         _ => None,
     });
-    if let Some(p) = path {
-        match std::fs::remove_file(&p) {
-            Ok(()) => toast(cx, translate("Deleted from disk")),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => {
-                toast(cx, tf!("Could not delete: {0}", e));
-                return;
+    let Some(p) = path else { return remove(id, cx) };
+    cx.spawn(async move |cx| {
+        let gone = crate::ui::blocking(move || std::fs::remove_file(&p)).await;
+        cx.update(|cx| {
+            match gone {
+                Ok(()) => toast(cx, translate("Deleted from disk")),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return toast(cx, tf!("Could not delete: {0}", e)),
             }
-        }
-    }
-    remove(id, cx);
+            remove(id, cx);
+        });
+    })
+    .detach();
 }
 
 /// The real file for a finished download. yt-dlp reports the merged name even
@@ -999,28 +1026,29 @@ pub fn resolve_output(path: &str, video_id: &str) -> Option<String> {
 
 /// Opens a downloaded file with the system's default player.
 pub fn open_file(path: &str, cx: &mut App) {
-    let Some(path) = std::path::Path::new(path).is_file().then(|| path.to_string()).or_else(|| {
-        // find the id from the "[id]" in the file name
-        let name = std::path::Path::new(path).file_name()?.to_string_lossy().into_owned();
-        let id = name.rsplit_once('[')?.1.split_once(']')?.0.to_string();
-        resolve_output(path, &id)
-    }) else {
-        toast(cx, translate("File not found (moved or deleted)"));
-        return;
-    };
-    // the default app is launched off the UI thread; Explorer is the most
-    // reliable way to hand a file to its default app on Windows
-    std::thread::spawn(move || {
-        #[cfg(windows)]
-        {
-            let mut c = Command::new("explorer");
-            c.arg(&path);
-            if c.spawn().is_ok() {
-                return;
+    let path = path.to_string();
+    cx.spawn(async move |cx| {
+        let opened = crate::ui::blocking(move || {
+            let found = std::path::Path::new(&path).is_file().then(|| path.clone()).or_else(|| {
+                // find the id from the "[id]" in the file name
+                let name = std::path::Path::new(&path).file_name()?.to_string_lossy().into_owned();
+                let id = name.rsplit_once('[')?.1.split_once(']')?.0.to_string();
+                resolve_output(&path, &id)
+            });
+            let Some(path) = found else { return false };
+            // Explorer is the most reliable way to hand a file to its default app on Windows
+            #[cfg(windows)]
+            if Command::new("explorer").arg(&path).spawn().is_ok() {
+                return true;
             }
+            let _ = open::that_detached(&path);
+            true
+        });
+        if !opened.await {
+            cx.update(|cx| toast(cx, translate("File not found (moved or deleted)")));
         }
-        let _ = open::that(&path);
-    });
+    })
+    .detach();
 }
 
 /// (active jobs, overall progress 0..1 of active jobs)
@@ -1060,7 +1088,7 @@ fn save_history(cx: &mut App) {
         })
         .collect();
     if let Ok(s) = serde_json::to_string(&saved) {
-        store::kv_set(HISTORY_KEY, &s);
+        store::kv_set_later(HISTORY_KEY, s);
     }
 }
 
@@ -1088,10 +1116,19 @@ pub fn load_history(cx: &mut App) {
             cancel: Arc::new(AtomicBool::new(false)),
             pause: Arc::new(AtomicBool::new(false)),
         });
-        if let Some(j) = jobs.last_mut() {
-            j.measure();
-        }
     }
+    let list = d.jobs.clone();
+    drop(jobs);
+    // the files' sizes: the disk they are on can be asleep, or gone
+    let done: Vec<(u64, String)> = list.lock().iter().filter_map(|j| if let JobStatus::Done(p) = &j.status { Some((j.id, p.clone())) } else { None }).collect();
+    std::thread::spawn(move || {
+        for (id, path) in done {
+            let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+            if let Some(j) = list.lock().iter_mut().find(|j| j.id == id) {
+                j.bytes = bytes;
+            }
+        }
+    });
 }
 
 // ── FFmpeg (joins separate video and audio streams) ──
@@ -1196,6 +1233,26 @@ fn download_github_asset_progress(
 
 fn ffmpeg_dir() -> std::path::PathBuf {
     store::data_dir().join("ffmpeg")
+}
+
+static TOOLS_KNOWN: AtomicBool = AtomicBool::new(false);
+
+fn tools_looked_for() -> bool {
+    TOOLS_KNOWN.load(Ordering::SeqCst) && streams::ytdlp_looked_for()
+}
+
+/// Looks for yt-dlp and FFmpeg on another thread; they start as programs to see whether they work.
+pub fn look_for_tools() -> impl std::future::Future<Output = ()> {
+    crate::ui::blocking(|| {
+        let _ = streams::ytdlp_path();
+        let _ = ffmpeg_path();
+        TOOLS_KNOWN.store(true, Ordering::SeqCst);
+    })
+}
+
+/// Whether yt-dlp is there, for drawing: until it has been looked for, it counts as there.
+pub fn ytdlp_there() -> bool {
+    !streams::ytdlp_looked_for() || streams::ytdlp_path().is_some()
 }
 
 /// FFmpeg next to the app, in the app's data folder, or on PATH.

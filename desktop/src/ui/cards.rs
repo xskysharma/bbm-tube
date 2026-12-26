@@ -286,7 +286,7 @@ fn video_menu_items_with(v: &VideoItem, save_to_watch_later: bool) -> Vec<MenuIt
     }));
     let id2 = v.id.clone();
     extras.push(MenuItem::new("globe", t("Open on YouTube"), move |_, _| {
-        let _ = open::that(format!("https://www.youtube.com/watch?v={id2}"));
+        crate::ui::open_outside(format!("https://www.youtube.com/watch?v={id2}"));
     }));
     let hid = v.clone();
     items.push(MenuItem::new("eye-off", t("Hide video"), move |_, cx| hide_video(&hid, cx)));
@@ -400,7 +400,7 @@ fn hide_button(id: SharedString, v: &VideoItem, cx: &App) -> Stateful<Div> {
 }
 
 fn is_watched_in_history(id: &str) -> bool {
-    store::progress_map().contains_key(id)
+    store::in_history(id)
 }
 
 fn more_button(id: SharedString, v: &VideoItem, cx: &App) -> Stateful<Div> {
@@ -880,7 +880,7 @@ pub fn channel_menu_items(c: &ChannelItem) -> Vec<MenuItem> {
             copy_to_clipboard(format!("https://www.youtube.com/channel/{id}"), cx)
         }),
         MenuItem::new("globe", t("Open on YouTube"), move |_, _| {
-            let _ = open::that(format!("https://www.youtube.com/channel/{id2}"));
+            crate::ui::open_outside(format!("https://www.youtube.com/channel/{id2}"));
         }),
     ];
     let (id, name) = (c.id.clone(), c.name.clone());

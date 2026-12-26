@@ -1537,7 +1537,7 @@ impl SettingsPage {
     fn data(&self, cx: &mut Context<Self>) -> Div {
         let p = pal(cx);
         let n_subs = store::subscriptions().len();
-        let n_hist = store::progress_map().len();
+        let n_hist = store::history_count();
         let n_pl = store::playlists().len();
         div()
             .flex()
@@ -1692,10 +1692,10 @@ impl SettingsPage {
             .child(row("Check for updates at startup", "", switch("upd-auto", s.check_updates, |s, v| s.check_updates = v, cx), cx))
             .child(row("Delete downloaded installer after update", "Frees disk space once the update finishes installing", switch("upd-del", s.delete_installer_after_update, |s, v| s.delete_installer_after_update = v, cx), cx))
             .child(row("Based on Stream Tube Desktop", "By Avaneesh Inamdar and contributors, under the MIT licence", pill("about-base", Some("external-link"), "Open", cx).on_click(|_, _, _| {
-                let _ = open::that("https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop");
+                crate::ui::open_outside("https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop");
             }), cx))
             .child(row("Releases", "Changelog and downloads on GitHub", pill("upd-page", Some("external-link"), "Open", cx).on_click(|_, _, _| {
-                let _ = open::that(crate::updater::RELEASES_PAGE);
+                crate::ui::open_outside(crate::updater::RELEASES_PAGE);
             }), cx))
 
     }

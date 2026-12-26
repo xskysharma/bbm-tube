@@ -687,11 +687,13 @@ pub struct LibraryPage {
     scroll: ScrollHandle,
     /// the signed-in account's YouTube playlists
     yt: Option<Load<Vec<crate::api::types::PlaylistItem>>>,
+    /// the first videos of the history, and the revision they were read at
+    history: Option<(u64, Vec<VideoItem>)>,
 }
 
 impl LibraryPage {
     pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let mut s = Self { scroll: ScrollHandle::new(), yt: None };
+        let mut s = Self { scroll: ScrollHandle::new(), yt: None, history: None };
         if crate::api::auth::signed_in() {
             s.yt = Some(Load::Loading);
             cx.spawn(async move |this, cx| {
@@ -771,7 +773,11 @@ impl Render for LibraryPage {
                 .into_any_element(),
         );
         let saved = store::saved_playlists();
-        let history: Vec<_> = store::history_list("", 12).into_iter().map(|h| h.video).collect();
+        let revision = store::history_revision();
+        if self.history.as_ref().is_none_or(|(at, _)| *at != revision) {
+            self.history = Some((revision, store::history_list("", 12).into_iter().map(|h| h.video).collect()));
+        }
+        let history = self.history.as_ref().map(|h| h.1.clone()).unwrap_or_default();
         let (_, hw) = grid_columns(width, 220.0, window.rem_size());
         page_scroll("lib-scroll", &self.scroll).child(
             div()

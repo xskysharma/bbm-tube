@@ -49,8 +49,18 @@ fn session() -> &'static Mutex<Option<Arc<Session>>> {
             }
             Arc::new(s)
         });
+        SHOWN.write().clone_from(&s);
         Mutex::new(s)
     })
+}
+
+/// The session for readers: [`session`] stays locked while a history merge writes to the
+/// database, and the pages ask whether the browser is connected while they are drawn.
+static SHOWN: parking_lot::RwLock<Option<Arc<Session>>> = parking_lot::RwLock::new(None);
+
+fn shown() -> parking_lot::RwLockReadGuard<'static, Option<Arc<Session>>> {
+    session(); // read from the disk the first time
+    SHOWN.read()
 }
 
 fn save(s: Option<&Session>) {
@@ -63,12 +73,12 @@ fn has_login(c: &BTreeMap<String, String>) -> bool {
 
 /// Whether a browser sign-in is stored (even if temporarily masked by Incognito).
 pub fn has_stored_session() -> bool {
-    session().lock().is_some()
+    shown().is_some()
 }
 
 /// The stored browser session's account name (even if temporarily masked by Incognito).
 pub fn stored_account_name() -> Option<String> {
-    session().lock().as_ref().and_then(|s| s.account.clone())
+    shown().as_ref().and_then(|s| s.account.clone())
 }
 
 /// Whether the browser sign-in is connected.
@@ -108,6 +118,7 @@ pub fn logged_out(response: &Value) -> bool {
 pub fn disconnect() {
     let mut s = session().lock();
     *s = None;
+    *SHOWN.write() = None;
     save(None);
     EXPIRED.store(false, std::sync::atomic::Ordering::SeqCst);
 }
@@ -123,6 +134,7 @@ fn connect(cookies: BTreeMap<String, String>, page_id: Option<String>) -> Result
     let mut s = session().lock();
     save(Some(&candidate));
     *s = Some(Arc::new(candidate));
+    SHOWN.write().clone_from(&s);
     EXPIRED.store(false, std::sync::atomic::Ordering::SeqCst);
     Ok(name)
 }
@@ -205,7 +217,7 @@ pub(crate) fn session_identity() -> Option<Arc<()>> {
     if crate::incognito::active() {
         return None;
     }
-    session().lock().as_ref().map(|connected| connected.identity.clone())
+    shown().as_ref().map(|connected| connected.identity.clone())
 }
 
 pub(crate) fn is_current_session(identity: &Arc<()>) -> bool {
@@ -216,7 +228,7 @@ pub(crate) fn web_call_for_session(identity: &Arc<()>, endpoint: &str, body: Val
     if crate::incognito::active() {
         return Err(anyhow!("browser sign-in not connected"));
     }
-    let connected = session().lock().clone().filter(|connected| Arc::ptr_eq(&connected.identity, identity))
+    let connected = shown().clone().filter(|connected| Arc::ptr_eq(&connected.identity, identity))
         .ok_or_else(|| anyhow!("browser session changed"))?;
     web_call_with_session(&connected, endpoint, body)
 }
@@ -279,7 +291,7 @@ fn active_session() -> Option<Arc<Session>> {
     if crate::incognito::active() {
         return None;
     }
-    session().lock().clone()
+    shown().clone()
 }
 
 pub(super) fn if_disconnected<T>(f: impl FnOnce() -> T) -> Option<T> {
