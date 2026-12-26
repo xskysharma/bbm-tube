@@ -65,8 +65,7 @@ half4 main(float2 at) {
 """
 
 @RequiresApi(33)
-internal fun lensEffect(width: Float, height: Float, radius: Float, density: Float, dark: Boolean): RenderEffect {
-    val s = RuntimeShader(LENS)
+internal fun lensEffect(width: Float, height: Float, radius: Float, density: Float, dark: Boolean, s: RuntimeShader = RuntimeShader(LENS)): RenderEffect {
     s.setFloatUniform("size", width, height)
     s.setFloatUniform("radius", radius.coerceAtMost(minOf(width, height) / 2))
     s.setFloatUniform("rim", 20f * density)
@@ -120,15 +119,23 @@ fun LiquidPane(state: HazeState, shape: Shape, corner: Dp, modifier: Modifier = 
 /** Keeps the effect of one pane, made anew only when the pane changes its size. */
 @RequiresApi(33)
 private class Lens(private val dark: Boolean) {
-    private var key = floatArrayOf()
+    // A dock resize changes the uniforms, never the program. Avoid a compilation per animation frame.
+    private val shader by lazy { runCatching { RuntimeShader(LENS) }.getOrNull() }
+    private var width = -1f
+    private var height = -1f
+    private var radius = -1f
+    private var scale = -1f
     private var made: androidx.compose.ui.graphics.RenderEffect? = null
 
     fun at(w: Float, h: Float, r: Float, density: Float): androidx.compose.ui.graphics.RenderEffect? {
         if (w < 1f || h < 1f) return null
-        val now = floatArrayOf(w, h, r, density)
-        if (!now.contentEquals(key)) {
-            key = now
-            made = runCatching { lensEffect(w, h, r, density, dark).asComposeRenderEffect() }.getOrNull()
+        val program = shader ?: return null
+        if (w != width || h != height || r != radius || density != scale) {
+            width = w
+            height = h
+            radius = r
+            scale = density
+            made = runCatching { lensEffect(w, h, r, density, dark, program).asComposeRenderEffect() }.getOrNull()
         }
         return made
     }
