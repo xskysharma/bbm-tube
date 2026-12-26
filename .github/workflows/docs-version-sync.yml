@@ -1,0 +1,136 @@
+name: Docs version sync
+
+# Keeps the download links in README.md, SECURITY.md and the Linux metainfo on
+# the release that was just published, so the badges, tables, checksum links and
+# <release> entry never fall behind again. The rewrite itself lives in
+# .github/scripts/sync-docs-version.sh and can be run by hand too.
+#
+# The hand-written "What's new in x.y.z" notes, the metainfo release summary and
+# the versioned screenshots are deliberately not touched: they need a person.
+# When this workflow finds the old version still mentioned there it prints a
+# warning instead of guessing at the wording.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to sync, e.g. 2.0.11 (leave empty for the newest release)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: docs-version-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Point the docs at the new release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          # The docs live on the default branch, not on the release tag, and the
+          # token is needed to push the result back.
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: true
+
+      - name: Work out the version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_VERSION:-${RELEASE_TAG:-}}"
+          if [ -z "$tag" ]; then
+            tag=$(gh release view --repo "$REPO" --json tagName -q .tagName)
+          fi
+          version="${tag#v}"
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::'$tag' is not a plain x.y.z release version"
+            exit 1
+          fi
+          latest=$(gh release view --repo "$REPO" --json tagName -q .tagName 2>/dev/null || true)
+          if [ -n "$latest" ] && [ "v$version" != "$latest" ]; then
+            echo "::warning::v$version is not the newest release ($latest); the docs will point at it anyway"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Rewrite the download links
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: bash .github/scripts/sync-docs-version.sh "$VERSION"
+
+      - name: Check every download link resolves
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          urls=$(grep -oE 'https://github\.com/[^)" ]+/releases/(download|tag)/[^)" ]+' README.md | sort -u)
+          if [ -z "$urls" ]; then
+            echo "::error::No release links found in README.md"
+            exit 1
+          fi
+          failed=0
+          while IFS= read -r url; do
+            code=$(curl -sSIL --retry 3 --retry-delay 2 -o /dev/null -w '%{http_code}' "$url" || echo 000)
+            if [ "$code" = "200" ]; then
+              echo "ok   $code $url"
+            else
+              echo "::error::Dead link ($code): $url"
+              failed=1
+            fi
+          done <<< "$urls"
+          if [ "$failed" -ne 0 ]; then
+            echo "Release $VERSION is missing an asset that README.md links to."
+            exit 1
+          fi
+          if ! grep -qF "SHA256SUMS.txt" README.md; then
+            echo "::error::README.md no longer links to SHA256SUMS.txt"
+            exit 1
+          fi
+          meta="desktop/packaging/linux/io.github.xskysharma.BBMTube.metainfo.xml"
+          top=$(grep -oE '<release version="[^"]+"' "$meta" | head -1)
+          if [ "$top" != "<release version=\"$VERSION\"" ]; then
+            echo "::error::The newest <release> entry in $meta is '${top:-none}', expected $VERSION"
+            exit 1
+          fi
+
+      - name: Commit and push
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          meta="desktop/packaging/linux/io.github.xskysharma.BBMTube.metainfo.xml"
+          if git diff --quiet -- README.md SECURITY.md "$meta"; then
+            echo "The docs already point at $VERSION."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md SECURITY.md "$meta"
+          git commit -m "Point the docs at $VERSION"
+          branch="docs-version-sync-$VERSION"
+          if git push origin "HEAD:refs/heads/$DEFAULT_BRANCH"; then
+            echo "Pushed the sync to $DEFAULT_BRANCH."
+          else
+            # A protected default branch gets a pull request instead.
+            git push --force-with-lease origin "HEAD:refs/heads/$branch"
+            gh pr create --repo "$REPO" --base "$DEFAULT_BRANCH" --head "$branch" \
+              --title "Point the docs at $VERSION" \
+              --body "Automated sync of the download links in README.md and SECURITY.md, and of the newest \`<release>\` entry in the Linux metainfo, to **$VERSION**.
+
+          The \"What's new\" notes, the metainfo summary and the versioned screenshots are left for a person; the workflow reports them if they still mention an older version."
+          fi
