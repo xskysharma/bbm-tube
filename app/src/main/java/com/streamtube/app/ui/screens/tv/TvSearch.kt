@@ -1,5 +1,13 @@
 package com.streamtube.app.ui.screens.tv
 
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
 import android.view.KeyEvent
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -23,7 +31,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Mic
@@ -73,7 +80,7 @@ import com.streamtube.app.ui.screens.search.SearchViewModel
 import com.streamtube.app.ui.theme.StreamTubeTheme
 import kotlinx.coroutines.delay
 
-/** The TV's Search: letters under the remote on the left, suggestions and results on the right. */
+/** The TV's Search: a keyboard under the remote with suggestions beside it, then the results across the whole page. */
 @Composable
 fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
     val actions = LocalActions.current
@@ -82,6 +89,7 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
     val submitted by vm.submitted.collectAsState()
     var typing by rememberSaveable { mutableStateOf(initial.isNullOrBlank()) }
     var system by remember { mutableStateOf(false) }
+    var edits by remember { mutableStateOf(0) }
     val keys = remember { FocusRequester() }
     val results = remember { FocusRequester() }
     fun go(q: String) {
@@ -91,6 +99,7 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
     fun type(t: String) { text = t; vm.input.value = t; typing = true }
     LaunchedEffect(Unit) { if (!initial.isNullOrBlank() && submitted == null) vm.submit(initial); delay(80); runCatching { keys.requestFocus() } }
 
+    LaunchedEffect(edits) { if (edits > 0) { delay(60); runCatching { keys.requestFocus() } } }
     val state by vm.results.collectAsState()
     val filter by vm.filter.collectAsState()
     val rules by vm.contentFilter.collectAsState()
@@ -114,40 +123,25 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
             }
         },
     ) {
-        Column(Modifier.width(minOf(276.dp, (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.36f).dp)).fillMaxHeight().padding(start = 12.dp, top = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        if (typing || submitted == null) Column(Modifier.width(minOf(470.dp, (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.56f).dp)).fillMaxHeight().padding(start = 12.dp, top = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
-                Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(18.dp)).background(StreamTubeTheme.extra.chip)
-                    .border(1.dp, Brush.linearGradient(StreamTubeTheme.extra.glow.map { it.copy(alpha = 0.6f) }), RoundedCornerShape(18.dp)).padding(horizontal = 14.dp),
+                Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(25.dp)).background(StreamTubeTheme.extra.chip)
+                    .border(1.dp, Brush.linearGradient(StreamTubeTheme.extra.glow.map { it.copy(alpha = 0.6f) }), RoundedCornerShape(25.dp)).padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(if (text.isEmpty()) "Search YouTube" else text.takeLast(26), color = if (text.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.padding(start = 10.dp))
-                if (typing) Box(Modifier.padding(start = 2.dp).width(2.dp).height(20.dp).background(MaterialTheme.colorScheme.primary))
+                Icon(Icons.Outlined.Search, null, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (text.isEmpty()) "Search YouTube" else text.takeLast(38), color = if (text.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.padding(start = 12.dp))
+                Box(Modifier.padding(start = 2.dp).width(2.dp).height(22.dp).background(MaterialTheme.colorScheme.primary))
             }
-            Column(Modifier.focusRestorer(keys).focusGroup(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                ("abcdefghijklmnopqrstuvwxyz1234567890").chunked(6).forEachIndexed { r, row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        row.forEachIndexed { i, ch -> TvKey(ch.toString(), null, Modifier.weight(1f).then(if (r == 0 && i == 0) Modifier.focusRequester(keys) else Modifier)) { type(text + ch) } }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    TvKey("Space", Icons.Outlined.SpaceBar, Modifier.weight(1f)) { type("$text ") }
-                    TvKey("Delete", Icons.AutoMirrored.Outlined.Backspace, Modifier.weight(1f)) { type(text.dropLast(1)) }
-                    TvKey("Clear", Icons.Outlined.Close, Modifier.weight(1f)) { type("") }
-                    TvKey("Full keyboard, for every language", Icons.Outlined.Keyboard, Modifier.weight(1f)) { system = true }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TvPill("Search", Modifier.weight(1f), icon = Icons.Outlined.Search) { go(text) }
-                TvPill("Speak", Modifier.weight(1f), icon = Icons.Outlined.Mic) { actions.listen { go(it) } }
-            }
+            TvKeyboard(keys, Modifier.weight(1f, fill = false), type = { type(text + it) }, delete = { type(text.dropLast(1)) }, clear = { type("") },
+                speak = { actions.listen { go(it) } }, system = { system = true }, search = { go(text) })
         }
         Column(Modifier.weight(1f).fillMaxHeight().padding(start = 14.dp)) {
             if (typing || submitted == null) {
                 val old = history.map { it.query }.filter { text.isBlank() || it.contains(text.trim(), true) }.take(if (text.isBlank()) 14 else 4)
                 val fresh = if (text.isBlank()) emptyList() else suggestions.filter { q -> old.none { it.equals(q, true) } }
-                TvHeader(if (text.isBlank()) "Recent searches" else "Suggestions", if (old.isEmpty() && fresh.isEmpty()) "Pick letters, then press Search" else null)
+                TvHeader(if (text.isBlank()) "Recent searches" else "Suggestions", if (old.isEmpty() && fresh.isEmpty()) "Type with the remote, or press the microphone" else null)
                 LazyColumn(Modifier.focusRestorer().focusGroup(), contentPadding = PaddingValues(bottom = 40.dp)) {
                     items(old.size + fresh.size) { i ->
                         val q = if (i < old.size) old[i] else fresh[i - old.size]
@@ -155,7 +149,10 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
                     }
                 }
             } else {
-                TvHeader("Results for “$submitted”", "Hold OK on a video for more")
+                TvHeader("Results for “$submitted”", "Hold OK on a video for more") {
+                    TvPill("Edit", icon = Icons.Outlined.Keyboard) { typing = true; edits++ }
+                    TvPill("Speak", icon = Icons.Outlined.Mic) { actions.listen { go(it) } }
+                }
                 TvPills(SearchFilter.entries.map { it.label }, filter.ordinal) { vm.setFilter(SearchFilter.entries[it]) }
                 val error = state.error
                 when {
@@ -184,19 +181,73 @@ fun TvSearchScreen(vm: SearchViewModel, initial: String?) {
     if (system) NameDialog("Search", text, "Search", onDismiss = { system = false }) { system = false; go(it) }
 }
 
+private val Letters = listOf("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm")
+private val Signs = listOf("1234567890", "@#$%&-+()/", "*\"':;!?,.", "_=~|€£₹")
+
+/**
+ * A keyboard laid out as on the phone: four rows, the middle one set in by half a key, and the long keys below. The
+ * remote starts in the middle, where no letter is far.
+ */
 @Composable
-private fun TvKey(label: String, icon: ImageVector?, modifier: Modifier, onClick: () -> Unit) {
+private fun TvKeyboard(
+    start: FocusRequester, modifier: Modifier, type: (String) -> Unit, delete: () -> Unit, clear: () -> Unit,
+    speak: () -> Unit, system: () -> Unit, search: () -> Unit,
+) {
+    var signs by rememberSaveable { mutableStateOf(false) }
+    BoxWithConstraints(modifier) {
+        val gap = 6.dp
+        val tall = ((maxHeight - 20.dp - gap * 4) / 5).coerceIn(25.dp, 46.dp)
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+                .border(1.dp, com.streamtube.app.ui.components.glassRim(StreamTubeTheme.extra.isDark, StreamTubeTheme.extra.glow.last()), RoundedCornerShape(22.dp))
+                .padding(10.dp).focusRestorer(start).focusGroup(),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            (if (signs) Signs else Letters).forEachIndexed { r, row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    if (r == 2) Spacer(Modifier.weight(0.42f))
+                    if (r == 3) TvKey(if (signs) "ABC" else "?123", null, Modifier.weight(1.5f), tall, Kind.Tool) { signs = !signs }
+                    row.forEachIndexed { i, ch -> TvKey(ch.toString(), null, Modifier.weight(1f).then(if (r == 2 && i == 4) Modifier.focusRequester(start) else Modifier), tall, if (r == 0) Kind.Number else Kind.Letter) { type(ch.toString()) } }
+                    if (r == 2) Spacer(Modifier.weight(0.42f))
+                    if (r == 3) TvKey("Delete. Hold OK to clear", Icons.AutoMirrored.Outlined.Backspace, Modifier.weight(1.5f), tall, Kind.Tool, onHold = clear, onClick = delete)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                TvKey("Full keyboard, for every language", Icons.Outlined.Language, Modifier.weight(1.5f), tall, Kind.Tool, onClick = system)
+                TvKey("Speak", Icons.Outlined.Mic, Modifier.weight(1.5f), tall, Kind.Tool, onClick = speak)
+                TvKey("Space", Icons.Outlined.SpaceBar, Modifier.weight(5f), tall, Kind.Letter) { type(" ") }
+                TvKey("Search", Icons.Outlined.Search, Modifier.weight(2f), tall, Kind.Go, onClick = search)
+            }
+        }
+    }
+}
+
+private enum class Kind { Letter, Number, Tool, Go }
+
+@Composable
+private fun TvKey(label: String, icon: ImageVector?, modifier: Modifier, tall: Dp, kind: Kind, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    // The key under the remote rises, as a phone's does under the finger.
+    val grow = animateFloatAsState(if (focused) 1.13f else 1f, spring(dampingRatio = 0.72f, stiffness = 900f), label = "key")
     val lit = MaterialTheme.colorScheme.onSurface
-    val ink = MaterialTheme.colorScheme.onSurface
+    val glow = StreamTubeTheme.extra.glow
+    val round = if (kind == Kind.Letter || kind == Kind.Number) 9.dp else tall / 2
     Box(
-        modifier.onFocusChanged { focused = it.isFocused }.height(((androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * (1f - LocalSettings.current.tvEdge / 50f) - 172f) / 7f - 5f).coerceIn(24f, 36f).dp).clip(RoundedCornerShape(11.dp))
-            .drawBehind { if (focused) drawRect(lit) else drawRect(ink.copy(alpha = 0.08f)) }
-            .pressable(onClick = onClick, corner = 11.dp, highlight = false, ring = false).semantics { contentDescription = label },
+        modifier.zIndex(if (focused) 1f else 0f).graphicsLayer { scaleX = grow.value; scaleY = grow.value }.onFocusChanged { focused = it.isFocused }.height(tall).clip(RoundedCornerShape(round))
+            .drawBehind {
+                when {
+                    focused -> drawRect(lit)
+                    kind == Kind.Go -> drawRect(Brush.linearGradient(glow))
+                    kind == Kind.Tool -> drawRect(glow.first().copy(alpha = 0.24f))
+                    kind == Kind.Letter -> drawRect(lit.copy(alpha = 0.13f))
+                }
+            }
+            .pressable(onClick = onClick, onLongClick = onHold, corner = round, highlight = false, ring = false).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        val c = if (focused) MaterialTheme.colorScheme.background else ink
-        if (icon != null) Icon(icon, null, Modifier.size(19.dp), tint = c) else Text(label, color = c, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        val c = if (focused) MaterialTheme.colorScheme.background else if (kind == Kind.Go) MaterialTheme.colorScheme.onPrimary else lit
+        if (icon != null) Icon(icon, null, Modifier.size(21.dp), tint = c)
+        else Text(label, color = c, fontSize = if (kind == Kind.Tool) 13.5.sp else if (kind == Kind.Number) 15.sp else 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }
 

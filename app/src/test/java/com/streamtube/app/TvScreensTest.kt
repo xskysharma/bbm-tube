@@ -255,10 +255,39 @@ class TvScreensTest {
 
     @Test fun searchByRemote() {
         show("streamtube://open/search")
-        assertTrue("the remote starts on the letters", focused("a"))
+        assertTrue("the remote starts in the middle of the letters: ${remoteOn()}", focused("g"))
+        shot("search_keyboard")
         press(KeyEvent.KEYCODE_DPAD_CENTER); press(KeyEvent.KEYCODE_DPAD_RIGHT); press(KeyEvent.KEYCODE_DPAD_CENTER)
         shot("search_typed")
-        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("ab")).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("gh")).fetchSemanticsNodes().isNotEmpty())
+        // Every row can be reached and left again.
+        press(KeyEvent.KEYCODE_DPAD_UP); press(KeyEvent.KEYCODE_DPAD_UP); assertTrue("a number: ${remoteOn()}", (0..9).any { focused("$it") })
+        repeat(4) { press(KeyEvent.KEYCODE_DPAD_DOWN) }; assertTrue("the space bar: ${remoteOn()}", focused("Space"))
+        press(KeyEvent.KEYCODE_DPAD_RIGHT); assertTrue(focused("Search"))
+        press(KeyEvent.KEYCODE_DPAD_UP); assertTrue("Delete: ${remoteOn()}", focused("Delete"))
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("g")).fetchSemanticsNodes().size > 1)
+        repeat(8) { press(KeyEvent.KEYCODE_DPAD_LEFT) }; assertTrue(focused("?123")); press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue("signs", compose.onAllNodes(hasContentDescription("€")).fetchSemanticsNodes().isNotEmpty())
+        shot("search_signs")
+    }
+
+    /** From anywhere in the rows, Back is the short way to the buttons of the video below, then to the menu. */
+    @Test fun backReachesTheDock() {
+        runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
+        show(); settle(1_500)
+        playing(); settle(800)
+        back(); if (!onTheDock()) back()
+        press(KeyEvent.KEYCODE_DPAD_UP); settle(600); press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertFalse("on a video: ${remoteOn()}", onTheDock())
+        shot("dock_resting")
+        back(); assertTrue("Back leads to the dock: ${remoteOn()}", onTheDock())
+        shot("dock_reached")
+        back(); assertTrue("then to the menu: ${remoteOn()}", focused("Home"))
+        back(); assertFalse("asks first", compose.activity.isFinishing)
+        // Up from the dock leads to the page again, not to the menu.
+        press(KeyEvent.KEYCODE_DPAD_DOWN); settle(800); press(KeyEvent.KEYCODE_DPAD_RIGHT); back(); assertTrue(onTheDock())
+        press(KeyEvent.KEYCODE_DPAD_UP); settle(600); assertFalse("${remoteOn()}", onTheDock() || focused("Home"))
     }
 
     @Test fun backLeavesTheVideoInTheDock() {

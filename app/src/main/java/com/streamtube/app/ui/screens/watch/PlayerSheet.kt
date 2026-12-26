@@ -1,5 +1,6 @@
 package com.streamtube.app.ui.screens.watch
 
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import com.streamtube.app.data.innertube.EndScreenElement
@@ -168,6 +169,8 @@ class PlayerSheetState(screenWidthDp: Int) {
  */
 @Stable
 class SheetProgress(initial: Float) {
+    /** On a TV nothing follows a finger: the picture glides to its place without a bounce. */
+    var calm = false
     var value by mutableFloatStateOf(initial)
         private set
     var targetValue by mutableFloatStateOf(initial)
@@ -193,7 +196,7 @@ class SheetProgress(initial: Float) {
 
     suspend fun animateTo(target: Float, velocity: Float = 0f) = mutex.mutate {
         targetValue = target
-        androidx.compose.animation.core.animate(value, target, velocity, spring(dampingRatio = 0.88f, stiffness = 900f)) { v, _ -> value = v }
+        androidx.compose.animation.core.animate(value, target, velocity, if (calm) spring(dampingRatio = 1f, stiffness = 520f, visibilityThreshold = 0.0005f) else spring(dampingRatio = 0.88f, stiffness = 900f)) { v, _ -> value = v }
     }
 }
 
@@ -213,6 +216,10 @@ fun PlayerSheet(
     dockFocus: androidx.compose.ui.focus.FocusRequester = remember { androidx.compose.ui.focus.FocusRequester() },
     /** Android TV: told when the remote reaches or leaves the dock, and asked to take it into the page. */
     onDock: (Boolean) -> Unit = {}, leaveDock: () -> Unit = {},
+    /** Android TV: whether Back leads to the dock from the page above it, which the dock then says. */
+    dockHint: Boolean = false,
+    /** Android TV: Up from the dock, back to the video the remote came from. */
+    dockUp: () -> Unit = {},
 ) {
     val television = com.streamtube.app.ui.LocalTelevision.current
     val c = LocalContainer.current
@@ -574,8 +581,14 @@ fun PlayerSheet(
                 BackHandler(shown && docked && sheet.progress.targetValue < 0.5f) { leaveDock() }
             }
             if (shown) com.streamtube.app.ui.screens.tv.TvDock(
-                manager, state, dockPicture, dockFocus, open = { scope.launch { sheet.expand() } }, window = onPip.takeIf { !state.audioOnly }, stop = { manager.stop(); onClosed() },
-                Modifier.onFocusChanged { docked = it.hasFocus; onDock(it.hasFocus) }.offset(x = dockX, y = dockY).width(fullW - edgeX - dockX - 28.dp).height(dockPicture + 14.dp).graphicsLayer { alpha = (1f - at.value * 2.5f).coerceIn(0f, 1f) },
+                manager, state, dockPicture, dockFocus, reached = docked, hint = dockHint, open = { scope.launch { sheet.expand() } }, window = onPip.takeIf { !state.audioOnly }, stop = { manager.stop(); onClosed() },
+                // Android's own search for the nearest place above skips the page and lands in the menu; below there is nothing.
+                Modifier.onPreviewKeyEvent { e ->
+                    val k = e.nativeKeyEvent
+                    val up = k.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP
+                    if (up && k.action == android.view.KeyEvent.ACTION_DOWN && k.repeatCount == 0) dockUp()
+                    up || k.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN
+                }.onFocusChanged { docked = it.hasFocus; onDock(it.hasFocus) }.offset(x = dockX, y = dockY).width(fullW - edgeX - dockX - 28.dp).height(dockPicture + 14.dp).graphicsLayer { alpha = (1f - at.value * 2.5f).coerceIn(0f, 1f) },
             )
 
             // Video.

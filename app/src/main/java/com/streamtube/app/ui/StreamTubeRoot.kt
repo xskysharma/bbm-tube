@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
@@ -184,6 +185,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         val television = LocalTelevision.current
         val screenWidth = LocalConfiguration.current.screenWidthDp
         val sheet = remember { PlayerSheetState(screenWidth) }
+        sheet.progress.calm = LocalTelevision.current
         LaunchedEffect(screenWidth) { sheet.fit(screenWidth) }
         val snackbar = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
@@ -538,6 +540,15 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             // Whether the remote is on the buttons of the video at the foot of the page, and whether it is anywhere at all.
             var onDock by remember { mutableStateOf(false) }
             var held by remember { mutableStateOf(false) }
+            // Back goes from the videos to the one that plays below, then up to the menu. Not to the dock again
+            // when the remote only just came from there: then Back means further out.
+            var browsed by remember { mutableStateOf(false) }
+            var dockByBack by remember { mutableStateOf(false) }
+            fun toDock(): Boolean {
+                if (!inDock || !browsed || onDock || inMenu) return false
+                dockByBack = true
+                return runCatching { dockFocus.requestFocus() }.getOrDefault(false).also { if (!it) dockByBack = false }
+            }
             suspend fun intoPage() {
                 // A page that is still loading has nowhere to go yet.
                 repeat(24) {
@@ -574,6 +585,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             var leaving by remember { mutableStateOf(false) }
             LaunchedEffect(leaving) { if (leaving) { kotlinx.coroutines.delay(2_600); leaving = false } }
             androidx.activity.compose.BackHandler(television && !leaving) {
+                if (toDock()) return@BackHandler
                 if (inMenu || !runCatching { menuFocus.requestFocus() }.getOrDefault(false)) { leaving = true; actions.toast("Press Back again to close BBM-Tube") }
             }
 
@@ -598,7 +610,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 NavHost(
                     navController = nav,
                     startDestination = start,
-                    modifier = Modifier.fillMaxSize().then(if (television) Modifier else Modifier.nestedScroll(scrolls)).then(edge).then(if (television) Modifier.onFocusChanged { inPage = it.hasFocus }.focusRequester(pageFocus).focusGroup() else Modifier).then(if (sees) Modifier.hazeSource(haze) else Modifier).then(if (television) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
+                    modifier = Modifier.fillMaxSize().then(if (television) Modifier else Modifier.nestedScroll(scrolls)).then(edge).then(if (television) Modifier.onFocusChanged { inPage = it.hasFocus }.onPreviewKeyEvent { if (it.nativeKeyEvent.keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_CENTER) browsed = true; false }.focusRequester(pageFocus).focusGroup() else Modifier).then(if (sees) Modifier.hazeSource(haze) else Modifier).then(if (television) Modifier else Modifier.background(MaterialTheme.colorScheme.background))
                         .then(if (television) Modifier.padding(start = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else rail + 8.dp, end = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else 30.dp, top = if (dest?.hasRoute<HomeRoute>() == true) 0.dp else if (barOnTop && !inShorts) com.streamtube.app.ui.screens.tv.TvBarHeight else 12.dp) else Modifier)
                         .padding(bottom = (if (settings.glassBar) 0.dp else barHeight) + miniSpace),
                     enterTransition = { enter(television) },
@@ -608,7 +620,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                     predictivePopEnterTransition = { edge -> if (television) popEnter(true) else swipeEnter(edge) },
                     predictivePopExitTransition = { edge -> if (television) popExit(true) else swipeExit(edge) },
                 ) {
-                    page<HomeRoute> { if (television) com.streamtube.app.ui.screens.tv.TvHomeScreen(active = !hasPlayer, barOnTop = barOnTop, spare = spare, inPage = inPage && !inMenu && !covered, toMenu = { runCatching { menuFocus.requestFocus() }; Unit }) else HomeScreen() }
+                    page<HomeRoute> { if (television) com.streamtube.app.ui.screens.tv.TvHomeScreen(active = !hasPlayer, barOnTop = barOnTop, spare = spare, inPage = inPage && !inMenu && !covered, toDock = ::toDock, toMenu = { runCatching { menuFocus.requestFocus() }; Unit }) else HomeScreen() }
                     page<ShortsRoute> { Above(if (settings.shortsFullscreen || television) 0.dp else BarHeight + BarGap + navInset, Color.Black) { ShortsScreen(session = null, toMenu = { runCatching { menuFocus.requestFocus() } }) } }
                     page<SubscriptionsRoute> { SubscriptionsScreen() }
                     page<LibraryRoute> { LibraryScreen() }
@@ -776,7 +788,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         onSave = { playerState.current?.let { saveFor = it } },
                         onClosed = { hooks.setPipSourceRect(null) },
                         onPipRectChanged = { rect -> hooks.setPipSourceRect(rect) },
-                        onPip = hooks.enterPip, dockFocus = dockFocus, onDock = { onDock = it }, leaveDock = { enter++ },
+                        onPip = hooks.enterPip, dockFocus = dockFocus, onDock = { onDock = it; if (it) browsed = false else dockByBack = false }, leaveDock = { if (dockByBack) runCatching { menuFocus.requestFocus() } else enter++ },
+                        dockUp = { enter++ }, dockHint = dest != null && tabs.any { dest.hasRoute(it.route::class) },
                     )
                 }
 

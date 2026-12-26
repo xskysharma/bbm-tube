@@ -266,7 +266,9 @@ class MainActivity : ComponentActivity(), ActivityHooks {
         if (!opened) android.widget.Toast.makeText(this, "Allow picture-in-picture for BBM-Tube in Android's settings", android.widget.Toast.LENGTH_LONG).show()
     }
 
+    /** Whether leaving the app opens the small window. Never on a TV: there only its own button does, and Home means leaving. */
     private fun pipAllowed(): Boolean {
+        if (television) return false
         val s = container.settings.current
         val st = container.player.state.value
         return !container.player.keepInBackground && s.autoPip && st.current != null && !st.audioOnly && container.player.player.isPlaying && (hasPip || container.floating.ready)

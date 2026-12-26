@@ -132,7 +132,7 @@ private data class Shelf(val key: String, val title: String, val videos: List<Vi
 
 /** The TV's Home: the chosen video fills the top of the screen, and every topic has a row of its own. */
 @Composable
-fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int = 0, inPage: Boolean = false, toMenu: () -> Unit = {}) {
+fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int = 0, inPage: Boolean = false, toDock: () -> Boolean = { false }, toMenu: () -> Unit = {}) {
     val c = LocalContainer.current
     val vm: HomeViewModel = viewModel { HomeViewModel(c) }
     val settings = LocalSettings.current
@@ -182,10 +182,10 @@ fun TvHomeScreen(active: Boolean = true, barOnTop: Boolean = false, spare: Int =
         }
     }
 
-    // Back first leads up to the menu, wherever in the rows the remote is.
+    // Back leads to the video that plays below, if there is one, and then up to the menu, wherever in the rows the remote is.
     val rows = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = rememberCoroutineScope()
-    androidx.activity.compose.BackHandler(inPage) { scope.launch { rows.scrollToItem(0) }; toMenu() }
+    androidx.activity.compose.BackHandler(inPage) { if (!toDock()) { scope.launch { rows.scrollToItem(0) }; toMenu() } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val bar = if (barOnTop) TvBarHeight else 0.dp

@@ -297,8 +297,7 @@ private fun tvItems(s: AppSettings, e: SettingsEnv): List<PrefItem> {
         PrefItem.Toggle("Match the video's frame rate", "The TV changes to a rate that suits each video. The screen may go dark for a second as it does", "Films at 24 or 25 pictures a second may judder a little on a 60 Hz TV", s.tvMatchRate, icon = Icons.Outlined.Speed) { e.set(K.tvMatchRate, it) },
         PrefItem.Group("Small window"),
         PrefItem.Choice("Size in the app", cards.map { it.second }, idx(cards, s.tvMini), description = "Back leaves the video playing at the bottom of the page, with Pause, Full screen and Stop beside it", icon = Icons.Outlined.PictureInPictureAlt) { e.set(K.tvMini, cards[it].first) },
-        PrefItem.Toggle("Picture-in-picture over other apps", "Pressing Home while a video plays opens a small window, if this TV has them", "Pressing Home pauses the video", s.autoPip, icon = Icons.Outlined.PictureInPictureAlt) { e.set(K.autoPip, it) },
-        PrefItem.Action("When the TV goes off", "The video pauses and keeps its place", icon = Icons.Outlined.PowerSettingsNew) { e.actions.toast("Nothing to set: BBM-Tube always pauses when the TV goes off") },
+        PrefItem.Action("When you leave the app or the TV goes off", "The video pauses and keeps its place. No window stays behind", icon = Icons.Outlined.PowerSettingsNew) { e.actions.toast("Nothing to set: BBM-Tube always pauses when you leave it") },
     )
 }
 
