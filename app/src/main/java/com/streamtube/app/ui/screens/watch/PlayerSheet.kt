@@ -656,7 +656,7 @@ fun PlayerSheet(
                                     commentsOpen = sheet.panel == WatchPanel.Comments || sheet.panel == WatchPanel.LiveChat,
                                     onSave = onSave,
                                     onMore = { moreVideos = true },
-                                    atMs = { manager.progress.value.positionMs },
+                                    atMs = { state.current?.let { manager.sharePositionMs(it) } },
                                 )
                             },
                             // While the player shrinks or grows its controls keep their size and are scaled with the picture.

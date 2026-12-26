@@ -245,7 +245,7 @@ fun WatchDetails(
                         )
                     }
                 }
-                item { ActionPill(Icons.AutoMirrored.Outlined.Reply, "Share", mirrorIcon = true) { actions.shareVideo(v, if (v.isLive) null else manager.progress.value.positionMs) } }
+                item { ActionPill(Icons.AutoMirrored.Outlined.Reply, "Share", mirrorIcon = true) { actions.shareVideo(v, manager.sharePositionMs(v)) } }
                 if (!v.isLive) item { ActionPill(Icons.Outlined.Download, "Download", onClick = onDownload) }
                 item { ActionPill(Icons.AutoMirrored.Filled.PlaylistAdd, "Save", onClick = onSave) }
                 item {
@@ -676,3 +676,11 @@ fun QueuePanel(manager: PlayerManager, state: PlayerState, onClose: () -> Unit) 
     }
 }
 
+
+/** Read once on the tap. The progress stream samples playback and may trail a recent seek. */
+internal fun PlayerManager.sharePositionMs(video: VideoItem): Long? {
+    val snapshot = state.value
+    if (snapshot.current?.id != video.id || snapshot.loading || video.isLive ||
+        snapshot.details?.isLive == true || progress.value.live) return null
+    return player.currentPosition.coerceAtLeast(0L)
+}

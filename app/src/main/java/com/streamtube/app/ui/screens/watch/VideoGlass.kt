@@ -49,8 +49,8 @@ val LocalVideoGlass = compositionLocalOf<HazeState?> { null }
 /** How many panes lie on the video now: without one it is not recorded for the blur. */
 internal val LocalVideoPanes = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableIntState?> { null }
 
-private val Rim = Brush.linearGradient(0f to Color(0x80FFFFFF), 0.35f to Color(0x26FFFFFF), 0.7f to Color(0x1AFFFFFF), 1f to Color(0x4DFFFFFF))
-private val Sheen = Brush.verticalGradient(0f to Color(0x24FFFFFF), 0.5f to Color(0x0AFFFFFF), 1f to Color.Transparent)
+private val Rim = Brush.linearGradient(0f to Color(0x91FFFFFF), 0.35f to Color(0x26FFFFFF), 0.7f to Color(0x1AFFFFFF), 1f to Color(0x4DFFFFFF))
+private val Sheen = Brush.verticalGradient(0f to Color(0x18FFFFFF), 0.42f to Color(0x04FFFFFF), 0.85f to Color(0x10000000), 1f to Color(0x0FFFFFFF))
 
 /** Clear dark glass over the video. The tint alone keeps white icons readable over a white picture. */
 @Composable
@@ -59,15 +59,15 @@ internal fun Modifier.videoGlass(shape: Shape): Modifier {
     val panes = LocalVideoPanes.current
     if (state != null && panes != null) androidx.compose.runtime.DisposableEffect(panes) { panes.intValue++; onDispose { panes.intValue-- } }
     // The look changes how much of the picture shows; white stays readable on the clearest over a white one.
-    val own = when (com.streamtube.app.ui.LocalSettings.current.glassLook) { "clear" -> 0x4D; "solid" -> 0xB8; else -> 0x66 }
-    val filled = if (state == null) clip(shape).background(Color(0x8C14161B)) else clip(shape).background(Color.Black.copy(alpha = 0.3f)).hazeEffect(state) {
-        blurRadius = 22.dp
+    val own = when (com.streamtube.app.ui.LocalSettings.current.glassLook) { "clear" -> 0x85; "solid" -> 0xDB; else -> 0xA0 }
+    val filled = if (state == null) clip(shape).background(Color(0xA50B101A)) else clip(shape).background(Color.Black.copy(alpha = 0.3f)).hazeEffect(state) {
+        blurRadius = 16.dp
         noiseFactor = 0f
         // A third of the size is plenty for a blur, and keeps the video smooth.
-        inputScale = HazeInputScale.Fixed(0.33f)
+        inputScale = HazeInputScale.Fixed(0.30f)
         backgroundColor = Color.Black
-        tints = listOf(HazeTint(Color(0x0C, 0x0D, 0x10, own)))
-        fallbackTint = HazeTint(Color(0x8C14161B))
+        tints = listOf(HazeTint(Color(0x08, 0x0D, 0x18, own)))
+        fallbackTint = HazeTint(Color(0xA50B101A))
     }
     return filled.background(Sheen).border(0.8.dp, Rim, shape)
 }
@@ -82,7 +82,7 @@ internal fun GlassButton(icon: ImageVector, desc: String, size: Dp, enabled: Boo
         contentAlignment = Alignment.Center,
     ) {
         val strength = if (enabled) tint.alpha else 0.35f
-        Icon(icon, desc, tint = tint.copy(alpha = strength), modifier = Modifier.size(size * 0.56f))
+        Icon(icon, desc, tint = tint.copy(alpha = strength), modifier = Modifier.size(size * 0.53f))
     }
 }
 

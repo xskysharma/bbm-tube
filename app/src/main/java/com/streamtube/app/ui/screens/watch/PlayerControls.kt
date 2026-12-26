@@ -410,7 +410,7 @@ fun PlayerControls(
         var showTotal by remember { mutableStateOf(false) }
         // On a big player the controls grow a little, so that they are as easy to see and hit as on a phone.
         val base = androidx.compose.ui.platform.LocalDensity.current
-        val grow = (maxWidth / 620.dp).coerceIn(1f, 1.25f)
+        val grow = (maxWidth / 740.dp).coerceIn(1f, 1.15f)
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(base.density * grow, base.fontScale)) {
         AnimatedVisibility(
             visible = visible || scrubMs != null,
@@ -477,37 +477,48 @@ fun PlayerControls(
                     }
                 }
 
-                // Centre: one slim pane of glass with back, play, forward, and the previous and next video outside them.
+                // The pane is smaller than its hit areas. Draw one blur for all five controls.
                 val large = fullscreen && controlWidth >= 480.dp && roomy
-                val side = if (large) 52.dp else 44.dp
-                Row(
-                    Modifier.align(Alignment.Center).animateEnterExit(scaleIn(initialScale = 0.86f), scaleOut(targetScale = 0.92f))
-                        .height(if (large) 64.dp else 54.dp).videoGlass(RoundedCornerShape(32.dp)).padding(horizontal = if (large) 10.dp else 5.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (large) 14.dp else if (controlWidth >= 330.dp) 6.dp else 0.dp),
+                val side = 48.dp
+                val showSkip = (!live || (roomy && controlWidth >= 460.dp)) && controlWidth >= 254.dp
+                val showSeek = roomy || (live && canSeek && controlWidth >= 215.dp)
+                Box(
+                    Modifier.align(Alignment.Center).animateEnterExit(
+                        scaleIn(tween(155), initialScale = 0.96f),
+                        scaleOut(tween(120), targetScale = 0.98f),
+                    ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    if ((!live || (roomy && controlWidth >= 460.dp)) && controlWidth >= 230.dp) GlassButton(Icons.Rounded.SkipPrevious, "Previous", side, glass = false, enabled = state.hasPrevious || started) { manager.previous(); interaction++ }
-                    if (roomy || (live && canSeek && controlWidth >= 215.dp)) GlassButton(seekIcon(step, forward = false), "Back $step seconds", side, glass = false, enabled = canSeek) { manager.seekBy(-step * 1000L); interaction++ }
-                    Box(Modifier.size(if (large) 58.dp else 50.dp), contentAlignment = Alignment.Center) {
-                        if (state.buffering || state.loading) {
-                            CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, modifier = Modifier.size(32.dp))
-                        } else {
-                            val playSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                            Box(Modifier.fillMaxSize().pressScale(playSource, 0.86f).clip(CircleShape).clickable(interactionSource = playSource, indication = androidx.compose.material3.ripple(color = Color.White)) { manager.togglePlay(); interaction++ }, contentAlignment = Alignment.Center) {
-                                AnimatedContent(
-                                    targetState = when { state.ended -> 2; state.isPlaying -> 1; else -> 0 },
-                                    transitionSpec = { (scaleIn(initialScale = 0.5f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.5f) + fadeOut()) },
-                                    label = "playIcon",
-                                ) { s ->
-                                    Icon(
-                                        when (s) { 2 -> Icons.Rounded.Replay; 1 -> Icons.Rounded.Pause; else -> Icons.Rounded.PlayArrow },
-                                        if (s == 1) "Pause" else "Play", Modifier.size(if (large) 42.dp else 36.dp), tint = Color.White,
-                                    )
+                    Box(Modifier.matchParentSize().padding(vertical = if (large) 3.dp else 5.dp).videoGlass(CircleShape))
+                    Row(
+                        Modifier.padding(horizontal = if (large) 8.dp else 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(if (large) 6.dp else 0.dp),
+                    ) {
+                        if (showSkip) GlassButton(Icons.Rounded.SkipPrevious, "Previous", side, glass = false, enabled = state.hasPrevious || started) { manager.previous(); interaction++ }
+                        if (showSeek) GlassButton(seekIcon(step, forward = false), "Back $step seconds", side, glass = false, enabled = canSeek) { manager.seekBy(-step * 1000L); interaction++ }
+                        Box(Modifier.size(if (large) 52.dp else 48.dp), contentAlignment = Alignment.Center) {
+                            if (state.buffering || state.loading) {
+                                CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, modifier = Modifier.size(26.dp))
+                            } else {
+                                val playSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                                Box(Modifier.fillMaxSize().pressScale(playSource, 0.94f).clip(CircleShape).clickable(interactionSource = playSource, indication = androidx.compose.material3.ripple(color = Color.White)) { manager.togglePlay(); interaction++ }, contentAlignment = Alignment.Center) {
+                                    AnimatedContent(
+                                        targetState = when { state.ended -> 2; state.isPlaying -> 1; else -> 0 },
+                                        transitionSpec = { (scaleIn(initialScale = 0.86f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.9f) + fadeOut()) },
+                                        label = "playIcon",
+                                    ) { s ->
+                                        Icon(
+                                            when (s) { 2 -> Icons.Rounded.Replay; 1 -> Icons.Rounded.Pause; else -> Icons.Rounded.PlayArrow },
+                                            if (s == 1) "Pause" else "Play", Modifier.size(if (large) 36.dp else 30.dp), tint = Color.White,
+                                        )
+                                    }
                                 }
                             }
                         }
+                        if (showSeek) GlassButton(seekIcon(step, forward = true), "Forward $step seconds", side, glass = false, enabled = canSeek) { manager.seekBy(step * 1000L); interaction++ }
+                        if (showSkip) GlassButton(Icons.Rounded.SkipNext, "Next", side, glass = false, enabled = state.hasNext) { manager.next(); interaction++ }
                     }
-                    if (roomy || (live && canSeek && controlWidth >= 215.dp)) GlassButton(seekIcon(step, forward = true), "Forward $step seconds", side, glass = false, enabled = canSeek) { manager.seekBy(step * 1000L); interaction++ }
-                    if ((!live || (roomy && controlWidth >= 460.dp)) && controlWidth >= 230.dp) GlassButton(Icons.Rounded.SkipNext, "Next", side, glass = false, enabled = state.hasNext) { manager.next(); interaction++ }
                 }
 
                 // The foot: the line and its times in one slim pane, and under it in fullscreen one row of icons.
@@ -542,7 +553,7 @@ fun PlayerControls(
                     if (!low && behind) CatchUpChip(state.catchingUp, { progress.catchUpMs }, Modifier.padding(bottom = 4.dp)) { interaction++; manager.catchUp(!state.catchingUp) }
                     Box(contentAlignment = Alignment.Center) {
                         // Behind the row, not around it: the most watched parts rise above the line.
-                        Box(Modifier.fillMaxWidth().height(34.dp).videoGlass(RoundedCornerShape(17.dp)))
+                        Box(Modifier.fillMaxWidth().height(30.dp).videoGlass(RoundedCornerShape(15.dp)))
                         Row(Modifier.fillMaxWidth().height(40.dp).padding(start = if (live) 5.dp else 12.dp, end = if (fullscreen) 8.dp else 1.dp), verticalAlignment = Alignment.CenterVertically) {
                             passed()
                             line(Modifier.weight(1f).padding(horizontal = 10.dp))

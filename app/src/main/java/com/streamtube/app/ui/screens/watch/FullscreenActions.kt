@@ -48,7 +48,7 @@ import com.streamtube.app.util.Format
 
 /** The row under the fullscreen seek bar, like YouTube's: like, dislike, comments, save, share. */
 @Composable
-fun FullscreenActions(vm: WatchViewModel, state: PlayerState, onComments: () -> Unit, onSave: () -> Unit, onMore: () -> Unit = {}, commentsOpen: Boolean = false, atMs: () -> Long) {
+fun FullscreenActions(vm: WatchViewModel, state: PlayerState, onComments: () -> Unit, onSave: () -> Unit, onMore: () -> Unit = {}, commentsOpen: Boolean = false, atMs: () -> Long?) {
     val actions = LocalActions.current
     val settings = LocalSettings.current
     val rating by vm.rating.collectAsState()
