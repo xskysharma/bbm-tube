@@ -43,8 +43,8 @@ On Android, one glass bottom bar holds Home, Shorts, Subs, You, Search and voice
 </table>
 
 <table>
-<tr><td width="32%" valign="top" align="center"><strong>About on Android</strong><br><br><img src="docs/images/phone-about-2.0.7.jpg" width="100%" alt="BBM-Tube 2.0.7 About page on Android, showing version, developer and update choices"><br><br><strong>Move your channels</strong><br><br><img src="docs/images/phone-move-channels-2.0.7.jpg" width="100%" alt="BBM-Tube Move your channels QR scanner on Android"></td>
-<td width="68%" valign="top" align="center"><strong>Windows and Linux settings</strong><br><br><img src="docs/images/desktop-settings.webp" width="100%" alt="Settings of the desktop app, with stitched icons and a glass background in the accent colour"><br><br><img src="docs/images/desktop-downloads.webp" width="100%" alt="The Downloads page of the desktop app"></td></tr>
+<tr><td width="50%" valign="top" align="center"><strong>About on Android</strong><br><br><img src="docs/images/phone-about-2.0.7.jpg" width="100%" alt="BBM-Tube 2.0.7 About page on Android, showing version, developer and update choices"></td>
+<td width="50%" valign="top" align="center"><strong>Move your channels</strong><br><br><img src="docs/images/phone-move-channels-2.0.7.jpg" width="100%" alt="BBM-Tube Move your channels QR scanner on Android"></td></tr>
 <tr><td colspan="2" align="center"><strong>Android TV</strong><br><br><img src="docs/images/tv-settings.webp" width="100%" alt="Settings of the Android TV app, with the side menu and the choices for fitting the TV"></td></tr>
 </table>
 
