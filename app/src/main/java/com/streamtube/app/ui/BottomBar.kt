@@ -63,56 +63,70 @@ import com.streamtube.app.ui.theme.StreamTubeTheme
 import dev.chrisbanes.haze.HazeState
 
 /** The bar's own height; [BarGap] is what it keeps from the screen's lower edge as glass. */
-internal val BarHeight = 62.dp
+internal val BarHeight = 66.dp
 internal val BarGap = 8.dp
 
-private val Tools = 108.dp
+private val Tools = 104.dp
 
 class BarPlace(val label: String, val short: String, val icon: ImageVector, val iconSelected: ImageVector, val held: ((Dp) -> Unit)? = null, val open: () -> Unit)
 
 /**
  * The places at the foot of the screen, and beside them search and voice, all in reach of the thumb.
- * With [glass] they stand on two panes of clear glass over the page; otherwise on one solid row.
+ * With [glass] they stand on a single pane of clear glass over the page; otherwise on one solid row.
  */
 @Composable
 internal fun BottomBar(places: List<BarPlace>, chosen: Int, names: Boolean, glass: HazeState?, sees: Boolean = true, onSearch: () -> Unit, onVoice: () -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().height(BarHeight), horizontalArrangement = Arrangement.spacedBy(if (glass != null) 8.dp else 0.dp)) {
-        Box(Modifier.weight(1f).fillMaxHeight()) {
-            if (glass != null) LiquidPane(glass, Round, BarHeight / 2, Modifier.matchParentSize(), sees)
-            Places(places, chosen, names)
-        }
-        Box(Modifier.width(Tools).fillMaxHeight()) {
-            if (glass != null) LiquidPane(glass, Round, BarHeight / 2, Modifier.matchParentSize(), sees)
-            Row(Modifier.fillMaxSize().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Tool("Search", onSearch) { Icon(AppIcons.SearchBold, null, Modifier.size(25.dp), tint = MaterialTheme.colorScheme.onSurface) }
+    // One backdrop capture, including the tools, preserves width for four 48 dp tabs on a 320 dp phone.
+    Box(modifier.fillMaxWidth().height(BarHeight)) {
+        if (glass != null) LiquidPane(glass, Round, BarHeight / 2, Modifier.matchParentSize(), sees)
+        val ink = MaterialTheme.colorScheme.onSurface
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).fillMaxHeight()) { Places(places, chosen, names) }
+            Row(
+                Modifier.width(Tools).fillMaxHeight().drawBehind {
+                    val x = if (layoutDirection == LayoutDirection.Rtl) size.width else 0f
+                    drawLine(ink.copy(alpha = 0.18f), Offset(x, size.height * 0.28f), Offset(x, size.height * 0.72f), 1.dp.toPx())
+                }.padding(end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Tool("Search", onSearch, Modifier.weight(1f)) { Icon(AppIcons.SearchBold, null, Modifier.size(26.dp), tint = ink) }
                 VoiceTool(onVoice)
             }
         }
     }
 }
 
-private val Round = RoundedCornerShape(31.dp)
+private val Round = RoundedCornerShape(BarHeight / 2)
 
 @Composable
 private fun Places(places: List<BarPlace>, chosen: Int, names: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    val each = (maxWidth - 8.dp) / places.size
+    val inset = if (maxWidth >= 48.dp * places.size + 8.dp) 4.dp else 0.dp
+    val each = (maxWidth - inset * 2) / places.size
     // The lens glides to the chosen place, stretched a little by its own speed. Both are read while drawing only.
     val spot = remember { Animatable(chosen.toFloat()) }
-    LaunchedEffect(chosen) { spot.animateTo(chosen.toFloat(), spring(dampingRatio = 0.76f, stiffness = 420f)) }
+    LaunchedEffect(chosen) { spot.animateTo(chosen.toFloat(), spring(dampingRatio = 0.88f, stiffness = 520f)) }
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val accent = MaterialTheme.colorScheme.primary
     val ink = if (dark) Color.White else Color.Black
+    val tint = remember(accent, dark) {
+        Brush.verticalGradient(listOf(accent.copy(alpha = beadAccent(dark)), Color.Transparent))
+    }
+    val rim = remember(ink) {
+        Brush.linearGradient(listOf(ink.copy(alpha = 0.26f), ink.copy(alpha = 0.04f), ink.copy(alpha = 0.14f)))
+    }
     Row(
-        Modifier.fillMaxSize().padding(horizontal = 4.dp).drawBehind {
+        Modifier.fillMaxSize().padding(horizontal = inset).drawBehind {
             val w = size.width / places.size
-            val stretch = (kotlin.math.abs(spot.velocity) * 0.012f).coerceAtMost(0.22f)
+            val stretch = (kotlin.math.abs(spot.velocity) * 0.010f).coerceAtMost(0.18f)
             val at = if (layoutDirection == LayoutDirection.Rtl) places.size - 1 - spot.value else spot.value
-            val lens = Size(w * (1f + stretch), (size.height - 8.dp.toPx()) * (1f - stretch * 0.35f))
-            val from = Offset(w * (at + 0.5f) - lens.width / 2, (size.height - lens.height) / 2)
+            val width = (w - 2.dp.toPx()).coerceIn(0f, 116.dp.toPx()) * (1f + stretch)
+            val lens = Size(width.coerceAtMost(size.width), (size.height - 10.dp.toPx()).coerceAtLeast(0f) * (1f - stretch * 0.36f))
+            val x = (w * (at + 0.5f) - lens.width / 2).coerceIn(0f, size.width - lens.width)
+            val from = Offset(x, (size.height - lens.height) / 2)
             val r = CornerRadius(lens.height / 2)
             drawRoundRect(ink.copy(alpha = beadInk()), from, lens, r)
-            drawRoundRect(Brush.verticalGradient(listOf(accent.copy(alpha = beadAccent(dark)), Color.Transparent), from.y, from.y + lens.height), from, lens, r)
-            drawRoundRect(Brush.linearGradient(listOf(ink.copy(alpha = 0.26f), ink.copy(alpha = 0.04f), ink.copy(alpha = 0.14f)), from, from + Offset(lens.width, lens.height)), from, lens, r, style = Stroke(0.8.dp.toPx()))
+            drawRoundRect(tint, from, lens, r)
+            drawRoundRect(rim, from, lens, r, style = Stroke(0.8.dp.toPx()))
         },
     ) {
         places.forEachIndexed { i, p -> Place(p, i == chosen, names, each, Modifier.weight(1f)) }
@@ -128,8 +142,11 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
     var middle by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val before = remember { booleanArrayOf(on) }
     LaunchedEffect(on) {
-        if (on && !before[0]) { pop.snapTo(0.84f); pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 480f)) }
+        if (on && !before[0]) pop.snapTo(0.92f)
+        // Remember before suspending so a rapid second tap never leaves the previous icon scaled.
         before[0] = on
+        if (on) pop.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 650f))
+        else pop.snapTo(1f)
     }
     Column(
         modifier.fillMaxHeight().focusRing().onGloballyPositioned { middle = it.boundsInRoot().center.x }
@@ -140,10 +157,10 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
             .semantics(mergeDescendants = true) { selected = on; contentDescription = place.label },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        val ink = MaterialTheme.colorScheme.onSurface.copy(alpha = if (on) 1f else 0.86f)
-        Icon(if (on) place.iconSelected else place.icon, null, Modifier.pressScale(source, 0.84f).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.size(if (names) 25.dp else 28.dp), tint = ink)
+        val ink = MaterialTheme.colorScheme.onSurface.copy(alpha = if (on) 1f else 0.93f)
+        Icon(if (on) place.iconSelected else place.icon, null, Modifier.pressScale(source, 0.93f).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.size(if (names) 26.dp else 29.dp), tint = ink)
         // The whole word where there is room for it.
-        if (names) Text(if (room >= 74.dp) place.label else place.short, Modifier.padding(top = 2.dp), color = ink, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        if (names) Text(if (room.value >= 98f * density.fontScale) place.label else place.short, Modifier.padding(top = 2.dp), color = ink, fontSize = if (room >= 56.dp) 12.sp else 11.sp, lineHeight = 15.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, letterSpacing = 0.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -160,17 +177,21 @@ private fun Tool(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
 @Composable
 private fun VoiceTool(onClick: () -> Unit) {
     val glow = StreamTubeTheme.extra.glow
+    val halo = remember(glow) { Brush.radialGradient(listOf(glow.first().copy(alpha = 0.34f), Color.Transparent)) }
+    val body = remember(glow) { Brush.linearGradient(glow) }
+    val sheen = remember { Brush.verticalGradient(0f to Color.White.copy(alpha = 0.30f), 0.42f to Color.White.copy(alpha = 0.04f), 1f to Color.Black.copy(alpha = 0.10f)) }
+    val edge = remember { Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.75f), Color.White.copy(alpha = 0.10f))) }
     Tool(
         "Voice", onClick,
-        Modifier.drawBehind { drawCircle(Brush.radialGradient(listOf(glow.first().copy(alpha = 0.38f), Color.Transparent), radius = size.width * 0.62f), size.width * 0.62f) },
+        Modifier.drawBehind { drawCircle(halo, size.width * 0.62f) },
     ) {
         Box(
             Modifier.fillMaxSize().drawBehind {
-                drawRect(Brush.linearGradient(glow))
-                drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.34f), 0.42f to Color.White.copy(alpha = 0.04f), 1f to Color.Black.copy(alpha = 0.10f)))
-                drawCircle(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.75f), Color.White.copy(alpha = 0.10f))), size.width / 2 - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
+                drawRect(body)
+                drawRect(sheen)
+                drawCircle(edge, size.width / 2 - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
             },
             contentAlignment = Alignment.Center,
-        ) { Icon(painterResource(R.drawable.ic_voice_wave), null, Modifier.size(27.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+        ) { Icon(painterResource(R.drawable.ic_voice_wave), null, Modifier.size(29.dp), tint = MaterialTheme.colorScheme.onPrimary) }
     }
 }
