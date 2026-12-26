@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -88,10 +89,10 @@ fun TransferPanel(code: String? = null, onDismiss: () -> Unit) {
                 if (part == 2) "Keep your channels in a file, or bring them from another app. No Google account needed." else "Between phones, TVs and computers on the same Wi-Fi. No Google account needed.",
                 Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             )
-            Row(Modifier.padding(top = 14.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Chip(if (scans) "Scan" else "Type a code", part == 0, Icons.Rounded.QrCodeScanner) { part = 0 }
-                Chip("My code", part == 1, Icons.Rounded.QrCode2) { part = 1 }
-                Chip("Backup", part == 2, Icons.Rounded.Save) { part = 2 }
+                Chip("My code", part == 1) { part = 1 }
+                Chip("Backup", part == 2) { part = 2 }
             }
             when (part) {
                 0 -> ReadCode(code, scans, onDismiss)
