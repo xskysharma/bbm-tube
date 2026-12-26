@@ -14,6 +14,20 @@ class AppUpdaterTest {
     private fun release(tag: String, vararg assets: String, extra: String = "") = """{"tag_name":"$tag","body":"## New\n- **Faster**"$extra,"assets":[${assets.joinToString(",")}]}"""
     private fun pick(vararg releases: String, current: String = "1.0.0") = AppUpdater.pick("[${releases.joinToString(",")}]", "me/tube", current, listOf("arm64-v8a", "armeabi-v7a"))
 
+    @Test fun stableUpgradeTo211() {
+        val phone = "BBM-Tube-2.0.11.apk"
+        val tv = "BBM-Tube-Android-TV-2.0.11.apk"
+        val both = release("v2.0.11", asset(phone), asset(tv))
+        val previous = release("v2.0.7+208", asset("BBM-Tube-2.0.7.apk"))
+        assertEquals(phone, pick(previous, both, current = "2.0.7")?.apkName)
+        assertEquals(tv, AppUpdater.pick("[$previous,$both]", "me/tube", "2.0.7", listOf("arm64-v8a"), true)?.apkName)
+        assertEquals(phone, pick(previous, both, current = "2.0.10")?.apkName)
+        assertNull(pick(previous, both, current = "2.0.11"))
+        assertEquals(0, AppUpdater.compareVersions("2.0.7+208", "2.0.7"))
+        val broken = asset("BBM-Tube-2.0.11-arm64-v8a.apk", digest = null)
+        assertEquals(phone, pick(release("v2.0.11", broken, asset(phone)))?.apkName)
+    }
+
     @Test fun tenComesAfterNineAndUpdatesDoNotDowngrade() {
         val next = release("v2.10.0", asset("BBM-Tube-2.10.0.apk"))
         assertEquals("2.10.0", pick(next, current = "2.9.9")?.version)
