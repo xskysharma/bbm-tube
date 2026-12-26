@@ -15,6 +15,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
@@ -302,6 +304,7 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
         val safe = maxOf(0.05f, prefs.tvEdge / 100f + 0.015f)
         val gutter = maxWidth * safe
         val low = maxHeight * safe
+        val shortScreen = maxHeight < 480.dp
         if ((state.buffering || state.loading) && state.error == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
         state.error?.let { message ->
             Column(Modifier.align(Alignment.Center).padding(horizontal = gutter), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -320,9 +323,9 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
             }
         }
         AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) {
-            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xF205070C), Color(0xC405070C), Color.Transparent))).padding(start = gutter, end = gutter, top = low, bottom = 64.dp)) {
-                Text(state.current?.title.orEmpty(), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.ExtraBold, fontSize = 23.sp)
-                Text(Format.meta(state.current?.channelName, state.playingQuality.takeIf { it > 0 }?.let { "${it}p" }, state.queueTitle), color = Color.White.copy(alpha = 0.78f), fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xF205070C), Color(0xE505070C), Color.Transparent))).padding(start = gutter, end = gutter, top = low, bottom = 64.dp)) {
+                Text(state.current?.title.orEmpty(), color = Color.White, maxLines = if (lower || quick || shortScreen) 1 else 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 29.sp)
+                Text(Format.meta(state.current?.channelName, state.playingQuality.takeIf { it > 0 }?.let { "${it}p" }, state.queueTitle), color = Color.White.copy(alpha = 0.92f), fontSize = 16.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
             }
         }
         AnimatedVisibility(visible, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
@@ -332,12 +335,12 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                     Modifier.onFocusChanged { if (inQuick && !it.hasFocus) quick = false; inQuick = it.hasFocus })
                 Row(Modifier.padding(horizontal = gutter), verticalAlignment = Alignment.CenterVertically) {
                     TvTime(progress, scrub, state, live, seek, Modifier.weight(1f))
-                    hint?.takeIf { lower }?.let { Text(it, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.16f)).padding(horizontal = 12.dp, vertical = 3.dp)) }
+                    hint?.takeIf { lower }?.let { Text(it, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.16f)).padding(horizontal = 12.dp, vertical = 3.dp)) }
                 }
                 if (railed) {
                     val swell by animateFloatAsState(if (onRail) 1f else 0f, label = "rail")
                     Box(Modifier.padding(horizontal = gutter - 6.dp, vertical = 1.dp).focusRequester(timeline).onFocusChanged { onRail = it.isFocused; if (it.isFocused) lower = false }
-                        .focusable().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.085f * swell)).padding(horizontal = 6.dp)) {
+                        .focusable().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.19f * swell)).padding(horizontal = 6.dp)) {
                         TvTimeline(progress, scrub, manager::seekTo, if (prefs.sbEnabled) state.segments else emptyList(), if (prefs.seekbarChapters) state.details?.chapters.orEmpty() else emptyList(), live, onRail)
                     }
                 }
@@ -351,8 +354,8 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                 val right = (if (state.captions.isNotEmpty()) 1 else 0) + (if (fast) 1 else 0) + (if (prefs.hideComments) 0 else 1) + (if (onWindow != null) 1 else 0) + 4
                 val reach: (String?) -> Unit = { name -> if (name != null) hint = name else hint = null }
                 Row(
-                    Modifier.fillMaxWidth().onFocusChanged { onButtons = it.hasFocus; if (it.hasFocus) lower = true }.focusRestorer(mainButton).focusGroup().padding(horizontal = gutter, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically,
+                    Modifier.fillMaxWidth().onFocusChanged { onButtons = it.hasFocus; if (it.hasFocus) lower = true }.focusRestorer(mainButton).focusGroup().padding(horizontal = gutter, vertical = 5.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
                 ) {
                     com.streamtube.app.ui.screens.tv.TvPane {
                     TvRound(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", Modifier.focusRequester(mainButton), grows = false, onReach = reach) { manager.togglePlay() }
@@ -379,7 +382,6 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                             c.scope.launch { actions.toast(c.engagement.subscribe(channel, name, picture, !on) ?: if (on) "Unsubscribed from $name" else "Subscribed to $name") }
                         }
                     } }
-                    Spacer(Modifier.weight(1f))
                     com.streamtube.app.ui.screens.tv.TvPane {
                     if (state.captions.isNotEmpty()) TvRound(Icons.Rounded.ClosedCaption, "Captions", grows = false, on = state.selectedCaption != null, onReach = reach) { captions() }
                     // The speed is set in Quality and settings; here only while it isn't the usual one.
@@ -399,7 +401,7 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                 }
                 AnimatedVisibility(lower && next.isNotEmpty(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                     Column {
-                        Text(state.queueTitle ?: "Up next", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = gutter, top = 6.dp))
+                        Text(state.queueTitle ?: "Up next", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = gutter, top = 6.dp))
                         LazyRow(Modifier.focusRequester(nextFocus).onFocusChanged { if (it.hasFocus) lower = true }.focusRestorer().focusGroup(), contentPadding = PaddingValues(start = gutter, end = gutter, top = 10.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             items(next.size, key = { next[it].id }) { i -> TvCard(next[i], 0f, width = 158.dp) { manager.playFrom(state, next[i]) } }
                         }
@@ -449,8 +451,8 @@ private fun TvTime(progress: State<Progress>, scrub: State<Long?>, state: Player
     val chapters = state.details?.chapters.orEmpty()
     val chapter by remember(progress, scrub, chapters) { derivedStateOf { val at = scrub.value ?: progress.value.positionMs; chapters.lastOrNull { it.startMs() <= at }?.title } }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(time, color = if (live) Color(0xFFFF8199) else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        chapter?.takeIf { !live }?.let { Text("   •   $it", color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Text(time, color = if (live) Color(0xFFFF8199) else Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        chapter?.takeIf { !live }?.let { Text("   •   $it", color = Color.White.copy(alpha = 0.92f), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 
@@ -507,7 +509,7 @@ private fun TvQuickRow(manager: PlayerManager, state: PlayerState, live: Boolean
                     .semantics { contentDescription = "Chapter ${i + 1}, ${chapter.title}" }.padding(horizontal = 14.dp, vertical = 9.dp),
             ) {
                 Text(Format.position(chapter.startMs()), color = ink.copy(alpha = 0.75f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Text(chapter.title, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(chapter.title, color = ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -517,6 +519,6 @@ private fun TvQuickRow(manager: PlayerManager, state: PlayerState, live: Boolean
 private fun TvNotice(title: String, text: String, modifier: Modifier) {
     Column(modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xE6101318)).border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(18.dp)).padding(horizontal = 18.dp, vertical = 11.dp)) {
         Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        Text(text, color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(text, color = Color.White.copy(alpha = 0.92f), fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

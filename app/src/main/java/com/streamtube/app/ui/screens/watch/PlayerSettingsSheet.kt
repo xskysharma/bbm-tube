@@ -111,12 +111,7 @@ fun PlayerSettingsSheet(
             Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(top = if (isLandscape) 6.dp else 0.dp, bottom = if (isLandscape) 6.dp else 12.dp)) {
                 when (p) {
                     Page.Main -> {
-                        val qualityLabel = when {
-                            state.audioOnly -> "Audio only"
-                            state.selectedQuality == 0 -> "Auto" + (state.playingQuality.takeIf { it > 0 }?.let { " (${it}p)" } ?: "")
-                            else -> "${state.selectedQuality}p"
-                        }
-                        if (!state.audioOnly && state.qualities.isNotEmpty()) MenuRow(Icons.Outlined.Tune, "Quality", qualityLabel, isLandscape) { page = Page.Quality }
+                        if (!state.audioOnly && state.qualities.isNotEmpty()) MenuRow(Icons.Outlined.Tune, "Quality", state.qualitySummary, isLandscape) { page = Page.Quality }
                         if (state.current?.isLive != true) MenuRow(Icons.Outlined.Speed, "Playback speed", if (state.speed == 1f) "Normal" else Format.speed(state.speed), isLandscape) { page = Page.Speed }
                         MenuRow(Icons.Outlined.ClosedCaption, "Captions", state.captions.firstOrNull { it.id == state.selectedCaption }?.label ?: if (state.captions.isEmpty()) "Unavailable" else "Off", isLandscape) {
                             if (state.captions.isNotEmpty()) page = Page.Captions
@@ -142,9 +137,19 @@ fun PlayerSettingsSheet(
                     }
                     Page.Quality -> {
                         Header("Quality", isLandscape) { page = Page.Main }
+                        state.renderedSize?.takeUnless { state.audioOnly }?.let { size ->
+                            Text("Video resolution  $size", Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (state.selectedQuality > 0 && state.playingQuality != state.selectedQuality) {
+                            val actual = if (state.playingQuality > 0) "Playing ${state.playingQuality}p" else "Waiting for video"
+                            val status = if (state.qualities.any { it.height == state.selectedQuality }) "requested" else "unavailable"
+                            Text("$actual, ${state.selectedQuality}p $status", Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Choice("Auto", "Adjusts to your connection", state.selectedQuality == 0, isLandscape) { manager.pickQuality(0); onDismiss() }
                         state.qualities.forEach { q ->
-                            Choice(q.label, if (q.height >= 4320) "8K" else if (q.height >= 2160) "4K" else if (q.height >= 1440) "HD" else if (q.height >= 720) "HD" else null, state.selectedQuality == q.height, isLandscape) {
+                            Choice(q.label, if (q.height >= 4320) "8K" else if (q.height >= 2160) "4K" else if (q.height >= 1440) "2K" else if (q.height >= 720) "HD" else null, state.selectedQuality == q.height, isLandscape) {
                                 manager.pickQuality(q.height); onDismiss()
                             }
                         }

@@ -38,23 +38,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.streamtube.app.ui.components.pressScale
 
-private val Rim = Brush.linearGradient(0f to Color(0xB3FFFFFF), 0.3f to Color(0x33FFFFFF), 0.7f to Color(0x1FFFFFFF), 1f to Color(0x66FFFFFF))
-private val Sheen = Brush.verticalGradient(0f to Color(0x3DFFFFFF), 0.22f to Color(0x12FFFFFF), 0.5f to Color(0x00FFFFFF), 0.8f to Color(0x14000000), 1f to Color(0x1FFFFFFF))
+private val Rim = Brush.verticalGradient(listOf(Color(0x52FFFFFF), Color(0x1CFFFFFF)))
+private val Sheen = Brush.verticalGradient(listOf(Color(0x0DFFFFFF), Color.Transparent))
 
 /** The dark of the glass: enough for white icons, or for writing, over a white picture. See GlassTest. */
 internal fun videoTint(look: String, writing: Boolean) = when (look) { "clear" -> if (writing) 0.60f else 0.46f; "solid" -> 0.82f; else -> if (writing) 0.64f else 0.52f }
-internal val VideoGlassBase = Color(0xFF080D18)
+internal val VideoGlassBase = Color(0xFF0C0C0C)
 
-/**
- * Clear glass over the video, with the depth of a real bead: light from above on its shoulder, a dark waist,
- * a faint glow at its foot. The picture shows through as it is. Nothing is blurred, because a blur of a
- * moving picture is made anew for every frame and costs more than the video itself.
- */
+/** Neutral glass with a fine highlight. Avoid blurring the moving picture on every frame. */
 @Composable
 internal fun Modifier.videoGlass(shape: Shape, writing: Boolean = false): Modifier {
     val look = com.streamtube.app.ui.LocalSettings.current.glassLook
     val body = remember(look, writing) { VideoGlassBase.copy(alpha = videoTint(look, writing)) }
-    return clip(shape).background(body).background(Sheen).border(0.8.dp, Rim, shape)
+    return clip(shape).background(body).background(Sheen).border(0.6.dp, Rim, shape)
 }
 
 /** A round control of clear glass. Without [glass] only the icon shows, for those that share one pane. */

@@ -185,7 +185,8 @@ fun PlayerControls(
     var holding by remember { mutableStateOf(false) }
     val latestHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     var swipe by remember { mutableStateOf<Pair<ImageVector, Float>?>(null) }
-    val step = settings.doubleTapSeekSec
+    // Zero turns off side gestures only. Keep the transport buttons usable.
+    val step = settings.doubleTapSeekSec.takeIf { it > 0 } ?: 10
 
     // Auto-hide while playing.
     LaunchedEffect(visible, interaction, state.isPlaying, scrubMs) {
@@ -203,7 +204,6 @@ fun PlayerControls(
     }
     val latestState by rememberUpdatedState(state)
     val latestSettings by rememberUpdatedState(settings)
-    val latestStep by rememberUpdatedState(step)
     val tapScope = rememberCoroutineScope()
     val latestPinch by rememberUpdatedState(onPinch)
     val latestSwipeUp by rememberUpdatedState(onSwipeUp)
@@ -255,24 +255,25 @@ fun PlayerControls(
                             x > w * 0.6f -> SeekSide.Forward
                             else -> null
                         }
-                        val stepMs = latestStep * 1000L
+                        val gestureSeconds = latestSettings.doubleTapSeekSec
+                        val stepMs = gestureSeconds * 1000L
                         val now = up.uptimeMillis
                         val quick = now - lastUpAt < viewConfiguration.doubleTapTimeoutMillis + 100 && (up.position - lastUpPos).getDistance() < slop * 3
                         val active = seekSide
                         when {
-                            active != null && side == active -> {
+                            gestureSeconds > 0 && active != null && side == active -> {
                                 pendingTap?.cancel()
                                 manager.seekBy(if (side == SeekSide.Back) -stepMs else stepMs)
-                                seekAmount += latestStep; seekTick++
+                                seekAmount += gestureSeconds; seekTick++
                             }
                             quick && pendingTap?.isActive == true -> {
                                 pendingTap?.cancel()
-                                if (side != null) {
-                                    manager.seekBy(if (side == SeekSide.Back) -stepMs else stepMs)
-                                    seekSide = side; seekAmount = latestStep; seekTick++
-                                    visible = false
-                                } else {
+                                if (side == null) {
                                     manager.togglePlay(); visible = true; interaction++
+                                } else if (gestureSeconds > 0) {
+                                    manager.seekBy(if (side == SeekSide.Back) -stepMs else stepMs)
+                                    seekSide = side; seekAmount = gestureSeconds; seekTick++
+                                    visible = false
                                 }
                             }
                             else -> {
@@ -448,6 +449,9 @@ fun PlayerControls(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     GlassButton(Icons.Rounded.KeyboardArrowDown, "Minimize", 44.dp, bead = 32.dp) { if (fullscreen) onToggleFullscreen() else onCollapse() }
+                    if (onPip != null) {
+                        GlassButton(Icons.Rounded.PictureInPictureAlt, "Picture-in-picture", 48.dp, bead = 38.dp, onClick = onPip)
+                    }
                     if (fullscreen && settings.showTitleInPlayer) {
                         Column(Modifier.weight(1f).padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)).clickable { interaction++; onTitleClick() }.padding(horizontal = 6.dp, vertical = 2.dp)) {
                             Text(state.current?.title.orEmpty(), color = Color.White, style = MaterialTheme.typography.titleMedium.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 10f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -487,7 +491,6 @@ fun PlayerControls(
                                 hostActivity.listenInBackground()
                             }
                         }
-                        onPip?.let { pip -> GlassButton(Icons.Rounded.PictureInPictureAlt, "Picture-in-picture", if (fullscreen) 42.dp else 38.dp, glass = false, bead = 34.dp) { pip() } }
                         GlassButton(Icons.Rounded.Tune, "Settings", if (fullscreen) 42.dp else 38.dp, glass = false, bead = 34.dp) { interaction++; onOpenSettings() }
                     }
                 }

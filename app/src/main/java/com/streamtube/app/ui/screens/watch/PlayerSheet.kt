@@ -96,7 +96,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.layout.layout
-import androidx.lifecycle.repeatOnLifecycle
+import coil3.request.allowHardware
+import coil3.toBitmap
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.C
@@ -544,7 +545,7 @@ fun PlayerSheet(
                         RelatedColumn(manager, state)
                     }
                     Box(Modifier.offset(y = restY).width(videoWExpanded).height(restH).graphicsLayer { alpha = detailAt(at.value); translationY = shift() }) {
-                        if (settings.ambient && p > 0.9f && !state.audioOnly && MaterialTheme.colorScheme.background.luminance() < 0.3f) AmbientGlow(state.isPlaying, current.id)
+                        if (settings.ambient && p > 0.9f && !state.audioOnly && MaterialTheme.colorScheme.background.luminance() < 0.3f) AmbientGlow(current.thumbnail)
                         WatchDetails(manager, state, vm, onPanel = { sheet.panel = it }, onDownload = onDownload, onSave = onSave, relatedColumns = 0)
                         AnimatedVisibility(
                             sheet.panel != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
@@ -559,7 +560,7 @@ fun PlayerSheet(
                         (if (split) Modifier.offset(x = besideX, y = topPad).width(fullW - besideX).height((fullH - topPad).coerceAtLeast(0.dp))
                         else Modifier.offset(y = restY).fillMaxWidth().height(restH)).graphicsLayer { alpha = detailAt(at.value); translationY = if (split) 0f else shift() }
                     ) {
-                        if (settings.ambient && p > 0.9f && !state.audioOnly && MaterialTheme.colorScheme.background.luminance() < 0.3f) AmbientGlow(state.isPlaying, current.id)
+                        if (settings.ambient && p > 0.9f && !state.audioOnly && MaterialTheme.colorScheme.background.luminance() < 0.3f) AmbientGlow(current.thumbnail)
                         WatchDetails(manager, state, vm, onPanel = { sheet.panel = it }, onDownload = onDownload, onSave = onSave, relatedColumns = if (split) 1 else Adaptive.relatedColumns(fullW))
                     }
                     Box(Modifier.offset(y = restY).width(if (split) besideX else fullW).height(restH).graphicsLayer { alpha = detailAt(at.value); translationY = shift() }) {
@@ -831,22 +832,24 @@ private fun EndScreen(manager: PlayerManager, cards: List<EndScreenElement>, asp
 
 /** The colour of the picture, spilling softly onto the page under it. */
 @Composable
-private fun AmbientGlow(playing: Boolean, videoId: String) {
-    var color by remember(videoId) { mutableStateOf(Color.Transparent) }
-    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(playing, videoId) { life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-        // Reading the picture back costs a frame: the player has landed by then, and seldom is enough.
-        delay(700)
-        while (true) {
-            com.streamtube.app.player.VideoFrames.grab(16, 9)?.let { b ->
-                val px = IntArray(16 * 9)
-                b.getPixels(px, 0, 16, 0, 0, 16, 9)
-                color = com.streamtube.app.ui.components.mainColor(px)?.copy(alpha = 0.32f) ?: Color.Transparent
+private fun AmbientGlow(thumbnail: String?) {
+    // Never read back the playing TextureView. A single tiny poster sample avoids
+    // synchronising the UI thread with the decoder on each playback transition.
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    var color by remember(thumbnail) { mutableStateOf(Color.Transparent) }
+    LaunchedEffect(thumbnail) {
+        if (thumbnail.isNullOrBlank()) return@LaunchedEffect
+        delay(350)
+        val request = coil3.request.ImageRequest.Builder(context)
+            .data(thumbnail).allowHardware(false).size(32).build()
+        val result = coil3.SingletonImageLoader.get(context).execute(request)
+        if (result is coil3.request.SuccessResult) {
+            color = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                com.streamtube.app.ui.components.mainColor(result.image.toBitmap())?.copy(alpha = 0.32f)
+                    ?: Color.Transparent
             }
-            if (!playing) break
-            delay(12_000)
         }
-    } }
+    }
     val shown by androidx.compose.animation.animateColorAsState(color, androidx.compose.animation.core.tween(700), label = "ambient")
     Box(Modifier.fillMaxWidth().height(220.dp).drawBehind { drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(shown, Color.Transparent))) })
 }
@@ -918,4 +921,3 @@ private fun FloatingOverlay(manager: PlayerManager, playing: Boolean, controls: 
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(frac.coerceIn(0f, 1f)).height(3.dp).background(MaterialTheme.colorScheme.primary))
     }
 }
-
