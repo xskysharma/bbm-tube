@@ -93,6 +93,14 @@ object DashManifest {
     }
 
     /** "1080p60", "720p", for the quality menu. */
+    /** The quality as YouTube names it: a film wider than 16:9 has fewer lines than its name says, and 3840 by 1920 is still 2160p. */
+    fun quality(width: Int, height: Int): Int {
+        val short = minOf(width, height)
+        val asWide = maxOf(width, height) * 9 / 16
+        if (asWide <= short) return short
+        return listOf(144, 240, 360, 480, 720, 1080, 1440, 2160, 4320).minByOrNull { kotlin.math.abs(it - asWide) }?.takeIf { kotlin.math.abs(it - asWide) <= it / 20 } ?: short
+    }
+
     fun qualityLabel(height: Int, fps: Int): String =
         if (fps > 30) String.format(Locale.US, "%dp%d", height, fps) else "${height}p"
 }

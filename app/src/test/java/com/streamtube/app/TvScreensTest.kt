@@ -179,6 +179,9 @@ class TvScreensTest {
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         repeat(8) { if (!focused("Subscribe")) press(KeyEvent.KEYCODE_DPAD_RIGHT) }
         shot("player_subscribe")
+        val bounds = compose.onNode(hasContentDescription("Stop")).fetchSemanticsNode().boundsInRoot
+        assertTrue("the last button is on the screen: $bounds", bounds.width > 40f && bounds.right <= compose.activity.resources.displayMetrics.widthPixels)
+        assertTrue("the channel says its name", compose.onAllNodes(hasContentDescription("Open the channel Rick Astley")).fetchSemanticsNodes().isNotEmpty())
         assertTrue("the remote reaches Subscribe: ${remoteOn()}", focused("Subscribe"))
         press(KeyEvent.KEYCODE_DPAD_CENTER); settle(800)
         assertEquals(1, runBlocking { c.db.subscriptions().list() }.size)
@@ -221,7 +224,7 @@ class TvScreensTest {
         assertTrue("down from the timeline reaches the play button", focused("Play") || focused("Pause"))
         shot("player_buttons")
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertTrue("right moves along the buttons", focused("Back 10 seconds"))
+        assertTrue("right moves along the buttons", focused("Next video"))
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         shot("player_next")
     }
@@ -297,6 +300,39 @@ class TvScreensTest {
         // Another page and back, the video still in the dock.
         open("Subscriptions"); open("Home")
         assertHomeAnswers("after Subscriptions, above the dock")
+    }
+
+    /** With every button there is and a long name, the last one still is on the screen and the name has room. */
+    @Test fun everyButtonFits() {
+        playing()
+        flow<PlayerState>("_state").let { f ->
+            val s = f.value
+            f.value = s.copy(details = s.details!!.copy(channelUrl = "https://www.youtube.com/channel/UCuAXFkgsw1L7xaCfnd5JJOw", channelName = "A channel with quite a long name"), queue = videos, queueIndex = 1,
+                captions = listOf(com.streamtube.app.player.TrackOption("en", "English", "en")))
+        }
+        show()
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        shot("player_full")
+        val end = compose.onNode(hasContentDescription("Stop")).fetchSemanticsNode().boundsInRoot
+        assertTrue("Stop is cut: $end", end.width > 40f && end.right <= compose.activity.resources.displayMetrics.widthPixels * 0.97f)
+        val name = compose.onNode(hasContentDescription("Open the channel A channel with quite a long name")).fetchSemanticsNode().boundsInRoot
+        assertTrue("no room for the name: $name", name.width > 200f)
+    }
+
+    /** One button leads from a video to Home, wherever it was opened, and the video goes on in the dock. */
+    @Test fun homeFromThePlayer() {
+        runBlocking { for (v in videos) c.db.history().upsert(HistoryEntry(v.id, v.title, v.channelName, "", v.thumbnail, 213, System.currentTimeMillis(), positionMs = 90_000)) }
+        show(); settle(1_500)
+        open("Subscriptions")
+        playing(); settle(800)
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        repeat(12) { if (!focused("Home, the video goes on below")) press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        assertTrue("the remote reaches Home: ${remoteOn()}", focused("Home, the video goes on below"))
+        press(KeyEvent.KEYCODE_DPAD_CENTER); settle(3_000)
+        shot("player_home")
+        assertFalse("the remote is on Home's videos: ${remoteOn()}", onTheDock() || focused("Home"))
+        assertHomeAnswers("from the player")
+        assertTrue("the video goes on", flow<PlayerState>("_state").value.current != null)
     }
 
     @Test fun backLeadsOutStepByStep() {

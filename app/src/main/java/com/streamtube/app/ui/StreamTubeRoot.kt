@@ -209,6 +209,8 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
         androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { sharing = false; onPauseOrDispose { } }
         val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { sharing = false }
         fun blocked() = sharing || downloadFor != null || !taps.accept(android.os.SystemClock.elapsedRealtime())
+        // From the player to Home in one step: the remote then goes to the videos, not to the dock.
+        var homeward by remember { mutableStateOf(false) }
         val actions = remember(nav) {
             object : AppActions {
                 private var opened: Any? = null
@@ -300,6 +302,12 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                         val r = snackbar.showSnackbar(message, actionLabel, duration = SnackbarDuration.Short)
                         if (r == SnackbarResult.ActionPerformed) action?.invoke()
                     }
+                }
+                override fun goHome() {
+                    opened = null
+                    homeward = true
+                    nav.navigate(HomeRoute) { popUpTo(nav.graph.findStartDestination().id); launchSingleTop = true }
+                    scope.launch { sheet.collapse(); kotlinx.coroutines.delay(2_000); homeward = false }
                 }
                 override fun back() {
                     // Two quick taps on the arrow must not take the first page away as well.
@@ -492,7 +500,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
             var wasInDock by remember { mutableStateOf(false) }
             LaunchedEffect(inDock) {
                 // Back from the full screen, the remote is on the dock's Pause; once that is gone, on the page.
-                if (inDock) for (i in 1..15) { kotlinx.coroutines.delay(100); if (runCatching { dockFocus.requestFocus() }.getOrDefault(false)) break }
+                if (inDock && !homeward) for (i in 1..15) { kotlinx.coroutines.delay(100); if (runCatching { dockFocus.requestFocus() }.getOrDefault(false)) break }
                 else if (wasInDock && !hasPlayer) runCatching { pageFocus.requestFocus() }
                 wasInDock = inDock
             }
@@ -527,7 +535,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 wasCovered = covered
                 kotlinx.coroutines.delay(DURATION + 16L)
                 // Straight from the full screen the remote goes to the dock, not into the page above it.
-                if (!covered && !(inDock && (fromVideo || onDock)) && (inMenu || !inPage)) intoPage()
+                if (!covered && !(inDock && !homeward && (fromVideo || onDock)) && (inMenu || !inPage)) intoPage()
             }
             // Whatever a page or the player does, the remote is never left without a place for longer than a moment.
             val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -536,7 +544,7 @@ fun StreamTubeRoot(container: AppContainer, hooks: ActivityHooks, links: Flow<St
                 while (!held) {
                     kotlinx.coroutines.delay(450)
                     if (held) break
-                    val order = if (covered) emptyList() else if (inDock) listOf(dockFocus, pageFocus, menuFocus) else listOf(pageFocus, menuFocus)
+                    val order = if (covered) emptyList() else if (inDock && !homeward) listOf(dockFocus, pageFocus, menuFocus) else listOf(pageFocus, menuFocus)
                     for (o in order) { if (runCatching { o.requestFocus() }.getOrDefault(false) || held) break }
                     if (!held) runCatching { focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Enter) }
                 }

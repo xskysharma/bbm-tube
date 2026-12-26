@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -340,8 +341,9 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                 val channel = state.details?.channelUrl?.ifBlank { null } ?: state.current?.channelUrl.orEmpty()
                 val subscribed by remember(channel) { c.library.isSubscribed(channel) }.collectAsState(null)
                 BoxWithConstraints {
-                // A larger interface has fewer buttons: those the arrows and Back do as well go first.
-                val tight = maxWidth - gutter * 2 < 800.dp
+                val room = maxWidth - gutter * 2
+                val fast = !live && state.speed != 1f
+                val right = (if (state.captions.isNotEmpty()) 1 else 0) + (if (fast) 1 else 0) + (if (prefs.hideComments) 0 else 1) + (if (onWindow != null) 1 else 0) + 4
                 val reach: (String?) -> Unit = { name -> if (name != null) hint = name else hint = null }
                 Row(
                     Modifier.fillMaxWidth().onFocusChanged { onButtons = it.hasFocus; if (it.hasFocus) lower = true }.focusRestorer(mainButton).focusGroup().padding(horizontal = gutter, vertical = 5.dp),
@@ -349,10 +351,6 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                 ) {
                     com.streamtube.app.ui.screens.tv.TvPane {
                     TvRound(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.isPlaying) "Pause" else "Play", Modifier.focusRequester(mainButton), grows = false, onReach = reach) { manager.togglePlay() }
-                    if (seek && !tight) {
-                        TvRound(Icons.Rounded.Replay10, "Back 10 seconds", grows = false, onReach = reach) { manager.seekBy(-10_000) }
-                        TvRound(Icons.Rounded.Forward10, "Forward 10 seconds", grows = false, onReach = reach) { manager.seekBy(10_000) }
-                    }
                     if (behind) {
                         TvCatchUp(manager, state.catchingUp, progress)
                         TvRound(Icons.Rounded.Sensors, "Go live", named = true) {
@@ -366,22 +364,29 @@ internal fun TelevisionPlayer(manager: PlayerManager, state: PlayerState, settin
                     if (state.hasNext || state.loading) TvRound(Icons.Rounded.SkipNext, "Next video", grows = false, onReach = reach) { manager.next() }
                     }
                     if (channel.isNotBlank()) subscribed?.let { on -> com.streamtube.app.ui.screens.tv.TvPane {
-                        val name = state.details?.channelName ?: state.current?.channelName.orEmpty()
-                        TvRound(if (on) Icons.Rounded.NotificationsActive else Icons.Rounded.AddCircle, if (on) "Subscribed" else "Subscribe", named = !on && !behind && !tight, grows = false, on = on, onReach = reach) {
-                            c.scope.launch { actions.toast(c.engagement.subscribe(channel, name, state.details?.channelAvatar ?: state.current?.channelAvatar, !on) ?: if (on) "Unsubscribed from $name" else "Subscribed to $name") }
+                        val name = state.details?.channelName?.ifBlank { null } ?: state.current?.channelName.orEmpty()
+                        val picture = state.details?.channelAvatar ?: state.current?.channelAvatar
+                        // The name has what the other buttons leave: nothing is ever pushed off the screen.
+                        val round = 1 + (if (state.hasPrevious) 1 else 0) + (if (state.hasNext || state.loading) 1 else 0) + right
+                        val taken = 49.dp * round + (if (on) 108.dp else 100.dp) + (if (behind) 210.dp else 0.dp) + 96.dp
+                        com.streamtube.app.ui.screens.tv.TvChannel(name, picture, (room - taken).coerceIn(0.dp, 230.dp), reach) { actions.openChannel(channel, name) }
+                        TvRound(null, if (on) "Subscribed" else "Subscribe", named = true, grows = false, on = !on, onReach = reach) {
+                            c.scope.launch { actions.toast(c.engagement.subscribe(channel, name, picture, !on) ?: if (on) "Unsubscribed from $name" else "Subscribed to $name") }
                         }
-                        if (!behind) TvRound(Icons.Rounded.Person, "Open the channel", grows = false, onReach = reach) { actions.openChannel(channel, name) }
                     } }
                     Spacer(Modifier.weight(1f))
                     com.streamtube.app.ui.screens.tv.TvPane {
                     if (state.captions.isNotEmpty()) TvRound(Icons.Rounded.ClosedCaption, "Captions", grows = false, on = state.selectedCaption != null, onReach = reach) { captions() }
-                    if (!live) {
-                        TvRound(Icons.Rounded.Speed, if (state.speed == 1f) "Speed" else Format.speed(state.speed), named = state.speed != 1f, grows = false, on = state.speed != 1f, onReach = reach) { manager.setSpeed(nextSpeed(state.speed)) }
+                    // The speed is set in Quality and settings; here only while it isn't the usual one.
+                    if (fast) {
+                        TvRound(Icons.Rounded.Speed, Format.speed(state.speed), named = false, grows = false, on = state.speed != 1f, onReach = reach) { manager.setSpeed(nextSpeed(state.speed)) }
                     }
                     if (!prefs.hideComments) TvRound(Icons.Rounded.Forum, if (live) "Live chat" else "Comments", grows = false, onReach = reach) { onPanel(if (live) WatchPanel.LiveChat else WatchPanel.Comments) }
                     TvRound(Icons.Rounded.Info, "Details", grows = false, onReach = reach) { onPanel(WatchPanel.Description) }
-                    if (!tight) TvRound(Icons.Rounded.CloseFullscreen, "Back to the app, video at the bottom", grows = false, onReach = reach, onClick = exit)
                     if (onWindow != null) TvRound(Icons.Rounded.PictureInPictureAlt, "Small window over other apps", grows = false, onReach = reach, onClick = onWindow)
+                    }
+                    com.streamtube.app.ui.screens.tv.TvPane {
+                    TvRound(Icons.Rounded.Home, "Home, the video goes on below", grows = false, onReach = reach) { actions.goHome() }
                     TvRound(Icons.Rounded.Tune, "Quality and settings", grows = false, onReach = reach) { settings() }
                     TvRound(Icons.Rounded.Stop, "Stop", grows = false, onReach = reach, onClick = onStop)
                     }

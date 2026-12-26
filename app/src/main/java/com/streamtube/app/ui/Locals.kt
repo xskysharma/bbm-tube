@@ -46,6 +46,8 @@ interface AppActions {
     fun openUrl(url: String)
     fun toast(message: String, actionLabel: String? = null, action: (() -> Unit)? = null)
     fun back()
+    /** On a TV: Home at once, with the video at the foot of the page. */
+    fun goHome() {}
     fun handleLink(url: String): Boolean
 }
 

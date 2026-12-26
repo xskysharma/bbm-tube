@@ -24,7 +24,7 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 - **Copy this moment.** One tap on the link button copies the video with the current time. Open the link in another app or on another device and it starts right there.
 - **A calmer download panel.** Three good answers first, each with its size, and every other quality one tap away. Options fold out when you want them.
 - **A better download manager.** A ring shows how much space videos and audio take, with the speed and the folder below it.
-- **Android TV that follows your remote.** Hold Left or Right to move along the timeline and let go to jump. Shorts, Up next, chapters and captions can all be reached, and **Now playing** brings you back to the video.
+- **Android TV that follows your remote.** Hold Left or Right to move along the timeline and let go to jump. Shorts, Up next, chapters and captions can all be reached, and **Now playing** brings you back to the video. The player shows the channel's picture and name beside **Subscribe**, and its Home button takes you Home while the video plays on below.
 - **Windows and Linux.** The window no longer waits for the disk, the library or the player. Subscriptions and Downloads open in place in the sidebar, removals offer **Undo**, the player bar is slimmer, and downloaded videos keep their title offline.
 - **Lighter on battery and memory.** Nothing is blurred over a moving picture any more, and slow work has left the thread that draws the screen.
 - **Reports you control.** **Settings** can share what the app was doing the last time it crashed or stopped answering. Nothing is sent by itself.

@@ -24,4 +24,10 @@ class SmoothPlaybackTest {
         val all = listOf(144, 240, 360, 480, 720, 1080, 2160)
         assertEquals(1080, SmoothPlayback.lower(all, 2160)); assertEquals(480, SmoothPlayback.lower(all, 720)); assertNull(SmoothPlayback.lower(all, 480))
     }
+
+    /** A film's lines are fewer than its name says: 3840 by 1920 is YouTube's 2160p. */
+    @org.junit.Test fun qualityIsNamedAsYouTubeDoes() {
+        val q = com.streamtube.app.player.DashManifest::quality
+        org.junit.Assert.assertEquals(listOf(2160, 2160, 1080, 1080, 1080, 1080, 4320, 0), listOf(q(3840, 1920), q(3840, 1608), q(1920, 800), q(1920, 1080), q(1440, 1080), q(1080, 1920), q(7680, 3840), q(0, 0)))
+    }
 }

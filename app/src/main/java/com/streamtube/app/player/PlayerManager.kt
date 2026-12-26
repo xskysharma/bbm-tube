@@ -289,7 +289,7 @@ class PlayerManager(
                 videoRate.value = if (videoSize.width > 0) player.videoFormat?.frameRate?.takeIf { it > 1f } ?: 0f else 0f
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     val ratio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
-                    _state.update { it.copy(aspectRatio = ratio, playingQuality = min(videoSize.width, videoSize.height)) }
+                    _state.update { it.copy(aspectRatio = ratio, playingQuality = DashManifest.quality(videoSize.width, videoSize.height)) }
                 }
             }
 
@@ -950,7 +950,7 @@ class PlayerManager(
                 val f = g.getTrackFormat(i)
                 when (g.type) {
                     C.TRACK_TYPE_VIDEO -> {
-                        val q = min(f.width, f.height)
+                        val q = DashManifest.quality(f.width, f.height)
                         if (q > 0) {
                             val fps = f.frameRate.takeIf { it > 0 }?.toInt() ?: 30
                             val prev = qualities[q]
@@ -998,8 +998,8 @@ class PlayerManager(
     private fun stepDown(why: String) {
         val s = _state.value
         if (!settings.current.smooth || s.offline || s.audioOnly || s.speed > 1f || s.current?.id == pickedFor) return
-        val now = player.videoFormat?.let { min(it.width, it.height) }?.takeIf { it > 0 } ?: return
-        val heights = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { i -> g.getTrackFormat(i).let { min(it.width, it.height) } } }
+        val now = player.videoFormat?.let { DashManifest.quality(it.width, it.height) }?.takeIf { it > 0 } ?: return
+        val heights = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { i -> g.getTrackFormat(i).let { DashManifest.quality(it.width, it.height) } } }
         val next = SmoothPlayback.lower(heights, now) ?: return
         applyQuality(next, remember = false)
         _events.tryEmit(PlayerEvent.Message("Playing in ${next}p, so that $why keeps up"))
@@ -1018,9 +1018,9 @@ class PlayerManager(
             val candidates = groups.sortedByDescending { it.isSelected }.flatMap { g ->
                 (0 until g.length).filter { g.isTrackSupported(it) }.map { i -> Triple(g, i, g.getTrackFormat(i)) }
             }
-            val pick = candidates.filter { min(it.third.width, it.third.height) <= height }
-                .maxByOrNull { min(it.third.width, it.third.height) * 10 + (if (it.first.isSelected) 1 else 0) }
-                ?: candidates.minByOrNull { min(it.third.width, it.third.height) }
+            val pick = candidates.filter { DashManifest.quality(it.third.width, it.third.height) <= height }
+                .maxByOrNull { DashManifest.quality(it.third.width, it.third.height) * 10 + (if (it.first.isSelected) 1 else 0) }
+                ?: candidates.minByOrNull { DashManifest.quality(it.third.width, it.third.height) }
             if (pick != null) params.addOverride(TrackSelectionOverride(pick.first.mediaTrackGroup, pick.second))
         }
         trackSelector.setParameters(params)

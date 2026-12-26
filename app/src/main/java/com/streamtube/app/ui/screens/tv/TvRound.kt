@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -50,7 +51,7 @@ fun TvPane(content: @Composable androidx.compose.foundation.layout.RowScope.() -
 
 /** A round glass button; the remote fills it with white light and shows its name. */
 @Composable
-fun TvRound(icon: ImageVector, label: String, modifier: Modifier = Modifier, named: Boolean = false, grows: Boolean = true, on: Boolean = false, onReach: ((String?) -> Unit)? = null, onClick: () -> Unit) {
+fun TvRound(icon: ImageVector?, label: String, modifier: Modifier = Modifier, named: Boolean = false, grows: Boolean = true, on: Boolean = false, onReach: ((String?) -> Unit)? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val grow by animateFloatAsState(if (focused) 1.045f else 1f, spring(dampingRatio = 0.88f, stiffness = 520f), label = "tvButton")
     val base = if (LocalOverVideo.current) Color.White else androidx.compose.material3.MaterialTheme.colorScheme.onSurface
@@ -67,7 +68,23 @@ fun TvRound(icon: ImageVector, label: String, modifier: Modifier = Modifier, nam
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         val ink = if (focused) (if (LocalOverVideo.current) Color(0xFF0B0D12) else androidx.compose.material3.MaterialTheme.colorScheme.background) else base
-        Icon(icon, null, Modifier.size(24.dp), tint = ink)
+        if (icon != null) Icon(icon, null, Modifier.size(24.dp), tint = ink)
         if (named || (focused && grows)) Text(label, color = ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 7.dp, end = 4.dp))
+    }
+}
+
+/** The channel in a row of buttons: its picture and its name, as wide as [nameWidth] allows. */
+@Composable
+fun TvChannel(name: String, avatar: String?, nameWidth: androidx.compose.ui.unit.Dp, onReach: ((String?) -> Unit)? = null, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val grow by animateFloatAsState(if (focused) 1.03f else 1f, spring(dampingRatio = 0.88f, stiffness = 520f), label = "tvChannel")
+    Row(
+        Modifier.graphicsLayer { scaleX = grow; scaleY = grow }.onFocusChanged { if (it.isFocused != focused) onReach?.invoke("Open the channel".takeIf { _ -> it.isFocused }); focused = it.isFocused }
+            .height(46.dp).clip(RoundedCornerShape(23.dp)).drawBehind { if (focused) drawRect(Color.White.copy(alpha = 0.95f)) }
+            .pressable(onClick = onClick, corner = 23.dp, highlight = false, ring = false).semantics { contentDescription = "Open the channel $name" }.padding(start = 6.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        com.streamtube.app.ui.components.Avatar(avatar, 34.dp, Modifier.border(1.dp, Color.White.copy(alpha = 0.5f), androidx.compose.foundation.shape.CircleShape), name = name)
+        if (nameWidth >= 56.dp) Text(name, Modifier.padding(start = 9.dp).widthIn(max = nameWidth), color = if (focused) Color(0xFF0B0D12) else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
