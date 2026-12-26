@@ -103,9 +103,9 @@ private fun minutesText(m: Int) = if (m < 60) "$m min" else if (m % 60 == 0) "${
 fun SparePill(modifier: Modifier = Modifier, onClick: () -> Unit) {
     val glow = StreamTubeTheme.extra.glow
     Row(
-        modifier.pressable(onClick = onClick, sink = 0.94f, corner = 11.dp, highlight = false).clip(RoundedCornerShape(11.dp))
+        modifier.pressable(onClick = onClick, sink = 0.94f, corner = 19.dp, highlight = false).clip(androidx.compose.foundation.shape.CircleShape)
             .background(Brush.linearGradient(glow.map { it.copy(alpha = 0.26f) }))
-            .heightIn(min = 34.dp).padding(start = 10.dp, end = 14.dp),
+            .heightIn(min = 38.dp).padding(start = 13.dp, end = 17.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.HourglassTop, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)

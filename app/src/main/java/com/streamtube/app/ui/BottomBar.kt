@@ -3,7 +3,6 @@ package com.streamtube.app.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.offset
@@ -190,33 +189,38 @@ private fun Place(place: BarPlace, on: Boolean, names: Boolean, room: Dp, modifi
 }
 
 /**
- * Two round buttons under the thumb: voice in clear glass, and search in the accent below it. They step aside
+ * Two round buttons under the thumb: voice, and search a little larger below it, both in the accent. They step aside
  * while the page is read downwards ([away]), voice first, and come back with the first move up.
  */
 @Composable
-internal fun SeekButtons(away: Boolean, glass: HazeState?, sees: Boolean, onSearch: () -> Unit, onVoice: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SeekButtons(away: Boolean, onSearch: () -> Unit, onVoice: () -> Unit, modifier: Modifier = Modifier) {
     val first = animateFloatAsState(if (away) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 620f), label = "voice")
     val last = animateFloatAsState(if (away) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 380f), label = "search")
     if (away && first.value > 0.99f && last.value > 0.99f) return
     val glow = StreamTubeTheme.extra.glow
     val halo = remember(glow) { Brush.radialGradient(listOf(glow.first().copy(alpha = 0.34f), Color.Transparent)) }
-    val body = remember(glow) { Brush.linearGradient(glow) }
-    val sheen = remember { Brush.verticalGradient(0f to Color.White.copy(alpha = 0.34f), 0.46f to Color.White.copy(alpha = 0.03f), 1f to Color.Black.copy(alpha = 0.14f)) }
-    val edge = remember { Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.80f), Color.White.copy(alpha = 0.12f))) }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Round("Voice", first, VoiceSize, !away, onVoice) {
-            if (glass != null) LiquidPane(glass, CircleShape, VoiceSize / 2, Modifier.matchParentSize(), sees, writing = false)
-            else Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape).border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f), CircleShape))
-            Icon(painterResource(R.drawable.ic_voice_wave), null, Modifier.size(29.dp), tint = MaterialTheme.colorScheme.onSurface)
+            Bead(from = glow.last(), to = glow.first())
+            Icon(painterResource(R.drawable.ic_voice_wave), null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.onPrimary)
         }
         Round("Search", last, SeekSize, !away, onSearch, Modifier.drawBehind { drawCircle(halo, size.width * 0.70f, Offset(size.width / 2, size.height * 0.58f)) }) {
-            Box(Modifier.matchParentSize().drawBehind {
-                drawCircle(body); drawCircle(sheen)
-                drawCircle(edge, size.width / 2 - 0.6.dp.toPx(), style = Stroke(1.2.dp.toPx()))
-            })
+            Bead(from = glow.first(), to = glow.last())
             Icon(AppIcons.SearchBold, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onPrimary)
         }
     }
+}
+
+/** Coloured glass: the accent, light falling on it from above, and a bright edge. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.Bead(from: Color, to: Color) {
+    val body = remember(from, to) { Brush.linearGradient(listOf(from, to)) }
+    val sheen = remember { Brush.verticalGradient(0f to Color.White.copy(alpha = 0.34f), 0.46f to Color.White.copy(alpha = 0.03f), 1f to Color.Black.copy(alpha = 0.14f)) }
+    val edge = remember { Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.80f), Color.White.copy(alpha = 0.12f))) }
+    Box(Modifier.matchParentSize().drawBehind {
+        drawCircle(body); drawCircle(sheen)
+        drawCircle(edge, size.width / 2 - 0.6.dp.toPx(), style = Stroke(1.2.dp.toPx()))
+    })
 }
 
 /** One of them: it shrinks a little under the finger, and to nothing when [gone]. */

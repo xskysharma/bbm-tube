@@ -69,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.streamtube.app.ui.FocusSurface
 import com.streamtube.app.ui.theme.StreamTubeTheme
@@ -137,8 +138,8 @@ fun Chip(label: String, selected: Boolean, leading: ImageVector? = null, woven: 
     val extra = StreamTubeTheme.extra
     val bg by androidx.compose.animation.animateColorAsState(if (selected) extra.chipSelected else extra.chip, tween(180), label = "chipBg")
     val fg by androidx.compose.animation.animateColorAsState(if (selected) extra.onChipSelected else MaterialTheme.colorScheme.onSurface, tween(180), label = "chipFg")
-    Surface(shape = RoundedCornerShape(11.dp), color = bg, contentColor = fg, modifier = Modifier.pressable(onClick = onClick, sink = 0.94f, corner = 11.dp, highlight = false)) {
-        Row(Modifier.padding(start = if (woven != null) 5.dp else 13.dp, end = 13.dp).heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
+    Surface(shape = CircleShape, color = bg, contentColor = fg, modifier = Modifier.pressable(onClick = onClick, sink = 0.94f, corner = 19.dp, highlight = false)) {
+        Row((if (selected) Modifier else Modifier.faceted(CircleShape)).padding(start = if (woven != null) 7.dp else 17.dp, end = 17.dp).heightIn(min = 38.dp), verticalAlignment = Alignment.CenterVertically) {
             if (woven != null) {
                 WovenIcon(woven, 24.dp)
                 Spacer(Modifier.width(7.dp))
@@ -234,10 +235,10 @@ fun FullScreenState(content: @Composable () -> Unit) {
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
     Row(
-        modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
+        modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 22.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp, lineHeight = 28.sp, letterSpacing = (-0.4).sp), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         if (action != null && onAction != null) {
             FocusSurface(onClick = onAction, shape = RoundedCornerShape(11.dp), color = Color.Transparent) {
                 Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))

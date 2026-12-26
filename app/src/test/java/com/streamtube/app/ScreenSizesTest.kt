@@ -237,7 +237,14 @@ class ScreenSizesTest {
     @Test @Config(qualifiers = TABLET_UP) fun watchTabletUpright() { playing(queue = true); show("watch_tablet_up") }
     @Test @Config(qualifiers = TABLET_UP) fun commentsTabletUpright() { playing(queue = true); show("comments_tablet_up", tap = "Comments") }
     @Test @Config(qualifiers = TABLET) fun miniTablet() { playing(); show("mini_tablet", collapse = true) }
-    @Test @Config(qualifiers = PHONE) fun miniPhone() { playing(); show("mini_phone", collapse = true) }
+    @Test @Config(qualifiers = PHONE) fun miniPhone() {
+        playing(); show("mini_phone", collapse = true)
+        // Both round buttons stand clear of the small window, not under it.
+        val pixels = compose.density.density
+        val window = compose.activity.resources.displayMetrics.heightPixels
+        val search = compose.onNodeWithContentDescription("Search").fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue("search ends at ${search.bottom} of $window", window - search.bottom > 150 * pixels)
+    }
     @Test @Config(qualifiers = PHONE) fun downloadsPhone() { downloads(); show("downloads_phone", "streamtube://open/downloads") }
     @Test @Config(qualifiers = COVER) fun downloadsCover() { downloads(); show("downloads_cover", "streamtube://open/downloads") }
     @Test @Config(qualifiers = TABLET) fun downloadsTablet() { downloads(); show("downloads_tablet", "streamtube://open/downloads") }

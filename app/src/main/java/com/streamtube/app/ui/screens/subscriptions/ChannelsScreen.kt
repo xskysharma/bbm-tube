@@ -91,6 +91,7 @@ import com.streamtube.app.ui.LocalActions
 import com.streamtube.app.ui.LocalBarInset
 import com.streamtube.app.ui.LocalContainer
 import com.streamtube.app.ui.LocalSettings
+import com.streamtube.app.ui.components.faceted
 import com.streamtube.app.ui.components.Avatar
 import com.streamtube.app.ui.components.BackTopBar
 import com.streamtube.app.ui.components.Chip
@@ -171,8 +172,8 @@ internal fun OrderPill(modifier: Modifier = Modifier) {
     val order = SubOrder.of(LocalSettings.current.subOrder)
     Box(modifier) {
         Row(
-            Modifier.clip(RoundedCornerShape(11.dp)).background(StreamTubeTheme.extra.chip).pressable(onClick = { open = true }, sink = 0.94f, corner = 11.dp)
-                .semantics { contentDescription = "Sort: ${order.label}" }.heightIn(min = 34.dp).padding(start = 11.dp, end = 7.dp),
+            Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(StreamTubeTheme.extra.chip).faceted(androidx.compose.foundation.shape.CircleShape).pressable(onClick = { open = true }, sink = 0.94f, corner = 19.dp)
+                .semantics { contentDescription = "Sort: ${order.label}" }.heightIn(min = 38.dp).padding(start = 14.dp, end = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(order.icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)

@@ -136,6 +136,8 @@ class PlayerSheetState(screenWidthDp: Int) {
         private set
     /** The side of the bottom bar the mini player rests beside: -1 left, 1 right, 0 when it isn't down there. */
     var docked by mutableIntStateOf(0)
+    /** How far up, in dp above the bar, the round buttons stand clear of the mini player; 0 when it isn't in their corner. */
+    var clears by mutableIntStateOf(0)
     private var sizedFor = screenWidthDp
 
     /** The window changed size (unfolded, turned, split): the mini player gets its usual size and corner again. */
@@ -321,6 +323,16 @@ fun PlayerSheet(
             }
         }
         LaunchedEffect(dock) { sheet.docked = dock }
+        val clears by remember(fullW, fullH, floatW, floatMaxY, floatMinY, bottomBarHeight, floating, television) {
+            androidx.compose.runtime.derivedStateOf {
+                val top = floatYAt()
+                val inTheWay = floatXAt() + floatW > fullW - 86.dp && top + floatH > fullH - bottomBarHeight - 150.dp
+                if (television || !floating || sheet.tucked != 0 || !inTheWay || top < statusTop + 160.dp) 0
+                // In steps, so that a dragged window doesn't rebuild the page at every frame.
+                else (((fullH - bottomBarHeight - top).value.toInt().coerceAtLeast(0) + 15) / 16 * 16)
+            }
+        }
+        LaunchedEffect(clears) { sheet.clears = clears }
         fun collapsedTop() = if (floating) floatYAt() else fullH - bottomBarHeight - miniH
         // Where everything stands when the player is [q] of the way open.
         val topPad = if (fs || television) 0.dp else statusTop

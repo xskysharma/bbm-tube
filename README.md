@@ -20,7 +20,8 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 ## What's new in 2.0.10
 
 - **A bar with room to breathe.** Four evenly spread places on clear glass. Slide a finger along it to glide from page to page. It draws back a little while you read and returns with the first move up.
-- **Search and voice under your thumb.** Two round buttons above the bar: Voice in clear glass, and Search below it. They step aside while you scroll down.
+- **Search and voice under your thumb.** Two round buttons in your accent colour above the bar: Voice, and Search below it. They step aside while you scroll down and make room for the small window.
+- **A fresher look.** Glass capsules instead of boxes, rounder pictures, larger titles and a thin glowing thread for what you have watched.
 - **More space.** Videos, Shorts and every section stand further apart, and each video shows its channel's whole name on a line of its own.
 - **Quicker from video to video.** The next video is read ahead on Wi-Fi, and a video already being read is never asked for twice.
 - **A new Downloads page.** One strip shows what videos and audio take beside the free space, and the filter shows how many there are of each.

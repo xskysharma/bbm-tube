@@ -164,7 +164,7 @@ fun SubscriptionsScreen() {
                 val list = remember(ordered, members) { ordered.filter { members == null || it.channelUrl in members } }
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(groupName?.takeIf { members != null } ?: "Your channels", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(groupName?.takeIf { members != null } ?: "Your channels", style = MaterialTheme.typography.titleLarge.copy(letterSpacing = androidx.compose.ui.unit.TextUnit(-0.4f, androidx.compose.ui.unit.TextUnitType.Sp)), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val fresh = list.count { isFresh(newest[it.channelUrl]) }
                         Text(
                             "${list.size} channel${if (list.size == 1) "" else "s"}" + if (fresh > 0) " • $fresh with new videos" else "",
