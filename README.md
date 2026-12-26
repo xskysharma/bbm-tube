@@ -19,7 +19,7 @@ Developed by <a href="https://github.com/xskysharma"><strong>Aakash Sharma</stro
 
 ## What's new in 2.0.9
 
-- **No more frozen picture.** A video that loses its connection reconnects by itself after ten seconds, and fetches new addresses if that is not enough. High-quality videos keep much more ready ahead, and a small ring shows whenever the player waits.
+- **Stuck videos recover.** A video that loses its connection reconnects by itself after ten seconds, and fetches new addresses if that is not enough. High-quality videos keep much more ready ahead, and a small ring shows whenever the player waits.
 - **A small, clear player.** Five beads of clear glass replace the large pane, and the timeline is a thin strip. The video stays bright and sharp behind them.
 - **Copy this moment.** One tap on the link button copies the video with the current time. Open the link in another app or on another device and it starts right there.
 - **A calmer download panel.** Three good answers first, each with its size, and every other quality one tap away. Options fold out when you want them.
